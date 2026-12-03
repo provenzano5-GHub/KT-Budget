@@ -27,11 +27,6 @@
 </head>
 <body class="min-h-screen flex flex-col">
 
-  <div id="backupNagBanner" class="hidden bg-rose-600 text-white px-4 py-2 text-xs font-bold items-center justify-center gap-3 shadow-md z-50 sticky top-0">
-    <span>⚠ You have unsaved changes! Your data is at risk of being cleared by the browser.</span>
-    <button onclick="switchTab('admin');" class="bg-white text-rose-700 px-3 py-1 rounded shadow-sm hover:bg-rose-50 transition">Go to Backup Tab</button>
-  </div>
-
   <header class="bg-[#141936] text-white border-b border-slate-800 shadow-lg">
     <div class="max-w-[1440px] mx-auto px-4 sm:px-6 pt-4 pb-3 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
       <div class="flex items-center gap-3.5">
@@ -61,17 +56,26 @@
 
     </header>
 
-  <nav class="bg-[#141936] text-white border-t border-slate-800/80 border-b border-slate-800 shadow-lg sticky top-0 z-40">
-    <div class="max-w-[1440px] mx-auto px-4 sm:px-6 py-2.5 flex items-center gap-2 overflow-x-auto no-scrollbar">
-      <button id="tabBtn-bva" onclick="switchTab('bva')" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition whitespace-nowrap bg-[#252d5c] text-indigo-200 border border-indigo-500/40">Budget vs Actual</button>
-      <button id="tabBtn-ledger" onclick="switchTab('ledger')" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition whitespace-nowrap text-slate-300 hover:bg-[#1e2548]">Transactions Ledger (<span id="ledgerCountBadge">0</span>)</button>
-      <button id="tabBtn-canvas" onclick="switchTab('canvas')" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition whitespace-nowrap text-slate-300 hover:bg-[#1e2548]">Budget Canvas &amp; Goals</button>
-      <button id="tabBtn-accounts" onclick="switchTab('accounts')" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition whitespace-nowrap text-slate-300 hover:bg-[#1e2548]">Accounts &amp; Todos</button>
-      <button id="tabBtn-structure" onclick="switchTab('structure')" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition whitespace-nowrap text-slate-300 hover:bg-[#1e2548]">🗂️ Groups &amp; Categories</button>
-      <button id="tabBtn-importer" onclick="switchTab('importer')" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition whitespace-nowrap text-slate-300 hover:bg-[#1e2548]">📥 Data Importer</button>
-      <button id="tabBtn-admin" onclick="switchTab('admin')" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition whitespace-nowrap text-slate-300 hover:bg-[#1e2548]">⚙️ Admin &amp; Backup</button>
+  <div class="sticky top-0 z-40 shadow-lg">
+    <nav class="bg-[#141936] text-white border-t border-slate-800/80 border-b border-slate-800">
+      <div class="max-w-[1440px] mx-auto px-4 sm:px-6 py-2.5 flex items-center gap-2 overflow-x-auto no-scrollbar">
+        <button id="tabBtn-bva" onclick="switchTab('bva')" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition whitespace-nowrap bg-[#252d5c] text-indigo-200 border border-indigo-500/40">Budget vs Actual</button>
+        <button id="tabBtn-ledger" onclick="switchTab('ledger')" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition whitespace-nowrap text-slate-300 hover:bg-[#1e2548]">Transactions Ledger (<span id="ledgerCountBadge">0</span>)</button>
+        <button id="tabBtn-canvas" onclick="switchTab('canvas')" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition whitespace-nowrap text-slate-300 hover:bg-[#1e2548]">Budget Canvas &amp; Goals</button>
+        <button id="tabBtn-accounts" onclick="switchTab('accounts')" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition whitespace-nowrap text-slate-300 hover:bg-[#1e2548]">Accounts &amp; Todos</button>
+        <button id="tabBtn-structure" onclick="switchTab('structure')" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition whitespace-nowrap text-slate-300 hover:bg-[#1e2548]">🗂️ Groups &amp; Categories</button>
+        <button id="tabBtn-importer" onclick="switchTab('importer')" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition whitespace-nowrap text-slate-300 hover:bg-[#1e2548]">📥 Data Importer</button>
+        <button id="tabBtn-admin" onclick="switchTab('admin')" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition whitespace-nowrap text-slate-300 hover:bg-[#1e2548]">⚙️ Admin &amp; Backup</button>
+      </div>
+    </nav>
+
+    <div id="backupNagBanner" class="hidden px-4 py-2 text-xs font-semibold items-center justify-center gap-3 border-b">
+      <span id="backupNagText"></span>
+      <button onclick="exportData()" class="bg-white/95 hover:bg-white text-slate-900 px-3 py-1 rounded shadow-sm font-bold text-[11px] transition">Backup Now</button>
+      <button onclick="switchTab('admin')" class="underline text-[11px] opacity-90 hover:opacity-100">Admin Tab</button>
+      <button onclick="dismissBackupBanner()" class="ml-1 px-1.5 py-0.5 rounded hover:bg-black/15 font-bold text-sm leading-none" title="Dismiss for now (will still remind on exit)">&times;</button>
     </div>
-  </nav>
+  </div>
 
   <main class="max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-6 flex-1 space-y-6 relative">
 
@@ -977,9 +981,27 @@
         <input id="newBudgNotes" type="text" placeholder="Details or purpose..." class="w-full border rounded px-3 py-2" />
       </div>
 
+      <div id="budgetSaveModeBox" class="hidden bg-indigo-50/70 border border-indigo-200 rounded-lg p-3 space-y-2">
+        <div class="text-[10px] font-bold uppercase tracking-wider text-indigo-900">How should this change be saved?</div>
+        <label class="flex items-start gap-2 cursor-pointer text-[11px] text-slate-700">
+          <input type="radio" name="budgetSaveMode" value="overwrite" checked class="mt-0.5 accent-indigo-600" />
+          <span><strong>Overwrite existing rule</strong> — update this period in place (best for fixing typos).</span>
+        </label>
+        <label class="flex items-start gap-2 cursor-pointer text-[11px] text-slate-700">
+          <input type="radio" name="budgetSaveMode" value="version" class="mt-0.5 accent-indigo-600" />
+          <span><strong>Start new target effective Start Month</strong> — preserves history by auto-ending the prior rule the month before.</span>
+        </label>
+      </div>
+
+      <div id="budgetHistoryListBox" class="hidden bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-1.5">
+        <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Effective-Dated Target History</div>
+        <div id="budgetHistoryList" class="space-y-1 max-h-28 overflow-y-auto"></div>
+      </div>
+
       <div class="flex justify-end gap-2 pt-3 border-t mt-2">
         <button onclick="closeBudgetModal()" class="px-3 py-1.5 border rounded hover:bg-slate-50">Cancel</button>
         <button id="saveBudgetBtn" onclick="saveBudget()" class="px-3 py-1.5 bg-[#6c5ce7] text-white rounded font-semibold">Save Target</button>
+      </div>
       </div>
     </div>
   </div>
@@ -1017,6 +1039,19 @@
     </div>
   </div>
 
+  <!-- Exit Backup Reminder Modal -->
+  <div id="exitBackupModal" class="fixed inset-0 bg-slate-900/70 hidden items-center justify-center p-4 z-[70]">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 text-xs">
+      <h3 class="text-base font-bold text-slate-900">Backup Reminder Before Exiting</h3>
+      <p id="exitBackupMessage" class="text-slate-600 leading-relaxed"></p>
+      <p id="exitBackupStorageNote" class="text-[11px] text-slate-400 font-mono-num"></p>
+      <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+        <button onclick="skipExitBackup()" class="px-3.5 py-2 border border-slate-300 rounded-lg text-slate-600 hover:bg-slate-50 font-semibold">No, Skip</button>
+        <button onclick="confirmExitBackup()" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-bold shadow-sm">Yes, Generate Backup</button>
+      </div>
+    </div>
+  </div>
+
   <!-- SCRIPT ENGINE -->
   <script>
     const STORAGE_KEY = 'ktbudget_data_v2';
@@ -1042,27 +1077,102 @@
         document.getElementById('installShieldOverlay').classList.remove('flex');
     }
 
-    function checkBackupStatus() {
-        const modTime = db.lastModified || 0;
-        const backTime = db.lastBackup || 0;
-        if (modTime > backTime && backTime > 0) {
-            document.getElementById('backupNagBanner').classList.remove('hidden');
-            document.getElementById('backupNagBanner').classList.add('flex');
-        } else {
-            document.getElementById('backupNagBanner').classList.add('hidden');
-            document.getElementById('backupNagBanner').classList.remove('flex');
+    let backupBannerDismissed = false;
+    let skipExitGuardThisSession = false;
+
+    function getLocalStorageUsageStats() {
+        const raw = localStorage.getItem(STORAGE_KEY) || '';
+        const bytes = raw.length * 2; // UTF-16 approximation
+        const kb = (bytes / 1024).toFixed(1);
+        const pct = Math.min(100, Math.round((bytes / (5 * 1024 * 1024)) * 100));
+        return { kb, pct };
+    }
+
+    function dismissBackupBanner() {
+        backupBannerDismissed = true;
+        const banner = document.getElementById('backupNagBanner');
+        if (banner) {
+            banner.classList.add('hidden');
+            banner.classList.remove('flex');
         }
     }
 
-    function saveDataToLocal() {
+    function openExitBackupModal(changes) {
+        const stats = getLocalStorageUsageStats();
+        document.getElementById('exitBackupMessage').textContent =
+            `You made ${changes} changes since your last backup; click Yes to generate a backup for the current session's changes.`;
+        document.getElementById('exitBackupStorageNote').textContent =
+            `Local storage used: ${stats.kb} KB (~${stats.pct}% of typical 5 MB browser limit).`;
+        document.getElementById('exitBackupModal').classList.remove('hidden');
+        document.getElementById('exitBackupModal').classList.add('flex');
+    }
+
+    function confirmExitBackup() {
+        exportData();
+        document.getElementById('exitBackupModal').classList.add('hidden');
+        document.getElementById('exitBackupModal').classList.remove('flex');
+        alert('✓ Backup downloaded! You can now safely close this tab.');
+    }
+
+    function skipExitBackup() {
+        skipExitGuardThisSession = true;
+        document.getElementById('exitBackupModal').classList.add('hidden');
+        document.getElementById('exitBackupModal').classList.remove('flex');
+    }
+
+    function checkBackupStatus() {
+        const banner = document.getElementById('backupNagBanner');
+        const textEl = document.getElementById('backupNagText');
+        if (!banner || !textEl) return;
+
+        const changes = db.changesSinceBackup || 0;
+        const daysSinceBackup = db.lastBackup ? Math.floor((Date.now() - db.lastBackup) / 86400000) : 0;
+        const stats = getLocalStorageUsageStats();
+
+        const shouldShow = (changes > 5 || stats.pct >= 70) && !backupBannerDismissed;
+        if (!shouldShow) {
+            banner.classList.add('hidden');
+            banner.classList.remove('flex');
+            return;
+        }
+
+        const isHighRisk = changes >= 25 || daysSinceBackup >= 14 || stats.pct >= 70;
+        const isMediumRisk = changes >= 10;
+
+        banner.className = 'flex px-4 py-2 text-xs font-semibold items-center justify-center gap-3 border-b flex-wrap ' + (
+            isHighRisk
+                ? 'bg-rose-600 text-white border-rose-700'
+                : isMediumRisk
+                    ? 'bg-amber-100 text-amber-950 border-amber-300'
+                    : 'bg-indigo-50 text-indigo-950 border-indigo-200'
+        );
+
+        const storageSuffix = stats.pct >= 50 ? ` • Storage: ${stats.pct}% (${stats.kb} KB)` : '';
+        if (isHighRisk) {
+            textEl.textContent = `⚠ ${changes} changes since your last backup${storageSuffix}. Download a JSON backup to protect your work if browser data is cleared.`;
+        } else if (isMediumRisk) {
+            textEl.textContent = `💾 ${changes} changes made since your last backup${storageSuffix}. Consider downloading a JSON copy when finished.`;
+        } else {
+            textEl.textContent = `💾 ${changes} changes since your last backup${storageSuffix}.`;
+        }
+    }
+
+    function saveDataToLocal(countChange = true) {
         db.lastModified = Date.now();
+        if (countChange) {
+            db.changesSinceBackup = (db.changesSinceBackup || 0) + 1;
+            skipExitGuardThisSession = false;
+        }
         localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
         checkBackupStatus();
     }
 
     function exportData() {
         db.lastBackup = Date.now();
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); 
+        db.changesSinceBackup = 0;
+        backupBannerDismissed = false;
+        skipExitGuardThisSession = false;
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
         
         const now = new Date();
         const y = now.getFullYear();
@@ -1095,7 +1205,7 @@
                 if(importedDb && importedDb.accounts && importedDb.transactions) {
                     db = importedDb;
                     db.lastBackup = Date.now();
-                    saveDataToLocal();
+                    db.changesSinceBackup = 0; saveDataToLocal(false);
                     alert("Data successfully restored! The app will now reload.");
                     location.reload();
                 } else {
@@ -1871,7 +1981,7 @@ Output ONLY valid JSON matching this exact schema:
       normalizeAndMigrateDatabase();
 
       db.lastBackup = Date.now(); 
-      saveDataToLocal(); 
+      db.changesSinceBackup = 0; saveDataToLocal(false); 
       document.getElementById('demoDataAlert').classList.remove('hidden');
     }
 
@@ -2050,6 +2160,26 @@ Output ONLY valid JSON matching this exact schema:
         return `${y}-${m.toString().padStart(2, '0')}`;
     }
 
+    function getEffectiveBudgetRule(refId, monthStr) {
+        if (!refId) return null;
+        const matches = db.budgets.filter(b => {
+            if (b.Target_Ref_ID !== refId) return false;
+            if (b.Start_Month && monthStr < b.Start_Month) return false;
+            if (b.Target_Month && monthStr > b.Target_Month) return false;
+            return true;
+        });
+        if (matches.length === 0) return null;
+        if (matches.length === 1) return matches[0];
+        return matches.sort((a, b) => (b.Start_Month || '').localeCompare(a.Start_Month || ''))[0];
+    }
+
+    function getBudgetRuleHistory(refId) {
+        return db.budgets
+            .map((b, origIdx) => ({ ...b, origIdx }))
+            .filter(b => b.Target_Ref_ID === refId)
+            .sort((a, b) => (a.Start_Month || '').localeCompare(b.Start_Month || ''));
+    }
+
     function getMonthlyTargetCalculation(item, calcMonthStr) {
         if (!item) return 0;
         if (item.Start_Month && calcMonthStr < item.Start_Month) return 0;
@@ -2104,11 +2234,11 @@ Output ONLY valid JSON matching this exact schema:
           let childrenTargetsTotal = 0;
 
           groupGc.forEach(gc => {
-              const bg = db.budgets.find(b => b.Target_Ref_ID === gc.Category_ID);
+              const bg = getEffectiveBudgetRule(gc.Category_ID, appState.selectedMonth);
               childrenTargetsTotal += getMonthlyTargetCalculation(bg, appState.selectedMonth);
           });
 
-          const grpBg = db.budgets.find(b => b.Target_Ref_ID === g.Group_ID);
+          const grpBg = getEffectiveBudgetRule(g.Group_ID, appState.selectedMonth);
           const grpTarget = getMonthlyTargetCalculation(grpBg, appState.selectedMonth);
           totT += Math.max(grpTarget, childrenTargetsTotal);
       });
@@ -2285,7 +2415,7 @@ Output ONLY valid JSON matching this exact schema:
             return;
           }
 
-          const bg = db.budgets.find(b => b.Target_Ref_ID === gc.Category_ID);
+          const bg = getEffectiveBudgetRule(gc.Category_ID, appState.selectedMonth);
           const target = getMonthlyTargetCalculation(bg, appState.selectedMonth);
           const rType = bg ? (bg.Rule_Type || bg.Type || 'Each Month') : '-';
           const priorityBadge = (bg && bg.Priority_Type) ? `<span class="mr-1.5 px-1.5 py-0.5 rounded bg-slate-100 text-[9px] uppercase tracking-wider text-slate-500 font-bold">${bg.Priority_Type.substring(0,1)}</span>` : '';
@@ -2384,7 +2514,7 @@ Output ONLY valid JSON matching this exact schema:
         }
 
         shownGroups++;
-        const grpBg = db.budgets.find(b => b.Target_Ref_ID === g.Group_ID);
+        const grpBg = getEffectiveBudgetRule(g.Group_ID, appState.selectedMonth);
         const explicitGroupTarget = getMonthlyTargetCalculation(grpBg, appState.selectedMonth);
         const effectiveGroupTarget = (catFilter || acctFilter) ? sumChildTargets : Math.max(explicitGroupTarget, sumChildTargets);
         const unallocated = effectiveGroupTarget - sumChildTargets;
@@ -2498,9 +2628,7 @@ Output ONLY valid JSON matching this exact schema:
             : (isGoalGrp ? `${grpName} (Direct)` : (catId || `${grpName} (Direct)`));
           const hoverLabel = `${isGoalGrp ? '🎯 GOAL: ' : ''}${grpName}::${catObj ? catObj.Name : 'Direct'}`;
 
-          const bg = catId
-            ? db.budgets.find(b => b.Target_Ref_ID === catId)
-            : db.budgets.find(b => b.Target_Ref_ID === resolvedGrpId);
+          const bg = getEffectiveBudgetRule(catId || resolvedGrpId, appState.selectedMonth);
           const priorityType = bg && bg.Priority_Type ? bg.Priority_Type : '';
           const impactType = (catObj && catObj.Impact) ? catObj.Impact : (grpObj && grpObj.Impact ? grpObj.Impact : 'personal');
           const monthlyTarget = getMonthlyTargetCalculation(bg, appState.selectedMonth);
@@ -2540,7 +2668,7 @@ Output ONLY valid JSON matching this exact schema:
         const catObj = db.categories.find(c => c.Category_ID === gc.Category_ID);
         const grpObj = db.groups.find(g => g.Group_ID === gc.Group_ID);
         if (!catObj || !grpObj) return;
-        const bg = db.budgets.find(b => b.Target_Ref_ID === gc.Category_ID);
+        const bg = getEffectiveBudgetRule(gc.Category_ID, appState.selectedMonth);
         const monthlyTarget = getMonthlyTargetCalculation(bg, appState.selectedMonth);
         const isGoalGrp = grpObj.Goal === 'Yes';
         const linkedAccObj = grpObj.Linked_Account ? db.accounts.find(a => a.Account_ID === grpObj.Linked_Account) : null;
@@ -2566,7 +2694,7 @@ Output ONLY valid JSON matching this exact schema:
       db.groups.filter(g => g.Goal === 'Yes').forEach(g => {
         const hasChildCats = db.group_category.some(gc => gc.Group_ID === g.Group_ID);
         if (hasChildCats || grpHasActivity.has(g.Group_ID)) return;
-        const bg = db.budgets.find(b => b.Target_Ref_ID === g.Group_ID);
+        const bg = getEffectiveBudgetRule(g.Group_ID, appState.selectedMonth);
         const monthlyTarget = getMonthlyTargetCalculation(bg, appState.selectedMonth);
         const accObj = g.Linked_Account ? db.accounts.find(a => a.Account_ID === g.Linked_Account) : null;
         const entry = {
@@ -2764,18 +2892,18 @@ Output ONLY valid JSON matching this exact schema:
                 let childrenTargetsTotal = 0;
 
                 groupGc.forEach(gc => {
-                    const bg = db.budgets.find(b => b.Target_Ref_ID === gc.Category_ID);
+                    const bg = getEffectiveBudgetRule(gc.Category_ID, monthStr);
                     childrenTargetsTotal += getMonthlyTargetCalculation(bg, monthStr);
                 });
 
-                const grpBg = db.budgets.find(b => b.Target_Ref_ID === refId);
+                const grpBg = getEffectiveBudgetRule(refId, monthStr);
                 const grpTarget = getMonthlyTargetCalculation(grpBg, monthStr);
                 target = Math.max(grpTarget, childrenTargetsTotal);
 
                 const catIds = groupGc.map(x => x.Category_ID);
                 actual = db.transactions.filter(t => t.Include === '1' && t.Month === monthStr && (t.Group_ID === refId || (t.Category_ID && catIds.includes(t.Category_ID)))).reduce((s,t) => s + (Number(t.Amount)||0), 0);
             } else {
-                const bg = db.budgets.find(b => b.Target_Ref_ID === refId);
+                const bg = getEffectiveBudgetRule(refId, monthStr);
                 target = getMonthlyTargetCalculation(bg, monthStr);
                 actual = db.transactions.filter(t => t.Include === '1' && t.Category_ID === refId && t.Month === monthStr).reduce((s,t) => s + (Number(t.Amount)||0), 0);
             }
@@ -2831,7 +2959,8 @@ Output ONLY valid JSON matching this exact schema:
                 const grp = gc ? db.groups.find(g => g.Group_ID === gc.Group_ID) : null;
                 isGoalContext = Boolean(grp && grp.Goal === 'Yes');
             }
-            const existingIdx = db.budgets.findIndex(b => b.Target_Ref_ID === refId);
+            const activeRule = getEffectiveBudgetRule(refId, appState.selectedMonth);
+            const existingIdx = activeRule ? db.budgets.indexOf(activeRule) : db.budgets.findIndex(b => b.Target_Ref_ID === refId);
             openBudgetModal(existingIdx, isGoalContext, `${scope}|${refId}`);
         };
     }
@@ -3200,8 +3329,14 @@ Output ONLY valid JSON matching this exact schema:
 
       return targetGroups.map(g => {
         const grpIdx = db.groups.findIndex(x => x.Group_ID === g.Group_ID);
-        const grpBgIdx = db.budgets.findIndex(b => b.Target_Ref_ID === g.Group_ID);
+        const grpHist = getBudgetRuleHistory(g.Group_ID);
+        const activeGrpRule = getEffectiveBudgetRule(g.Group_ID, appState.selectedMonth) || (grpHist.length ? db.budgets[grpHist[grpHist.length - 1].origIdx] : null);
+        const grpBgIdx = activeGrpRule ? db.budgets.indexOf(activeGrpRule) : -1;
         const grpBg = grpBgIdx >= 0 ? db.budgets[grpBgIdx] : null;
+        const grpHistBadge = grpHist.length > 1
+          ? `<button onclick="openBudgetModal(${grpBgIdx}, ${isGoalSection})" class="ml-1.5 px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[9px] font-bold hover:bg-indigo-200" title="View all ${grpHist.length} effective-dated rules">🕒 ${grpHist.length} rules</button>`
+          : '';
+
         const groupGc = db.group_category
           .filter(gc => gc.Group_ID === g.Group_ID)
           .sort((a, b) => {
@@ -3214,8 +3349,13 @@ Output ONLY valid JSON matching this exact schema:
         const childRowsHtml = groupGc.map(gc => {
           const catObj = db.categories.find(c => c.Category_ID === gc.Category_ID);
           if (!catObj) return '';
-          const catBgIdx = db.budgets.findIndex(b => b.Target_Ref_ID === catObj.Category_ID);
+          const catHist = getBudgetRuleHistory(catObj.Category_ID);
+          const activeCatRule = getEffectiveBudgetRule(catObj.Category_ID, appState.selectedMonth) || (catHist.length ? db.budgets[catHist[catHist.length - 1].origIdx] : null);
+          const catBgIdx = activeCatRule ? db.budgets.indexOf(activeCatRule) : -1;
           const catBg = catBgIdx >= 0 ? db.budgets[catBgIdx] : null;
+          const catHistBadge = catHist.length > 1
+            ? `<button onclick="openBudgetModal(${catBgIdx}, ${isGoalSection})" class="ml-1.5 px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[9px] font-bold hover:bg-indigo-100" title="View all ${catHist.length} effective-dated rules">🕒 ${catHist.length} rules</button>`
+            : '';
 
           const cAmt = catBg ? (Number(catBg.Amount) || 0) : 0;
           sumChildBaseAmounts += cAmt;
@@ -3247,7 +3387,7 @@ Output ONLY valid JSON matching this exact schema:
                 <span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${cImpBadge}">${cImpact}</span>
                 ${cPrio !== '-' ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-bold">${cPrio}</span>` : ''}
               </td>
-              <td class="py-2.5 text-slate-600 font-medium">${cRule}</td>
+              <td class="py-2.5 text-slate-600 font-medium">${cRule}${catHistBadge}</td>
               <td class="py-2.5 text-right font-mono-num font-semibold ${cAmt > 0 ? 'text-slate-900' : 'text-slate-400'}">${fmtCurrency(cAmt)}</td>
               <td class="py-2.5 text-center text-xs text-slate-500 font-mono-num">${cStartEnd}</td>
               <td class="py-2.5 text-slate-500 text-[11px]">${accBadge}${cNotes}</td>
@@ -3295,7 +3435,7 @@ Output ONLY valid JSON matching this exact schema:
               <span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${gImpBadge}">${gImpact}</span>
               ${gPrio ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-white/80 text-slate-800 border border-slate-300 text-[10px] font-bold">${gPrio}</span>` : ''}
             </td>
-            <td class="py-3 text-slate-700 font-semibold">${gRule}</td>
+            <td class="py-3 text-slate-700 font-semibold">${gRule}${grpHistBadge}</td>
             <td class="py-3 text-right font-mono-num font-bold">${fmtCurrency(effectiveDisplayAmt)}${amtSubLabel}</td>
             <td class="py-3 text-center text-xs text-slate-600 font-mono-num font-normal">${gStartEnd}</td>
             <td class="py-3 text-slate-600 text-[11px] font-normal">${gAccBadge}${gNotes}</td>
@@ -3910,9 +4050,57 @@ Output ONLY valid JSON matching this exact schema:
             document.getElementById('newBudgAccount').value = '';
             document.getElementById('newBudgNotes').value = '';
         }
+        const saveModeBox = document.getElementById('budgetSaveModeBox');
+        const overwriteRadio = document.querySelector('input[name="budgetSaveMode"][value="overwrite"]');
+        if (overwriteRadio) overwriteRadio.checked = true;
+        if (saveModeBox) saveModeBox.classList.toggle('hidden', idx < 0);
+
+        const activeRefId = idx >= 0 && db.budgets[idx]
+            ? db.budgets[idx].Target_Ref_ID
+            : (preselectScopeVal ? preselectScopeVal.split('|')[1] : '');
+        renderBudgetModalHistory(activeRefId, idx, isGoalContext);
+
         toggleBudgetTargetDate();
         document.getElementById('budgetModal').classList.remove('hidden');
         document.getElementById('budgetModal').classList.add('flex');
+    }
+
+    function renderBudgetModalHistory(refId, currentIdx, isGoalContext) {
+        const box = document.getElementById('budgetHistoryListBox');
+        const list = document.getElementById('budgetHistoryList');
+        if (!box || !list) return;
+
+        const hist = refId ? getBudgetRuleHistory(refId) : [];
+        if (hist.length <= 1) {
+            box.classList.add('hidden');
+            list.innerHTML = '';
+            return;
+        }
+
+        box.classList.remove('hidden');
+        list.innerHTML = hist.map(h => {
+            const isCurrent = h.origIdx === currentIdx;
+            const range = `${h.Start_Month || '?'} → ${h.Target_Month || 'Continuous'}`;
+            return `
+              <div class="flex items-center justify-between gap-2 px-2 py-1 rounded ${isCurrent ? 'bg-indigo-100/80 font-bold text-indigo-950' : 'bg-white border border-slate-200 text-slate-700'}">
+                <span class="font-mono-num text-[11px]">${range}: <strong>${fmtCurrency(h.Amount)}</strong> (${h.Rule_Type || 'Each Month'})</span>
+                <span class="shrink-0 flex items-center gap-2">
+                  ${isCurrent ? '<span class="text-[9px] uppercase text-indigo-700">Editing</span>' : `<button type="button" onclick="openBudgetModal(${h.origIdx}, ${Boolean(isGoalContext)})" class="text-indigo-600 hover:underline font-bold text-[10px]">Edit</button>`}
+                  <button type="button" onclick="deleteBudgetFromModal(${h.origIdx}, '${refId}', ${Boolean(isGoalContext)})" class="text-slate-400 hover:text-rose-600 font-bold text-sm leading-none">&times;</button>
+                </span>
+              </div>
+            `;
+        }).join('');
+    }
+
+    function deleteBudgetFromModal(idx, refId, isGoalContext) {
+        if (!confirm('Delete this historical budget rule?')) return;
+        db.budgets.splice(idx, 1);
+        saveDataToLocal();
+        renderAll();
+        const nextRule = getBudgetRuleHistory(refId)[0];
+        if (nextRule) openBudgetModal(nextRule.origIdx, isGoalContext);
+        else closeBudgetModal();
     }
 
     function closeBudgetModal() {
@@ -3955,12 +4143,25 @@ Output ONLY valid JSON matching this exact schema:
             Notes: notes
         };
 
-        const existingIdx = editingBudgIdx >= 0 ? editingBudgIdx : db.budgets.findIndex(b => b.Target_Ref_ID === targetRef);
-        if (existingIdx >= 0) {
-            db.budgets[existingIdx] = { ...db.budgets[existingIdx], ...payload };
+        const modeEl = document.querySelector('input[name="budgetSaveMode"]:checked');
+        const saveMode = modeEl ? modeEl.value : 'overwrite';
+
+        if (editingBudgIdx >= 0 && saveMode === 'version') {
+            const prevRule = db.budgets[editingBudgIdx];
+            if (prevRule.Start_Month && sMo <= prevRule.Start_Month) {
+                return alert(`To preserve history, set Start Month later than the existing rule's Start Month (${prevRule.Start_Month}).`);
+            }
+            prevRule.Target_Month = getPriorMonth(sMo);
+            db.budgets.push({ Budget_ID: 'B_' + Math.floor(Math.random()*10000), ...payload });
+        } else if (editingBudgIdx >= 0) {
+            db.budgets[editingBudgIdx] = { ...db.budgets[editingBudgIdx], ...payload };
         } else {
+            // New rule: if an open-ended rule starts earlier, auto-close it before inserting
+            const openEarlier = db.budgets.find(b => b.Target_Ref_ID === targetRef && !b.Target_Month && b.Start_Month && b.Start_Month < sMo);
+            if (openEarlier) openEarlier.Target_Month = getPriorMonth(sMo);
             db.budgets.push({ Budget_ID: 'B_' + Math.floor(Math.random()*10000), ...payload });
         }
+
         saveDataToLocal(); renderAll(); closeBudgetModal();
     }
 
@@ -3980,6 +4181,15 @@ Output ONLY valid JSON matching this exact schema:
             saveDataToLocal(); populateDropdowns(); renderAll();
         }
     }
+
+    window.addEventListener('beforeunload', (e) => {
+        const changes = db.changesSinceBackup || 0;
+        if (changes > 5 && !skipExitGuardThisSession) {
+            openExitBackupModal(changes);
+            e.preventDefault();
+            e.returnValue = '';
+        }
+    });
 
     window.addEventListener('DOMContentLoaded', initApp);
   </script>
