@@ -1,0 +1,8 @@
+/* KTBudget 4.0 — Custom Styles */
+body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; background-color: #f8fafc; color: #0f172a; }
+.font-mono-num { font-family: 'JetBrains Mono', monospace; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+.drag-over { border-color: #6c5ce7; background-color: #f5f3ff; }
+.sort-icon { display: inline-block; width: 14px; margin-left: 4px; font-size: 10px; color: #94a3b8; }
+.sort-active { color: #6c5ce7; font-weight: 900; }
