@@ -1,0 +1,481 @@
+// KTBudget 4.0 — Global State, Storage, Backup/Restore, Migration & App Boot
+
+const STORAGE_KEY = 'ktbudget_data_v2';
+let db = { groups: [], categories: [], group_category: [], accounts: [], budgets: [], goals: [], todos: [], transactions: [], lastModified: 0, lastBackup: 0 };
+let appState = { selectedMonth: '2026-10', customMonths: ['2026-10', '2026-09'], show12Mo: false };
+
+let ledgerState = { search: '', month: '', account: '', group: '', category: '', sortCol: 'Date', sortDir: 'desc' };
+let bulkSelectedIds = new Set();
+let lastVisibleTxnIds = [];
+let lastBulkEditUndo = null;
+let pendingImports = [];
+
+function checkInstallMode() {
+    const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    if (!isStandalone && !localStorage.getItem('bypassedInstallShield')) {
+        document.getElementById('installShieldOverlay').classList.remove('hidden');
+        document.getElementById('installShieldOverlay').classList.add('flex');
+    }
+}
+function bypassInstallShield() {
+    localStorage.setItem('bypassedInstallShield', 'true');
+    document.getElementById('installShieldOverlay').classList.add('hidden');
+    document.getElementById('installShieldOverlay').classList.remove('flex');
+}
+
+let backupBannerDismissed = false;
+let skipExitGuardThisSession = false;
+
+function getLocalStorageUsageStats() {
+    const raw = localStorage.getItem(STORAGE_KEY) || '';
+    const bytes = raw.length * 2; // UTF-16 approximation
+    const kb = (bytes / 1024).toFixed(1);
+    const pct = Math.min(100, Math.round((bytes / (5 * 1024 * 1024)) * 100));
+    return { kb, pct };
+}
+
+function dismissBackupBanner() {
+    backupBannerDismissed = true;
+    const banner = document.getElementById('backupNagBanner');
+    if (banner) {
+        banner.classList.add('hidden');
+        banner.classList.remove('flex');
+    }
+}
+
+function openExitBackupModal(changes) {
+    const stats = getLocalStorageUsageStats();
+    document.getElementById('exitBackupMessage').textContent =
+        `You made ${changes} changes since your last backup; click Yes to generate a backup for the current session's changes.`;
+    document.getElementById('exitBackupStorageNote').textContent =
+        `Local storage used: ${stats.kb} KB (~${stats.pct}% of typical 5 MB browser limit).`;
+    document.getElementById('exitBackupModal').classList.remove('hidden');
+    document.getElementById('exitBackupModal').classList.add('flex');
+}
+
+function confirmExitBackup() {
+    exportData();
+    document.getElementById('exitBackupModal').classList.add('hidden');
+    document.getElementById('exitBackupModal').classList.remove('flex');
+    alert('✓ Backup downloaded! You can now safely close this tab.');
+}
+
+function skipExitBackup() {
+    skipExitGuardThisSession = true;
+    document.getElementById('exitBackupModal').classList.add('hidden');
+    document.getElementById('exitBackupModal').classList.remove('flex');
+}
+
+function checkBackupStatus() {
+    const banner = document.getElementById('backupNagBanner');
+    const textEl = document.getElementById('backupNagText');
+    if (!banner || !textEl) return;
+
+    const changes = db.changesSinceBackup || 0;
+    const daysSinceBackup = db.lastBackup ? Math.floor((Date.now() - db.lastBackup) / 86400000) : 0;
+    const stats = getLocalStorageUsageStats();
+
+    const shouldShow = (changes > 5 || stats.pct >= 70) && !backupBannerDismissed;
+    if (!shouldShow) {
+        banner.classList.add('hidden');
+        banner.classList.remove('flex');
+        return;
+    }
+
+    const isHighRisk = changes >= 25 || daysSinceBackup >= 14 || stats.pct >= 70;
+    const isMediumRisk = changes >= 10;
+
+    banner.className = 'flex px-4 py-2 text-xs font-semibold items-center justify-center gap-3 border-b flex-wrap ' + (
+        isHighRisk
+            ? 'bg-rose-600 text-white border-rose-700'
+            : isMediumRisk
+                ? 'bg-amber-100 text-amber-950 border-amber-300'
+                : 'bg-indigo-50 text-indigo-950 border-indigo-200'
+    );
+
+    const storageSuffix = stats.pct >= 50 ? ` • Storage: ${stats.pct}% (${stats.kb} KB)` : '';
+    if (isHighRisk) {
+        textEl.textContent = `⚠ ${changes} changes since your last backup${storageSuffix}. Download a JSON backup to protect your work if browser data is cleared.`;
+    } else if (isMediumRisk) {
+        textEl.textContent = `💾 ${changes} changes made since your last backup${storageSuffix}. Consider downloading a JSON copy when finished.`;
+    } else {
+        textEl.textContent = `💾 ${changes} changes since your last backup${storageSuffix}.`;
+    }
+}
+
+function saveDataToLocal(countChange = true) {
+    db.lastModified = Date.now();
+    if (countChange) {
+        db.changesSinceBackup = (db.changesSinceBackup || 0) + 1;
+        skipExitGuardThisSession = false;
+    }
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+    checkBackupStatus();
+}
+
+function exportData() {
+    db.lastBackup = Date.now();
+    db.changesSinceBackup = 0;
+    backupBannerDismissed = false;
+    skipExitGuardThisSession = false;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+    
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    const localDate = `${y}-${m}-${d}`;
+
+    let backupCount = parseInt(localStorage.getItem('ktbackup_count_' + localDate) || '0');
+    let alpha = String.fromCharCode(97 + (backupCount % 26));
+    localStorage.setItem('ktbackup_count_' + localDate, backupCount + 1);
+
+    const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(db));
+    const downloadAnchorNode = document.createElement('a');
+    downloadAnchorNode.setAttribute("href", dataStr);
+    downloadAnchorNode.setAttribute("download", `ktbudget_backup_${localDate}${alpha}.json`);
+    
+    document.body.appendChild(downloadAnchorNode);
+    downloadAnchorNode.click();
+    downloadAnchorNode.remove();
+    checkBackupStatus();
+}
+
+function importData() {
+    const file = document.getElementById('importFile').files[0];
+    if (!file) return alert("Please select a JSON backup file first.");
+    const reader = new FileReader();
+    reader.onload = function(e) {
+        try {
+            const importedDb = JSON.parse(e.target.result);
+            if(importedDb && importedDb.accounts && importedDb.transactions) {
+                db = importedDb;
+                db.lastBackup = Date.now();
+                db.changesSinceBackup = 0; saveDataToLocal(false);
+                alert("Data successfully restored! The app will now reload.");
+                location.reload();
+            } else {
+                alert("Invalid backup file structure.");
+            }
+        } catch(err) {
+            alert("Error parsing JSON file.");
+        }
+    };
+    reader.readAsText(file);
+}
+
+
+function harvestMerchantRulesFromTransactions() {
+    if (!Array.isArray(db.merchant_rules)) db.merchant_rules = [];
+    const ruleMap = new Map();
+    db.merchant_rules.forEach(r => {
+        if (r && r.Merchant) ruleMap.set(r.Merchant.toLowerCase().trim(), r);
+    });
+    db.transactions.forEach(t => {
+        if (!t.Merchant || (!t.Group_ID && !t.Category_ID)) return;
+        const key = t.Merchant.toLowerCase().trim();
+        ruleMap.set(key, {
+            Merchant: t.Merchant.trim(),
+            Account_ID: t.Account_ID || '',
+            Group_ID: t.Group_ID || '',
+            Category_ID: t.Category_ID || ''
+        });
+    });
+    db.merchant_rules = Array.from(ruleMap.values());
+}
+
+function getEffectiveMerchantRules() {
+    const useHints = db.useCategorizationHints !== false;
+    const map = new Map();
+    if (useHints && Array.isArray(db.merchant_rules)) {
+        db.merchant_rules.forEach(r => {
+            if (r && r.Merchant) map.set(r.Merchant.toLowerCase().trim(), r);
+        });
+    }
+    for (let i = 0; i < db.transactions.length; i++) {
+        const t = db.transactions[i];
+        if (!t.Merchant) continue;
+        map.set(t.Merchant.toLowerCase().trim(), {
+            Merchant: t.Merchant.trim(),
+            Account_ID: t.Account_ID || '',
+            Group_ID: t.Group_ID || '',
+            Category_ID: t.Category_ID || ''
+        });
+    }
+    return Array.from(map.values());
+}
+
+function toggleUseAiHints(isChecked) {
+    db.useCategorizationHints = Boolean(isChecked);
+    saveDataToLocal();
+    updateSavedRulesBadge();
+}
+function clearSavedMerchantHints() {
+    if (confirm('Clear all saved Merchant Rules / AI categorization hints? (Your Accounts, Groups, Categories, Budgets, and Transactions will not be touched.)')) {
+        db.merchant_rules = [];
+        saveDataToLocal();
+        updateSavedRulesBadge();
+        alert('Saved merchant hints cleared.');
+    }
+}
+
+function updateSavedRulesBadge() {
+    const badge = document.getElementById('savedRulesCountBadge');
+    const chk = document.getElementById('useAiHintsCheckbox');
+    if (chk) chk.checked = db.useCategorizationHints !== false;
+    if (badge) {
+        const count = getEffectiveMerchantRules().length;
+        badge.textContent = `${count} merchant hint${count === 1 ? '' : 's'}`;
+    }
+}
+
+function wipeTransactionsOnly() {
+    harvestMerchantRulesFromTransactions();
+    const ruleCount = db.merchant_rules ? db.merchant_rules.length : 0;
+    const txnCount = db.transactions.length;
+
+    if (confirm(`🧹 SMART TRANSACTION WIPE:\n\nThis will remove all ${txnCount} transaction(s) from your ledger so you can load a fresh transaction set.\n\n✓ Preserves all Accounts, Groups, Goal Groups, Categories, Budgets, and Todos.\n✓ Preserves ${ruleCount} unique Merchant -> (Account, Group, Category) mapping hint(s) to assist AI Sync and CSV imports.\n\nProceed with wiping transactions only?`)) {
+        db.transactions = [];
+        pendingImports = [];
+        bulkSelectedIds.clear();
+        clearBulkUndo();
+        saveDataToLocal();
+        populateDropdowns();
+        renderAll();
+        updateSavedRulesBadge();
+        alert(`Transactions wiped! Your structure and ${ruleCount} merchant categorization hints remain intact.`);
+    }
+}
+
+function wipeAllData() {
+    if (confirm("⚠️ WARNING: This will permanently delete ALL local data (including Accounts, Groups, Categories, Budgets, and Transactions) and restore the initial demo state.\n\nPlease ensure you have downloaded a backup if you wish to keep your current data.\n\nProceed with Full Factory Reset?")) {
+        localStorage.removeItem(STORAGE_KEY);
+        alert("Data wiped successfully. The app will now reload into Demo mode.");
+        location.reload();
+    }
+}
+
+function getDemoData(table) {
+    const demo = {
+        groups: [
+            { Group_ID: 'G_WANTS', Name: 'Wants', Type: 'Flexible', Impact: 'personal', Budget: 'Yes', Goal: 'No' },
+            { Group_ID: 'G_NEC', Name: 'Personal necessities', Type: 'Fixed', Impact: 'personal', Budget: 'Yes', Goal: 'No' },
+            { Group_ID: 'G_GOAL_VET', Name: 'Vet Emergency Fund', Type: 'Flexible', Impact: 'personal', Budget: 'Yes', Goal: 'Yes', Description: 'Buffer for unexpected pet costs', Linked_Account: 'Savings_1' }
+        ],
+        categories: [
+            { Category_ID: 'C_CLOTH', Name: 'Clothing & online shopping', Type: 'Flexible', Impact: 'personal', Budget: 'Yes' },
+            { Category_ID: 'C_GROC', Name: 'Groceries & household', Type: 'Flexible', Impact: 'personal', Budget: 'Yes' }
+        ],
+        group_category: [
+            { GC_ID: 'GC_1', Group_ID: 'G_WANTS', Category_ID: 'C_CLOTH', Display_Label: 'Wants::Clothing & online shopping' },
+            { GC_ID: 'GC_2', Group_ID: 'G_NEC', Category_ID: 'C_GROC', Display_Label: 'Personal necessities::Groceries & household' }
+        ],
+        accounts: [
+            { Account_ID: 'Chase', Name: 'Chase Checking', Type: 'CCard', Balance: '5471.25' },
+            { Account_ID: 'Savings_1', Name: 'Dog Emergency Fund', Type: 'Savings', Balance: '150.00' }
+        ],
+        budgets: [
+            { Budget_ID: 'B_000', Scope_Level: 'Group', Target_Ref_ID: 'G_WANTS', Priority_Type: 'Want', Rule_Type: 'Each Month', Amount: '300.00', Start_Month: appState.selectedMonth, Target_Month: '', Is_Demo: '1', Notes: 'Overall Wants Group Budget' },
+            { Budget_ID: 'B_001', Scope_Level: 'Category', Target_Ref_ID: 'C_CLOTH', Priority_Type: 'Want', Rule_Type: 'Each Month', Amount: '125.00', Start_Month: appState.selectedMonth, Target_Month: '', Is_Demo: '1', Notes: 'Standard allowance' },
+            { Budget_ID: 'B_002', Scope_Level: 'Category', Target_Ref_ID: 'C_GROC', Priority_Type: 'Necessity', Rule_Type: 'Annual', Amount: '6000.00', Start_Month: appState.selectedMonth, Target_Month: '', Is_Demo: '1', Notes: 'Averages 500/mo' },
+            { Budget_ID: 'B_003', Scope_Level: 'Group', Target_Ref_ID: 'G_GOAL_VET', Priority_Type: 'Necessity', Rule_Type: 'Each Month', Amount: '50.00', Start_Month: appState.selectedMonth, Target_Month: '', Is_Demo: '1', Notes: 'Buffer for unexpected pet costs' }
+        ],
+        goals: [],
+        transactions: [
+            { Txn_ID: 'T001', Date: `${appState.selectedMonth}-14`, Month: appState.selectedMonth, Account_ID: 'Chase', Merchant: 'Target Groceries', Group_ID: 'G_NEC', Category_ID: 'C_GROC', Amount: '145.20', Include: '1' }
+        ],
+        todos: [
+            { Todo_ID: 'TD_1', Task: 'Update Salon Allocations', Type: 'Budgeting', Due_Date: '2026-10-31', Priority: 'High', Completed: '0' }
+        ]
+    };
+    return demo[table.replace('.csv', '')] || [];
+}
+
+async function loadCsv(filename) {
+  if (window.location.protocol === 'file:') {
+    return getDemoData(filename);
+  }
+  try {
+    const res = await fetch('./' + filename + '?v=' + new Date().getTime());
+    if (!res.ok) throw new Error('Not found');
+    const text = await res.text();
+    const data = parseCsv(text);
+    if(data.length === 0) return getDemoData(filename);
+    return data;
+  } catch (e) { return getDemoData(filename); }
+}
+
+function parseCsv(text) {
+  const lines = text.trim().split('\n');
+  if (lines.length < 2) return [];
+  const headers = lines[0].split(',').map(h => h.trim());
+  return lines.slice(1).map(line => {
+    const cols = line.split(',');
+    const obj = {};
+    headers.forEach((h, idx) => { obj[h] = (cols[idx] || '').trim().replace(/^"|"$/g, ''); });
+    return obj;
+  });
+}
+
+function normalizeAndMigrateDatabase() {
+    db.groups.forEach(g => {
+        if (!g.Goal) g.Goal = 'No';
+        else if (g.Goal.toLowerCase() === 'yes' || g.Goal === '1' || g.Goal === true) g.Goal = 'Yes';
+        else g.Goal = 'No';
+        if (!g.Impact) g.Impact = 'personal';
+        if (!g.Type) g.Type = 'Flexible';
+        if (!g.Budget) g.Budget = 'Yes';
+    });
+
+    if (Array.isArray(db.goals) && db.goals.length > 0) {
+        db.goals.forEach(legacyGoal => {
+            if (!legacyGoal || !legacyGoal.Name) return;
+            const newGrpId = legacyGoal.Goal_ID && legacyGoal.Goal_ID.startsWith('G_')
+                ? legacyGoal.Goal_ID
+                : ('G_GOAL_' + (legacyGoal.Goal_ID || Math.random().toString(36).substr(2,5).toUpperCase()));
+
+            let existingGrp = db.groups.find(g => g.Group_ID === newGrpId || g.Name.toLowerCase() === legacyGoal.Name.toLowerCase());
+            if (!existingGrp) {
+                existingGrp = {
+                    Group_ID: newGrpId,
+                    Name: legacyGoal.Name,
+                    Type: 'Flexible',
+                    Impact: legacyGoal.Impact || 'personal',
+                    Budget: 'Yes',
+                    Goal: 'Yes',
+                    Description: legacyGoal.Description || '',
+                    Linked_Account: legacyGoal.Linked_Account || ''
+                };
+                db.groups.push(existingGrp);
+            } else {
+                existingGrp.Goal = 'Yes';
+                if (legacyGoal.Description) existingGrp.Description = legacyGoal.Description;
+                if (legacyGoal.Linked_Account) existingGrp.Linked_Account = legacyGoal.Linked_Account;
+            }
+
+            const targetGrpId = existingGrp.Group_ID;
+            const amt = Number(legacyGoal.Amount !== undefined ? legacyGoal.Amount : legacyGoal.Target_Value) || 0;
+            const existingBg = db.budgets.find(b => b.Target_Ref_ID === targetGrpId);
+            if (!existingBg && amt > 0) {
+                db.budgets.push({
+                    Budget_ID: 'B_GL_' + Math.floor(Math.random()*10000),
+                    Scope_Level: 'Group',
+                    Target_Ref_ID: targetGrpId,
+                    Priority_Type: legacyGoal.Priority_Type || 'Want',
+                    Rule_Type: legacyGoal.Rule_Type || 'Each Month',
+                    Amount: amt,
+                    Start_Month: legacyGoal.Start_Month || appState.selectedMonth,
+                    Target_Month: legacyGoal.Target_Month || '',
+                    Notes: legacyGoal.Description || ''
+                });
+            }
+
+            if (legacyGoal.Goal_ID) {
+                db.transactions.forEach(t => {
+                    if (t.Goal_ID === legacyGoal.Goal_ID) {
+                        t.Group_ID = targetGrpId;
+                        delete t.Goal_ID;
+                    }
+                });
+            }
+        });
+        db.goals = [];
+    }
+
+    db.budgets.forEach(b => {
+        if (!b.Scope_Level) {
+            if (db.groups.some(g => g.Group_ID === b.Target_Ref_ID)) b.Scope_Level = 'Group';
+            else b.Scope_Level = 'Category';
+        }
+        if (!b.Start_Month) b.Start_Month = appState.selectedMonth;
+    });
+
+    db.transactions.forEach(t => {
+        if(!t.Date) t.Date = t.Month ? `${t.Month}-01` : '';
+        if(t.GC_ID !== undefined) {
+            const checkGc = db.group_category.find(gc => gc.GC_ID === t.GC_ID);
+            if (checkGc) {
+                t.Category_ID = checkGc.Category_ID;
+                t.Group_ID = checkGc.Group_ID;
+            } else {
+                t.Category_ID = t.GC_ID;
+                const findParentGc = db.group_category.find(gc => gc.Category_ID === t.Category_ID);
+                t.Group_ID = findParentGc ? findParentGc.Group_ID : '';
+            }
+            delete t.GC_ID;
+        }
+        if (!t.Group_ID && t.Category_ID) {
+            const findParentGc = db.group_category.find(gc => gc.Category_ID === t.Category_ID);
+            if (findParentGc) t.Group_ID = findParentGc.Group_ID;
+        }
+        if (t.Category_ID === undefined) t.Category_ID = '';
+        delete t.Goal_ID;
+    });
+
+    db.todos.forEach((td, i) => {
+        if (!td.Todo_ID) td.Todo_ID = 'TD_' + (i + 1);
+        if (td.Completed === undefined) td.Completed = '0';
+    });
+}
+
+async function seedDatabase() {
+  db.groups = await loadCsv('groups.csv');
+  db.categories = await loadCsv('categories.csv');
+  db.group_category = await loadCsv('group_category.csv');
+  db.accounts = await loadCsv('accounts.csv');
+  db.budgets = await loadCsv('budgets.csv');
+  db.goals = await loadCsv('goals.csv');
+  db.todos = await loadCsv('todos.csv');
+  db.transactions = await loadCsv('transactions.csv');
+  
+  normalizeAndMigrateDatabase();
+
+  db.lastBackup = Date.now(); 
+  db.changesSinceBackup = 0; saveDataToLocal(false); 
+  document.getElementById('demoDataAlert').classList.remove('hidden');
+}
+
+async function initApp() {
+  checkInstallMode();
+  setupDragAndDrop();
+  
+  const localData = localStorage.getItem(STORAGE_KEY);
+  if (localData) {
+      try { 
+          const parsedDb = JSON.parse(localData); 
+          db = { 
+              groups: [], categories: [], group_category: [], accounts: [], 
+              budgets: [], goals: [], todos: [], transactions: [], 
+              ...parsedDb 
+          };
+          normalizeAndMigrateDatabase();
+      } catch (e) { 
+          console.error("Migration failed, falling back to seed data:", e);
+          await seedDatabase(); 
+      }
+  } else {
+      await seedDatabase();
+  }
+
+  checkBackupStatus();
+  const mSet = new Set(appState.customMonths);
+  db.transactions.forEach(t => { if (t.Month) mSet.add(t.Month); });
+  appState.customMonths = Array.from(mSet).sort().reverse();
+  if (!appState.customMonths.includes(appState.selectedMonth)) appState.selectedMonth = appState.customMonths[0];
+
+  populateDropdowns();
+  clearLedgerFilters(false);
+  renderAll();
+}
+
+
+window.addEventListener('beforeunload', (e) => {
+    const changes = db.changesSinceBackup || 0;
+    if (changes > 5 && !skipExitGuardThisSession) {
+        openExitBackupModal(changes);
+        e.preventDefault();
+        e.returnValue = '';
+    }
+});
+
+window.addEventListener('DOMContentLoaded', initApp);

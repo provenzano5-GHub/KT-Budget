@@ -1,0 +1,1055 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+
+  <title>KTBudget 4.0: Relational Financial Canvas</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <header class="bg-[#141936] text-white border-b border-slate-800 shadow-lg">
+    <div class="max-w-[1440px] mx-auto px-4 sm:px-6 pt-4 pb-3 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+      <div class="flex items-center gap-3.5">
+        <div class="w-11 h-11 rounded-xl bg-[#6c5ce7] flex items-center justify-center font-extrabold text-lg tracking-tight shadow-inner shrink-0">KT</div>
+        <div>
+          <div class="flex items-center gap-2.5 flex-wrap">
+            <h1 class="text-xl font-extrabold tracking-tight text-white">KTBudget 4.0</h1>
+            <span class="px-2.5 py-0.5 text-[11px] font-semibold rounded-full bg-indigo-950/90 text-indigo-300 border border-indigo-700/60">
+              Unified Relational Engine • v4.2.3
+            </span>
+          </div>
+          <p class="text-xs text-slate-400 mt-0.5">Weekly AI Sync • Unified Goal Groups • Dual BvA &amp; 12-Mo YTD Views</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 flex-wrap">
+        <div class="flex items-center bg-[#1e2548] border border-slate-700/80 rounded-lg px-3 py-1.5 text-xs">
+          <span class="text-slate-400 mr-1.5 font-medium">Budget Month:</span>
+          <select id="monthSelect" onchange="handleMonthChange(this.value)" class="bg-transparent text-white font-semibold focus:outline-none cursor-pointer pr-1"></select>
+          <button onclick="promptAddMonth()" class="ml-2 pl-2 border-l border-slate-700 text-indigo-300 hover:text-white font-bold text-[11px]">+ Month</button>
+        </div>
+        <button onclick="openTransactionModal(-1)" class="bg-[#6c5ce7] hover:bg-[#5b4bc4] text-white font-semibold text-xs px-4 py-2.5 rounded-lg shadow transition flex items-center gap-1.5">
+          <span class="text-base leading-none">+</span> Add Transaction
+        </button>
+      </div>
+    </div>
+
+    </header>
+
+  <div class="sticky top-0 z-40 shadow-lg">
+    <nav class="bg-[#141936] text-white border-t border-slate-800/80 border-b border-slate-800">
+      <div class="max-w-[1440px] mx-auto px-4 sm:px-6 py-2.5 flex items-center gap-2 overflow-x-auto no-scrollbar">
+        <button id="tabBtn-bva" onclick="switchTab('bva')" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition whitespace-nowrap bg-[#252d5c] text-indigo-200 border border-indigo-500/40">Budget vs Actual</button>
+        <button id="tabBtn-ledger" onclick="switchTab('ledger')" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition whitespace-nowrap text-slate-300 hover:bg-[#1e2548]">Transactions Ledger (<span id="ledgerCountBadge">0</span>)</button>
+        <button id="tabBtn-canvas" onclick="switchTab('canvas')" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition whitespace-nowrap text-slate-300 hover:bg-[#1e2548]">Budget Canvas &amp; Goals</button>
+        <button id="tabBtn-accounts" onclick="switchTab('accounts')" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition whitespace-nowrap text-slate-300 hover:bg-[#1e2548]">Accounts &amp; Todos</button>
+        <button id="tabBtn-structure" onclick="switchTab('structure')" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition whitespace-nowrap text-slate-300 hover:bg-[#1e2548]">🗂️ Groups &amp; Categories</button>
+        <button id="tabBtn-importer" onclick="switchTab('importer')" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition whitespace-nowrap text-slate-300 hover:bg-[#1e2548]">📥 Data Importer</button>
+        <button id="tabBtn-admin" onclick="switchTab('admin')" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition whitespace-nowrap text-slate-300 hover:bg-[#1e2548]">⚙️ Admin &amp; Backup</button>
+      </div>
+    </nav>
+
+    <div id="backupNagBanner" class="hidden px-4 py-2 text-xs font-semibold items-center justify-center gap-3 border-b">
+      <span id="backupNagText"></span>
+      <button onclick="exportData()" class="bg-white/95 hover:bg-white text-slate-900 px-3 py-1 rounded shadow-sm font-bold text-[11px] transition">Backup Now</button>
+      <button onclick="switchTab('admin')" class="underline text-[11px] opacity-90 hover:opacity-100">Admin Tab</button>
+      <button onclick="dismissBackupBanner()" class="ml-1 px-1.5 py-0.5 rounded hover:bg-black/15 font-bold text-sm leading-none" title="Dismiss for now (will still remind on exit)">&times;</button>
+    </div>
+  </div>
+
+  <main class="max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-6 flex-1 space-y-6 relative">
+
+    <div id="demoDataAlert" class="hidden bg-amber-50 border border-amber-200 text-amber-800 px-4 py-3 rounded-xl text-sm shadow-sm flex items-center justify-between">
+      <div><strong>Demo/Seed Data Loaded:</strong> Data was seeded from templates. Any changes you make will now save locally to this device.</div>
+      <button onclick="document.getElementById('demoDataAlert').classList.add('hidden')" class="text-amber-600 hover:text-amber-900 text-xl font-bold">&times;</button>
+    </div>
+
+    <!-- TAB 1: BUDGET VS ACTUAL -->
+    <section id="tab-bva" class="space-y-6">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white rounded-xl p-5 border border-slate-200 shadow-sm relative overflow-hidden">
+          <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Monthly Target</div>
+          <div id="kpiMonthlyTarget" class="text-3xl font-extrabold text-slate-900 mt-2 font-mono-num">$0.00</div>
+          <div id="kpiTargetSub" class="text-xs text-slate-400 mt-2">Includes Categories, Goals &amp; Group Buffers</div>
+        </div>
+        <div class="bg-white rounded-xl p-5 border border-slate-200 shadow-sm relative overflow-hidden">
+          <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Current Actual</div>
+          <div id="kpiCurrentActual" class="text-3xl font-extrabold text-slate-900 mt-2 font-mono-num">$0.00</div>
+          <div id="kpiPriorActualSub" class="text-xs text-slate-400 mt-2">Prior Actual: $0.00</div>
+        </div>
+        <div class="bg-white rounded-xl p-5 border border-slate-200 shadow-sm relative overflow-hidden">
+          <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Variance (Under +)</div>
+          <div id="kpiVariance" class="text-3xl font-extrabold text-emerald-600 mt-2 font-mono-num">$0.00</div>
+          <div id="kpiVarianceSub" class="text-xs font-medium text-emerald-600 mt-2">✓ Within budget</div>
+        </div>
+        <div class="bg-white rounded-xl p-5 border border-slate-200 shadow-sm relative overflow-hidden">
+          <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Target Utilization</div>
+          <div id="kpiUtilization" class="text-3xl font-extrabold text-slate-900 mt-2 font-mono-num">0%</div>
+          <div class="w-full bg-slate-100 h-2 rounded-full mt-3 overflow-hidden"><div id="kpiUtilizationBar" class="bg-indigo-600 h-full rounded-full" style="width: 0%"></div></div>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-5 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div>
+            <div class="flex items-center gap-3 flex-wrap">
+              <h2 class="text-base font-bold text-slate-900">Budget vs Actual Summary view</h2>
+              <span id="bvaStatusText" class="text-xs text-slate-500 font-mono-num"></span>
+            </div>
+            <p id="bvaSubtitle" class="text-xs text-slate-400 mt-0.5">Group rows dynamically show the higher of the explicit Group budget or the sum of its Category targets.</p>
+          </div>
+
+          <!-- Category / YTD View Toggle Switch & Reset -->
+          <div class="flex items-center gap-3 flex-wrap">
+            <button onclick="clearBvaFilters()" class="text-xs text-indigo-600 hover:text-indigo-800 font-semibold underline px-2 py-1">Reset / Clear Filters</button>
+            <div class="inline-flex rounded-lg border border-slate-200 p-1 bg-slate-100">
+              <button id="bvaToggleCatBtn" onclick="setBvaViewMode('category')" class="px-3 py-1.5 rounded-md text-xs font-bold transition bg-white text-indigo-700 shadow-sm">Category View</button>
+              <button id="bvaToggleYtdBtn" onclick="setBvaViewMode('ytd')" class="px-3 py-1.5 rounded-md text-xs font-bold transition text-slate-600 hover:text-slate-900">YTD View (By Account)</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Filter & Search Bar for Budget vs Actual -->
+        <div class="px-5 py-3 bg-slate-50/80 border-b border-slate-100 flex flex-wrap gap-3 items-center">
+          <input type="text" id="bvaFilterSearch" placeholder="Search category, group, or account..." class="border border-slate-300 rounded px-3 py-1.5 text-xs flex-1 min-w-[180px] shadow-sm bg-white" oninput="updateBvaFilters()" />
+          <select id="bvaFilterAccount" class="border border-slate-300 rounded px-3 py-1.5 text-xs shadow-sm bg-white" onchange="updateBvaFilters()">
+            <option value="">All Accounts</option>
+          </select>
+          <select id="bvaFilterGroup" class="border border-slate-300 rounded px-3 py-1.5 text-xs shadow-sm bg-white" onchange="updateBvaFilters()">
+            <option value="">All Groups &amp; Goals</option>
+          </select>
+          <select id="bvaFilterCategory" class="border border-slate-300 rounded px-3 py-1.5 text-xs shadow-sm bg-white" onchange="updateBvaFilters()">
+            <option value="">All Categories</option>
+          </select>
+        </div>
+
+      <!-- VIEW 1: CATEGORY VIEW TABLE -->
+        <div id="bvaCategoryViewContainer" class="overflow-x-auto">
+          <table class="w-full text-left border-collapse min-w-[1050px]">
+            <thead>
+              <tr class="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-400 select-none">
+                <th class="py-3.5 pl-5 pr-3 hover:text-slate-700 transition cursor-pointer" onclick="sortBvaCat('Name')">Group / Category / Goal <span id="bvaCatSort-Name" class="sort-icon">⇕</span></th>
+                <th class="py-3.5 px-3 hover:text-slate-700 transition cursor-pointer" onclick="sortBvaCat('Rule')">Priority / Rule <span id="bvaCatSort-Rule" class="sort-icon">⇕</span></th>
+                <th class="py-3.5 px-3 text-right hover:text-slate-700 transition cursor-pointer" onclick="sortBvaCat('Target')">Monthly Target <span id="bvaCatSort-Target" class="sort-icon">⇕</span></th>
+                <th class="py-3.5 px-3 text-right hover:text-slate-700 transition cursor-pointer" onclick="sortBvaCat('Actual')">Current Actual <span id="bvaCatSort-Actual" class="sort-icon">⇕</span></th>
+                <th class="py-3.5 px-3 text-right hover:text-slate-700 transition cursor-pointer" onclick="sortBvaCat('Variance')">Variance <span id="bvaCatSort-Variance" class="sort-icon">⇕</span></th>
+                <th class="py-3.5 px-3 text-right hover:text-slate-700 transition cursor-pointer" onclick="sortBvaCat('Prior')">Prior Actual <span id="bvaCatSort-Prior" class="sort-icon">⇕</span></th>
+                <th class="py-3.5 px-3 text-right hover:text-slate-700 transition cursor-pointer" onclick="sortBvaCat('Ytd')">YTD Actual <span id="bvaCatSort-Ytd" class="sort-icon">⇕</span></th>
+                <th class="py-3.5 px-3 text-center hover:text-slate-700 transition cursor-pointer" onclick="sortBvaCat('Meter')">Meter <span id="bvaCatSort-Meter" class="sort-icon">⇕</span></th>
+                <th class="py-3.5 pl-3 pr-5 text-right cursor-default">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="relationalBudgetTableBody" class="divide-y divide-slate-100 text-xs"></tbody>
+          </table>
+        </div>
+
+        <!-- VIEW 2: YTD VIEW TABLE (ACCOUNT, CATEGORY, MONTHLY TARGET, YTD ACTUAL, JAN-DEC) -->
+        <div id="bvaYtdViewContainer" class="hidden overflow-x-auto">
+          <table class="w-full text-left border-collapse min-w-[1350px]">
+            <thead>
+              <tr id="bvaYtdTableHeadRow" class="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-400 select-none"></tr>
+            </thead>
+            <tbody id="bvaYtdTableBody" class="divide-y divide-slate-100 text-xs"></tbody>
+            <tfoot id="bvaYtdTableFoot" class="bg-slate-100 font-bold text-xs border-t-2 border-slate-300"></tfoot>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: TRANSACTIONS LEDGER -->
+    <section id="tab-ledger" class="hidden space-y-6">
+      <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
+        
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 pb-3">
+          <div class="flex items-center gap-3 flex-wrap">
+            <h2 class="text-base font-bold text-slate-900">Transactions Ledger</h2>
+            <span id="ledgerStatusText" class="text-xs text-slate-500 font-mono-num"></span>
+            <button onclick="document.getElementById('ledgerHelp').classList.toggle('hidden')" class="text-[10px] uppercase tracking-wider text-indigo-600 hover:text-indigo-800 font-bold bg-indigo-50 px-2 py-1 rounded transition border border-indigo-100">ⓘ Rules &amp; Info</button>
+          </div>
+          <div class="flex items-center gap-2">
+              <button onclick="clearLedgerFilters()" class="text-xs text-indigo-600 hover:text-indigo-800 font-semibold underline px-2 py-1">Reset / Clear Filters</button>
+              <button onclick="openTransactionModal(-1)" class="bg-[#6c5ce7] hover:bg-[#5b4bc4] text-white text-xs font-semibold px-3.5 py-2 rounded-lg shadow-sm">+ Add Item</button>
+          </div>
+        </div>
+
+        <div id="ledgerHelp" class="hidden bg-slate-50 border border-slate-200 rounded-lg p-4 text-xs text-slate-700 space-y-3 shadow-inner">
+            <p><strong class="text-slate-900">Goals Are Special Groups (<code class="font-mono-num">Goal = Yes</code>):</strong> Every transaction has a <code class="font-mono-num">Group :: Category</code> assignment. Standard budget Groups and 🎯 Goal Groups both appear in the <strong>Group</strong> dropdown. A Goal Group can have 0, 1, or many child Categories (if 0, select <em>Direct to Goal</em> in the Category dropdown).</p>
+            <p><strong class="text-slate-900">Refunds &amp; Reimbursements (Not Income):</strong> Retail returns (Amazon, Walmart, Menards) and peer reimbursements (Venmo/PayPal splits) should be entered as <strong>negative amounts (<code class="font-mono-num">-$</code>)</strong> under the <em>same expense Group &amp; Category</em> as the original purchase. This offsets your category spending rather than inflating Income.</p>
+            <p><strong class="text-slate-900">Transfers &amp; Healing:</strong> Moving money between tracked accounts (like paying a credit card from checking) belongs in a 'Transfer' group. To split a purchase (e.g., at Menards) between a normal household category and a 🎯 Goal project, click the <strong>✂ Split</strong> icon.</p>
+            <p class="pt-2 border-t border-slate-200"><strong class="text-slate-900">Color Guide:</strong> <span class="text-rose-600 font-bold">Red</span> = Expenses (+$ Out) &nbsp;|&nbsp; <span class="text-emerald-600 font-bold">Green</span> = True Income or Negative Expense Refunds/Offsets (-$) &nbsp;|&nbsp; <span class="text-slate-500 font-bold">Grey</span> = Transfers (Internal Move)</p>
+        </div>
+
+        <div id="bulkUndoBanner" class="hidden bg-emerald-50 border border-emerald-200 text-emerald-950 px-4 py-3 rounded-lg text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+                <div id="bulkUndoMessage" class="font-bold text-emerald-900"></div>
+                <div class="text-[11px] text-emerald-700 mt-0.5">Undo restores each edited row's previous Group &amp; Category. Expires if you perform another edit, delete/split a transaction, import data, or reload the app.</div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+                <button onclick="undoLastBulkEdit()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 rounded text-[11px] transition shadow-sm">↩ Undo Bulk Edit</button>
+                <button onclick="clearBulkUndo()" class="text-emerald-600 hover:text-emerald-900 font-bold text-lg leading-none px-1" title="Dismiss">&times;</button>
+            </div>
+        </div>
+
+        <div id="activeFilterNotice" class="hidden bg-amber-50 border border-amber-200 text-amber-900 px-3.5 py-2.5 rounded-lg text-xs space-y-2.5">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+                <span><strong>Filter Active (Bulk Select Mode):</strong> Checkboxes select rows for bulk edit. To change a row's <em>Include</em> flag while filtered, click ✎ Edit.</span>
+                <button onclick="clearLedgerFilters()" class="bg-amber-200/70 hover:bg-amber-300 text-amber-950 font-bold px-2.5 py-1 rounded text-[11px] transition">Show All Transactions</button>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-amber-200/80">
+                <select id="bulkEditGroup" class="border border-amber-300 bg-white rounded px-2.5 py-1.5 text-xs shadow-sm" onchange="updateCategoryDropdown('bulkEditCategory', this.value)">
+                    <option value="" disabled selected>Select Group or Goal...</option>
+                </select>
+                <select id="bulkEditCategory" class="border border-amber-300 bg-white rounded px-2.5 py-1.5 text-xs shadow-sm">
+                    <option value="" disabled selected>Select Category / Goal...</option>
+                </select>
+                <button id="bulkApplyBtn" onclick="performBulkEdit()" disabled class="bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold px-3.5 py-1.5 rounded text-xs transition shadow-sm">
+                    Perform bulk edit on all selected rows (0)
+                </button>
+            </div>
+        </div>
+
+        <div class="flex flex-wrap gap-3 bg-slate-50 p-3 rounded-lg border border-slate-200">
+            <input type="text" id="filterMerchant" placeholder="Search merchant..." class="border border-slate-300 rounded px-3 py-1.5 text-xs flex-1 min-w-[150px] shadow-sm" oninput="updateLedgerFilters()">
+            <select id="filterMonth" class="border border-slate-300 rounded px-3 py-1.5 text-xs shadow-sm" onchange="updateLedgerFilters()"><option value="">All Months</option></select>
+            <select id="filterAccount" class="border border-slate-300 rounded px-3 py-1.5 text-xs shadow-sm" onchange="updateLedgerFilters()"><option value="">All Accounts</option></select>
+            <select id="filterGroup" class="border border-slate-300 rounded px-3 py-1.5 text-xs shadow-sm" onchange="updateLedgerFilters()"><option value="">All Groups</option></select>
+            <select id="filterCategory" class="border border-slate-300 rounded px-3 py-1.5 text-xs shadow-sm" onchange="updateLedgerFilters()"><option value="">All Categories &amp; Goals</option></select>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse min-w-[1000px]">
+            <thead>
+              <tr class="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-400 select-none">
+                <th id="ledgerSelectHeader" class="py-3 pl-4 w-12">Inc.</th>
+                <th class="py-3 hover:text-slate-700 transition cursor-pointer" onclick="sortLedger('Date')">Date <span id="sort-Date" class="sort-icon sort-active">▼</span></th>
+                <th class="py-3 hover:text-slate-700 transition cursor-pointer" onclick="sortLedger('AccountName')">Source <span id="sort-AccountName" class="sort-icon">⇕</span></th>
+                <th class="py-3 hover:text-slate-700 transition cursor-pointer" onclick="sortLedger('Merchant')">Merchant <span id="sort-Merchant" class="sort-icon">⇕</span></th>
+                <th class="py-3 hover:text-slate-700 transition cursor-pointer" onclick="sortLedger('GroupName')">Group <span id="sort-GroupName" class="sort-icon">⇕</span></th>
+                <th class="py-3 hover:text-slate-700 transition cursor-pointer" onclick="sortLedger('TargetName')">Category / Goal <span id="sort-TargetName" class="sort-icon">⇕</span></th>
+                <th class="py-3 text-right hover:text-slate-700 transition cursor-pointer" onclick="sortLedger('Amount')">Amount <span id="sort-Amount" class="sort-icon">⇕</span></th>
+                <th class="py-3 pl-2 pr-4 text-right cursor-default">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="ledgerTableBody" class="divide-y divide-slate-100 text-xs"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: BUDGET CANVAS & GOALS (SEPARATE LISTINGS, ALPHA-SORTED) -->
+    <section id="tab-canvas" class="hidden space-y-6">
+      <!-- Top Card: Standard Budgets & Categories (Goal = No) -->
+      <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3 flex-wrap gap-2">
+            <div>
+              <h2 class="text-base font-bold text-slate-900">Budget Canvas (Standard Groups &amp; Categories)</h2>
+              <p class="text-xs text-slate-400">Manage ongoing monthly, annual, or target-month spending limits for standard budget Groups (alpha-sorted parent rows) and their Categories (child rows).</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button onclick="openGroupModal(-1, 'No')" class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold px-3 py-2 rounded-lg transition">+ New Group</button>
+              <button onclick="openBudgetModal(-1, false)" class="bg-[#6c5ce7] hover:bg-[#5b4bc4] text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition">+ Add/Set Budget Target</button>
+            </div>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse min-w-[950px]">
+            <thead>
+              <tr class="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                <th class="py-3 pl-4">Group (Parent) / Category (Child)</th>
+                <th class="py-3">Impact / Priority</th>
+                <th class="py-3">Rule Type</th>
+                <th class="py-3 text-right">Target Amount</th>
+                <th class="py-3 text-center">Start &rarr; End (Effective Dates)</th>
+                <th class="py-3">Funding Account / Notes</th>
+                <th class="py-3 pl-2 pr-4 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="budgetSetupTableBody" class="divide-y divide-slate-100 text-xs"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Bottom Card: Goals & Special Projects (Goal = Yes) -->
+      <div class="bg-white rounded-xl border border-emerald-200 p-5 shadow-sm space-y-4">
+        <div class="flex items-center justify-between border-b border-emerald-100 pb-3 flex-wrap gap-2">
+            <div>
+              <h2 class="text-base font-bold text-emerald-950 flex items-center gap-2">🎯 Goals &amp; Special Projects (Goal Groups &amp; Categories)</h2>
+              <p class="text-xs text-slate-500">Alpha-sorted Goal Groups (parent rows) and their Categories (child rows), isolated here via <code class="font-mono-num">Goal = Yes</code>.</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button onclick="openGroupModal(-1, 'Yes')" class="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-semibold px-3 py-2 rounded-lg transition">+ New Goal Group</button>
+              <button onclick="openBudgetModal(-1, true)" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition">+ Add/Set Goal Target</button>
+            </div>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse min-w-[950px]">
+            <thead>
+              <tr class="border-b border-emerald-200 bg-emerald-50/60 text-[11px] font-bold uppercase tracking-wider text-emerald-900">
+                <th class="py-3 pl-4">Goal (Parent) / Category (Child)</th>
+                <th class="py-3">Impact / Priority</th>
+                <th class="py-3">Rule Type</th>
+                <th class="py-3 text-right">Target Amount</th>
+                <th class="py-3 text-center">Start &rarr; End (Effective Dates)</th>
+                <th class="py-3">Funding Account / Notes</th>
+                <th class="py-3 pl-2 pr-4 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="goalsSetupTableBody" class="divide-y divide-slate-100 text-xs"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: ACCOUNTS & TODOS -->
+    <section id="tab-accounts" class="hidden space-y-6">
+      <!-- Accounts Grid -->
+      <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3 flex-wrap gap-2">
+            <div>
+              <h2 class="text-base font-bold text-slate-900">Accounts &amp; Balances</h2>
+              <p class="text-xs text-slate-400">Tracked bank, credit card, savings, loan, and business accounts.</p>
+            </div>
+            <button onclick="openAccountModal(-1)" class="bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition">+ Add Account</button>
+        </div>
+        <div id="accountsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+      </div>
+
+      <!-- Todos Manager -->
+      <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3 flex-wrap gap-2">
+            <div>
+              <h2 class="text-base font-bold text-slate-900">Financial Todos &amp; Action Items</h2>
+              <p class="text-xs text-slate-400">Track upcoming personal or salon business tasks, tax deadlines, and budget adjustments.</p>
+            </div>
+            <button onclick="openTodoModal(-1)" class="bg-[#6c5ce7] hover:bg-[#5b4bc4] text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition">+ Add Todo</button>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse min-w-[700px]">
+            <thead>
+              <tr class="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                <th class="py-3 pl-4 w-10">Done</th>
+                <th class="py-3">Task Description</th>
+                <th class="py-3">Type</th>
+                <th class="py-3">Due Date</th>
+                <th class="py-3">Priority</th>
+                <th class="py-3 pl-2 pr-4 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="todosTableBody" class="divide-y divide-slate-100 text-xs"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+   <!-- TAB 5: GROUPS & CATEGORIES -->
+    <section id="tab-structure" class="hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+        
+        <!-- Left Column: Separate Standard Groups & Goal Groups Cards -->
+        <div class="space-y-6">
+          <!-- Card 1: Standard Budget Groups -->
+          <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
+              <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                  <div>
+                      <h2 class="text-base font-bold text-slate-900">📁 Standard Budget Groups</h2>
+                      <p class="text-[10px] text-slate-500">Ongoing expense &amp; income group containers (alpha-sorted).</p>
+                  </div>
+                  <div class="flex items-center gap-2">
+                      <button onclick="toggleStructureSort('group')" class="px-2.5 py-1.5 border border-slate-200 bg-slate-50 hover:bg-slate-100 rounded text-[10px] font-bold text-slate-700 transition">
+                          Sort <span id="structSort-group" class="text-indigo-600 font-extrabold">▲</span>
+                      </button>
+                      <button onclick="openGroupModal(-1, 'No')" class="bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold px-3.5 py-2 rounded-lg">+ Add Group</button>
+                  </div>
+              </div>
+              <div class="overflow-x-auto">
+                  <table class="w-full text-left border-collapse">
+                      <thead><tr class="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-400 select-none">
+                          <th class="py-2 pl-3 cursor-pointer hover:text-slate-700 transition" onclick="toggleStructureSort('group')">Group Name</th>
+                          <th class="py-2">Type</th>
+                          <th class="py-2">Impact</th>
+                          <th class="py-2">Budgeted</th>
+                          <th class="py-2 text-right pr-3">Actions</th>
+                      </tr></thead>
+                      <tbody id="stdGroupsTableBody" class="divide-y divide-slate-100 text-xs"></tbody>
+                  </table>
+              </div>
+          </div>
+
+          <!-- Card 2: Goal Groups -->
+          <div class="bg-white rounded-xl border border-emerald-200 p-5 shadow-sm space-y-4">
+              <div class="flex items-center justify-between border-b border-emerald-100 pb-3">
+                  <div>
+                      <h2 class="text-base font-bold text-emerald-950">🎯 Goal Groups &amp; Special Projects</h2>
+                      <p class="text-[10px] text-slate-500">Goal containers (<code class="font-mono-num">Goal = Yes</code>), alpha-sorted separately.</p>
+                  </div>
+                  <div class="flex items-center gap-2">
+                      <button onclick="toggleStructureSort('goalGroup')" class="px-2.5 py-1.5 border border-emerald-200 bg-emerald-50/50 hover:bg-emerald-100 rounded text-[10px] font-bold text-emerald-800 transition">
+                          Sort <span id="structSort-goalGroup" class="text-emerald-700 font-extrabold">▲</span>
+                      </button>
+                      <button onclick="openGroupModal(-1, 'Yes')" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3.5 py-2 rounded-lg">+ Add Goal Group</button>
+                  </div>
+              </div>
+              <div class="overflow-x-auto">
+                  <table class="w-full text-left border-collapse">
+                      <thead><tr class="border-b border-emerald-200 bg-emerald-50/60 text-[10px] font-bold uppercase tracking-wider text-emerald-900 select-none">
+                          <th class="py-2 pl-3 cursor-pointer hover:text-emerald-950 transition" onclick="toggleStructureSort('goalGroup')">Goal Name</th>
+                          <th class="py-2">Type</th>
+                          <th class="py-2">Impact</th>
+                          <th class="py-2">Budgeted</th>
+                          <th class="py-2 text-right pr-3">Actions</th>
+                      </tr></thead>
+                      <tbody id="goalGroupsTableBody" class="divide-y divide-slate-100 text-xs"></tbody>
+                  </table>
+              </div>
+          </div>
+        </div>
+        
+        <!-- Right Column: Categories Manager -->
+        <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div>
+                    <h2 class="text-base font-bold text-slate-900">Categories &amp; Mapping</h2>
+                    <p class="text-[10px] text-slate-500">Click <strong>Category Name</strong> or <strong>Parent Group</strong> headers to sort ascending/descending.</p>
+                </div>
+                <button onclick="openCategoryModal(-1)" class="bg-[#6c5ce7] hover:bg-[#5b4bc4] text-white text-xs font-semibold px-3.5 py-2 rounded-lg">+ Add Category</button>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead><tr class="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-400 select-none">
+                        <th class="py-2 pl-3 cursor-pointer hover:text-slate-700 transition" onclick="toggleStructureSort('catName')">
+                            Category Name <span id="structSort-catName" class="sort-icon sort-active">▲</span>
+                        </th>
+                        <th class="py-2 cursor-pointer hover:text-slate-700 transition" onclick="toggleStructureSort('catGroup')">
+                            Parent Group <span id="structSort-catGroup" class="sort-icon">⇕</span>
+                        </th>
+                        <th class="py-2">Type / Impact</th>
+                        <th class="py-2 text-right pr-3">Actions</th>
+                    </tr></thead>
+                    <tbody id="categoriesTableBody" class="divide-y divide-slate-100 text-xs"></tbody>
+                </table>
+            </div>
+        </div>
+      </div>
+    </section>
+    <!-- TAB 6: DATA IMPORTER (WEEKLY AI SYNC & NATIVE BULK WIZARD) -->
+    <section id="tab-importer" class="hidden space-y-6">
+      <div class="bg-white rounded-xl border border-slate-200 p-6 shadow-sm space-y-6">
+        <div class="border-b border-slate-100 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h2 class="text-lg font-bold text-slate-900">Weekly AI Sync &amp; Bulk Data Importer</h2>
+              <p class="text-xs text-slate-500 mt-1">Stage recent activity via Ask Gemini (Desktop Tabs or Mobile Screenshots) or drop raw bank CSVs. Everything accumulates in the Review Table below before touching your ledger.</p>
+            </div>
+        </div>
+
+        <!-- Weekly AI Sync & Accumulator Grid -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <!-- Step 1: Copy Sync Packet -->
+          <div class="border border-indigo-200 bg-indigo-50/40 rounded-xl p-5 flex flex-col justify-between space-y-4">
+            <div class="space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-indigo-600 text-white">Step 1 • Context Grab</span>
+                <span class="text-[11px] font-semibold text-indigo-700">Desktop Tabs or Phone Screenshots</span>
+              </div>
+              <h3 class="text-sm font-bold text-slate-900">Copy Compact AI Sync Packet</h3>
+              <p class="text-xs text-slate-600 leading-relaxed">
+                Generates a lightweight prompt containing your Accounts, Groups, Goal Groups, Categories, Merchant History, and the <strong>last 5 transactions per account</strong> so Gemini knows exactly where to stop and how to handle refunds (<code class="font-mono-num">-Amount</code>).
+              </p>
+            </div>
+            <button onclick="copyWeeklyAiSyncPacket()" class="bg-[#6c5ce7] hover:bg-[#5b4bc4] text-white font-bold py-2.5 px-4 rounded-lg text-xs shadow transition w-full flex items-center justify-center gap-2">
+              <span>📋 Copy Weekly AI Sync Packet to Clipboard</span>
+            </button>
+          </div>
+
+          <!-- Step 2: Paste & Accumulate JSON -->
+          <div class="border border-emerald-200 bg-emerald-50/30 rounded-xl p-5 flex flex-col justify-between space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-emerald-600 text-white">Step 2 • Stage &amp; Accumulate</span>
+              <button onclick="pasteClipboardIntoStageBox()" class="text-[11px] font-bold text-emerald-700 hover:text-emerald-900 underline">Paste from Clipboard</button>
+            </div>
+            <h3 class="text-sm font-bold text-slate-900">Stage AI JSON Output (1 or Multiple Accounts)</h3>
+            <textarea id="aiStageJsonInput" rows="3" placeholder='Paste the JSON array [ { "Date": "2026-11-14", ... } ] from Gemini here. You can stage 1 account at a time or 5 at once!' class="w-full border border-slate-300 rounded-lg p-2.5 text-xs font-mono-num bg-white focus:outline-none focus:border-emerald-500"></textarea>
+            <button onclick="stageAiJsonOutput()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 px-4 rounded-lg text-xs shadow transition w-full">
+              ➕ Add to Rapid-Fire Review Table Below
+            </button>
+          </div>
+        </div>
+
+        <!-- Optional CSV Drag & Drop -->
+        <details class="group border border-slate-200 rounded-xl bg-slate-50/50">
+          <summary class="cursor-pointer px-5 py-3 text-xs font-bold text-slate-700 flex items-center justify-between select-none">
+            <span>📁 Or Upload a Raw Bank CSV File (Optional Fallback)</span>
+            <span class="text-slate-400 group-open:rotate-180 transition-transform">▼</span>
+          </summary>
+          <div id="dropZone" class="border-2 border-dashed border-slate-300 rounded-xl m-4 p-8 text-center transition hover:bg-slate-50 bg-white">
+              <p class="text-xs text-slate-600 font-semibold mb-2">Drag &amp; Drop raw Bank CSV file here, or browse</p>
+              <input type="file" id="bankCsvInput" accept=".csv" class="hidden" onchange="handleBankCsvUpload(event)" />
+              <button onclick="document.getElementById('bankCsvInput').click()" class="bg-slate-800 hover:bg-slate-700 text-white font-bold py-2 px-5 rounded-lg text-xs transition">Select CSV File</button>
+          </div>
+        </details>
+
+        <!-- Rapid-Fire Review Staging Table -->
+        <div id="importRapidFireUI" class="hidden space-y-4 pt-2">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-3">
+                <div>
+                  <h3 class="font-bold text-slate-900 text-base flex items-center gap-2">
+                    <span>Staging Ledger: Rapid-Fire Review</span>
+                    <span id="stagingCountBadge" class="px-2 py-0.5 text-xs rounded-full bg-indigo-100 text-indigo-800 font-mono-num">0 items</span>
+                  </h3>
+                  <p class="text-xs text-slate-500 mt-0.5">Review and tweak Accounts, Goal/Group assignments, or use <strong>±</strong> to flip refunds/reimbursements to negative (<span class="text-emerald-600 font-bold">-$</span>) so they offset expenses instead of counting as income.</p>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                  <button onclick="clearPendingImports()" class="px-3 py-2 border border-slate-300 hover:bg-slate-100 text-slate-600 font-semibold rounded-lg text-xs transition">Clear Staging</button>
+                  <button onclick="saveAllPendingImports()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2 px-5 rounded-lg text-xs shadow transition">✓ Save All to Ledger</button>
+                </div>
+            </div>
+            
+            <div class="overflow-x-auto border border-slate-200 rounded-lg">
+                <table class="w-full text-left border-collapse min-w-[850px]">
+                    <thead class="bg-slate-100">
+                        <tr class="text-[10px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200">
+                            <th class="py-3 px-3 w-28">Date</th>
+                            <th class="py-3 px-2 w-20">Month</th>
+                            <th class="py-3 px-3">Merchant / Description</th>
+                            <th class="py-3 px-3 text-right w-36">Amount (+Exp / -Refund)</th>
+                            <th class="py-3 px-3 w-44">Source Account</th>
+                            <th class="py-3 px-3 w-64">Destination (Group or 🎯 Goal :: Category)</th>
+                            <th class="py-3 px-2 text-center w-12">Del</th>
+                        </tr>
+                    </thead>
+                    <tbody id="pendingImportsTableBody" class="divide-y divide-slate-100 text-xs"></tbody>
+                </table>
+            </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 7: ADMIN & BACKUP -->
+    <section id="tab-admin" class="hidden space-y-6">
+      <div class="bg-indigo-900 rounded-xl p-6 shadow-sm text-indigo-50 flex flex-col md:flex-row gap-6 items-center justify-between">
+          <div class="space-y-2">
+              <h2 class="text-lg font-bold text-white">Weekly AI Sync &amp; Monthly Actuals Guide</h2>
+              <p class="text-sm text-indigo-200">Learn the 3 workflows for keeping your ledger current: Desktop "Ask Gemini" tabs, Mobile Screenshots, or Raw Bank CSVs.</p>
+          </div>
+          <button onclick="openImportGuideModal()" class="bg-white text-indigo-900 hover:bg-indigo-50 font-bold py-2.5 px-6 rounded-lg text-sm shadow transition shrink-0">View Import &amp; Sync Guide</button>
+      </div>
+
+      <div class="bg-slate-900 rounded-xl p-6 shadow-sm text-slate-50 flex flex-col md:flex-row gap-6 items-center justify-between mt-6">
+          <div class="space-y-2">
+              <h2 class="text-lg font-bold text-white">Zero-to-One: AI Data Prep &amp; Architecture</h2>
+              <p class="text-sm text-slate-300">Starting fresh? Let AI analyze your raw bank CSVs to automatically build your bespoke Accounts, Groups, and Categories.</p>
+          </div>
+          <button onclick="openAiPrepGuideModal()" class="bg-white text-slate-900 hover:bg-slate-50 font-bold py-2.5 px-6 rounded-lg text-sm shadow transition shrink-0">View AI Prep Guide</button>
+      </div>
+
+      <div class="bg-white rounded-xl border border-slate-200 p-6 shadow-sm space-y-6">
+        <div class="border-b border-slate-100 pb-3">
+            <h2 class="text-lg font-bold text-slate-900">System Admin &amp; Data Backup</h2>
+            <p class="text-sm text-slate-500 mt-1">Manage your local device data and app installation.</p>
+        </div>
+        <div class="bg-amber-50 border border-amber-200 p-4 rounded-lg flex items-start gap-4">
+            <div class="text-amber-500 text-2xl">⚠</div>
+            <div>
+                <h3 class="text-sm font-bold text-amber-900">Single Source of Truth: This Device</h3>
+                <p class="text-xs text-amber-800 mt-1 leading-relaxed">
+                    Your financial data is saved <strong>locally on this specific device's browser</strong>. It does not automatically sync to the cloud or other devices.
+                    If you want to switch to a new phone, use your desktop, or clear your browsing history, you <strong>must download a backup here</strong> and restore it on the new device.
+                </p>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="border border-slate-200 rounded-lg p-5 space-y-4">
+                <div>
+                    <h3 class="font-bold text-slate-800 text-sm">Download Backup</h3>
+                    <p class="text-xs text-slate-500 mt-1">Save a JSON copy of all your accounts, budgets, goals, todos, and transactions to your device.</p>
+                </div>
+                <button onclick="exportData()" class="bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold px-4 py-2.5 rounded transition w-full">
+                    ⬇️ Download Backup (JSON)
+                </button>
+            </div>
+            <div class="border border-slate-200 rounded-lg p-5 space-y-4">
+                <div>
+                    <h3 class="font-bold text-slate-800 text-sm">Restore Data</h3>
+                    <p class="text-xs text-slate-500 mt-1">Warning: Uploading a file will overwrite all current data on this device.</p>
+                </div>
+                <input type="file" id="importFile" accept=".json" class="text-xs w-full text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 cursor-pointer" />
+                <button onclick="importData()" class="bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold px-4 py-2.5 rounded transition w-full">
+                    ⬆️ Restore from File
+                </button>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
+            <!-- Smart Transaction Wipe (Keeps Architecture & Merchant Hints) -->
+            <div class="border border-amber-300 bg-amber-50/70 rounded-lg p-5 space-y-4 flex flex-col justify-between">
+                <div class="space-y-2">
+                    <div class="flex items-center justify-between">
+                        <h3 class="font-bold text-amber-950 text-sm">🧹 Wipe Transactions Only (Keep Setup &amp; AI Hints)</h3>
+                        <span id="savedRulesCountBadge" class="px-2 py-0.5 rounded-full text-[10px] font-mono-num font-bold bg-amber-200 text-amber-900">0 rules</span>
+                    </div>
+                    <p class="text-xs text-amber-900 leading-relaxed">
+                        Clears your Transactions Ledger so you can start fresh, while <strong>preserving all Accounts, Groups, Goal Groups, Categories, Budgets, and Todos</strong>. Also snapshots your unique <code class="font-mono-num">Merchant &rarr; (Account, Group, Category)</code> patterns so the AI Sync Packet and CSV Importer still know how to categorize your merchants!
+                    </p>
+                    <div class="flex items-center justify-between gap-2 pt-2 flex-wrap">
+                      <label class="flex items-center gap-2 text-xs font-semibold text-amber-950 cursor-pointer select-none">
+                          <input type="checkbox" id="useAiHintsCheckbox" onchange="toggleUseAiHints(this.checked)" checked class="rounded border-amber-400 text-indigo-600 focus:ring-indigo-500 cursor-pointer" />
+                          <span>Use saved Merchant Rules / Hints</span>
+                      </label>
+                      <button onclick="clearSavedMerchantHints()" class="text-[11px] font-bold text-rose-700 hover:text-rose-900 underline">Clear Saved Hints</button>
+                    </div>
+                </div>
+                <button onclick="wipeTransactionsOnly()" class="bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold px-4 py-2.5 rounded transition w-full shadow-sm">
+                    🧹 Wipe Transactions Only (Preserve Structure &amp; Hints)
+                </button>
+            </div>
+
+            <!-- Full Factory Reset -->
+            <div class="border border-rose-200 bg-rose-50 rounded-lg p-5 space-y-4 flex flex-col justify-between">
+                <div>
+                    <h3 class="font-bold text-rose-900 text-sm">⚠️ Full Factory Reset (Wipe All Tables)</h3>
+                    <p class="text-xs text-rose-700 mt-1 leading-relaxed">
+                        Deletes <strong>all</strong> local data across every table (Accounts, Groups, Categories, Budgets, Todos, and Transactions) and returns the app to the initial seed state. Ensure you have downloaded a JSON backup first!
+                    </p>
+                </div>
+                <button onclick="wipeAllData()" class="bg-rose-700 hover:bg-rose-800 text-white text-xs font-semibold px-4 py-2.5 rounded transition w-full">
+                    ⚠️ Wipe All Data &amp; Factory Reset
+                </button>
+            </div>
+        </div> 
+      </div>
+    </section>
+
+  </main>
+
+  <!-- APP INSTALL SHIELD OVERLAY -->
+  <div id="installShieldOverlay" class="fixed inset-0 bg-[#141936] z-[100] hidden flex-col items-center justify-center p-6 text-white text-center">
+    <div class="w-16 h-16 rounded-2xl bg-[#6c5ce7] flex items-center justify-center font-extrabold text-3xl tracking-tight shadow-inner mb-6">KT</div>
+    <h2 class="text-2xl font-bold mb-3">Install App to Secure Data</h2>
+    <p class="text-slate-300 max-w-md text-sm leading-relaxed mb-6">
+      Mobile operating systems will silently delete browser data to free up space. To prevent your financial data from being wiped, you must install this app to your Home Screen or Desktop.
+    </p>
+    <div class="bg-[#1e2548] border border-slate-700 p-5 rounded-xl max-w-md text-left text-sm space-y-3 w-full shadow-lg">
+      <p><strong>iOS (Safari):</strong> Tap the <em>Share</em> icon at the bottom, scroll down, and tap <strong>Add to Home Screen</strong>.</p>
+      <p><strong>Android (Chrome):</strong> Tap the 3-dot menu, then tap <strong>Add to Home screen</strong>.</p>
+      <p><strong>Desktop:</strong> Click the monitor/install icon in the address bar, or save as a window shortcut.</p>
+    </div>
+    <div class="mt-8 pt-6 border-t border-slate-700 max-w-md w-full">
+       <button onclick="bypassInstallShield()" class="bg-slate-700 hover:bg-slate-600 text-white font-bold py-2.5 px-6 rounded-lg transition w-full">I have installed the app (Hide permanently)</button>
+    </div>
+  </div>
+
+  <!-- MODALS -->
+  <div id="importGuideModal" class="fixed inset-0 bg-slate-900/70 hidden items-center justify-center p-4 z-[60]">
+    <div class="bg-white rounded-2xl max-w-3xl w-full p-8 shadow-2xl space-y-6 text-sm flex flex-col max-h-[90vh] overflow-y-auto relative">
+      <button onclick="closeImportGuideModal()" class="absolute top-6 right-6 text-slate-400 hover:text-rose-600 font-bold text-3xl leading-none">&times;</button>
+      <h3 class="text-xl font-extrabold text-slate-900 border-b pb-4">Weekly AI Sync &amp; Transaction Import Guide</h3>
+
+      <div class="space-y-3">
+          <h4 class="font-bold text-indigo-700 text-base">Method 1: Weekly AI Sync on Desktop (Chrome "Ask Gemini" Side Panel)</h4>
+          <p class="text-slate-600">Keep your budget current weekly without downloading CSV files:</p>
+          <ul class="list-decimal pl-5 text-slate-600 space-y-1.5">
+              <li>Go to the <strong>📥 Data Importer</strong> tab and click <strong>📋 Copy Weekly AI Sync Packet to Clipboard</strong>.</li>
+              <li>Log into your bank/card accounts in Chrome tabs and open each account's <em>Recent Activity</em> view.</li>
+              <li>Click <strong>Ask Gemini</strong> in Chrome (you can even click <strong>Add tabs / @</strong> to share up to 5–10 open account tabs at once) and paste the Sync Packet.</li>
+              <li>Gemini will skip pending items, stop at your last 5 recorded cutoff transactions per account, format refunds as negative (<code class="font-mono-num">-Amount</code>), and return a JSON array.</li>
+              <li>Paste one or multiple JSON arrays into <strong>Step 2 (Stage &amp; Accumulate)</strong> on the Data Importer tab, review/tweak any Goal assignments in the <strong>Rapid-Fire Review</strong> table, and click <strong>✓ Save All to Ledger</strong>.</li>
+          </ul>
+      </div>
+
+      <div class="border-t border-slate-200 pt-5 space-y-3">
+          <h4 class="font-bold text-emerald-700 text-base">Method 2: Weekly AI Sync on Mobile Phone (Screenshots Workflow)</h4>
+          <p class="text-slate-600">Ideal when using banking apps on a phone where browser extensions aren't available:</p>
+          <ul class="list-decimal pl-5 text-slate-600 space-y-1.5">
+              <li>In KTBudget on your phone, tap <strong>📋 Copy Weekly AI Sync Packet to Clipboard</strong> on the Data Importer tab.</li>
+              <li>Open your banking or Venmo/PayPal app and take 1–2 screenshots of your recent posted activity.</li>
+              <li>Open the <strong>Gemini mobile app</strong>, attach the screenshots, paste the Sync Packet, and copy the resulting JSON array back into KTBudget's <strong>Stage AI JSON Output</strong> box.</li>
+          </ul>
+      </div>
+
+      <div class="border-t border-slate-200 pt-5 space-y-3">
+          <h4 class="font-bold text-slate-800 text-base">Method 3: Native Bank CSV Drag &amp; Drop (Fallback)</h4>
+          <p class="text-slate-600">Expand the <strong>📁 Upload a Raw Bank CSV File</strong> section on the Data Importer tab and drop any bank CSV file. The engine will auto-match known merchants using your live ledger and saved Merchant Rules.</p>
+      </div>
+
+      <div class="pt-4 text-right border-t border-slate-200">
+        <button onclick="closeImportGuideModal()" class="px-5 py-2.5 bg-slate-200 text-slate-800 rounded-lg font-bold hover:bg-slate-300 transition">Close Guide</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="aiPrepGuideModal" class="fixed inset-0 bg-slate-900/70 hidden items-center justify-center p-4 z-[60]">
+    <div class="bg-white rounded-2xl max-w-3xl w-full p-8 shadow-2xl space-y-6 text-sm flex flex-col max-h-[90vh] overflow-y-auto relative">
+      <button onclick="closeAiPrepGuideModal()" class="absolute top-6 right-6 text-slate-400 hover:text-rose-600 font-bold text-3xl leading-none">&times;</button>
+      <h3 class="text-xl font-extrabold text-slate-900 border-b pb-4">Zero-to-One: AI Data Prep Engine</h3>
+      <div class="space-y-4">
+          <p class="text-slate-600">Instead of building your accounts, groups, and categories manually, use an LLM to design your bespoke relational architecture based on your actual spending habits.</p>
+          <ul class="list-decimal pl-5 text-slate-600 space-y-2">
+              <li>Download your raw bank/credit card CSVs.</li>
+              <li>Click the button below to copy the <strong>KTBudget Architecture Generator Prompt</strong>.</li>
+              <li>Paste the prompt and your raw CSV text into the AI.</li>
+              <li>The AI will output a complete <code>.json</code> file representing your tailored database.</li>
+              <li>Save that text as a <code>.json</code> file, use the <strong>Wipe All Data &amp; Reset</strong> button on the Admin tab, and then <strong>Restore from File</strong> to load your custom setup!</li>
+          </ul>
+          <button onclick="copyAiPrepPrompt()" class="mt-4 bg-[#6c5ce7] hover:bg-[#5b4bc4] text-white font-bold py-2.5 px-6 rounded-lg text-xs shadow transition">📋 Copy AI Architect Prompt to Clipboard</button>
+      </div>
+      <div class="pt-4 text-right border-t border-slate-200 mt-4">
+        <button onclick="closeAiPrepGuideModal()" class="px-5 py-2.5 bg-slate-200 text-slate-800 rounded-lg font-bold hover:bg-slate-300 transition">Close Guide</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="drillDownModal" class="fixed inset-0 bg-slate-900/70 hidden items-center justify-center p-4 z-[60]">
+    <div class="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl space-y-4 text-xs flex flex-col max-h-[90vh]">
+      <div class="flex justify-between items-start border-b border-slate-100 pb-3">
+        <div>
+          <h3 id="drillDownTitle" class="text-base font-bold text-slate-900 mb-1">12-Month View</h3>
+          <div class="flex items-center gap-3 flex-wrap">
+            <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Budget: <span id="drillDownBudget" class="text-indigo-600 font-mono-num ml-0.5">$0.00</span></span>
+            <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Average: <span id="drillDownAvg" class="text-emerald-600 font-mono-num ml-0.5">$0.00</span></span>
+            <button id="drillDownEditBudgetBtn" class="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold px-2.5 py-1 rounded transition ml-2 border border-indigo-100 text-[10px]">✎ Adjust Target</button>
+          </div>
+        </div>
+        <button onclick="closeDrillDown()" class="text-slate-400 hover:text-rose-600 font-bold text-2xl leading-none">&times;</button>
+      </div>
+      <div class="overflow-y-auto no-scrollbar flex-1 border border-slate-200 rounded-lg">
+        <table class="w-full text-left border-collapse">
+            <thead class="sticky top-0 bg-slate-100 z-10">
+              <tr class="text-[10px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200">
+                <th class="py-3 px-4">Month</th>
+                <th class="py-3 px-4 text-right">Target</th>
+                <th class="py-3 px-4 text-right">Actual</th>
+                <th class="py-3 px-4 text-right">Variance</th>
+              </tr>
+            </thead>
+            <tbody id="drillDownTableBody" class="divide-y divide-slate-100 text-xs"></tbody>
+        </table>
+      </div>
+      <div class="pt-2 text-right">
+        <button onclick="closeDrillDown()" class="px-5 py-2 bg-slate-800 text-white rounded font-bold hover:bg-slate-700 transition">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CRUD MODALS -->
+  <!-- Group Modal -->
+  <div id="groupModal" class="fixed inset-0 bg-slate-900/60 hidden items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4 text-xs">
+      <h3 id="groupModalTitle" class="text-base font-bold">Add Group</h3>
+      <div class="space-y-1">
+        <label class="text-[10px] text-slate-500 font-bold uppercase">Group Name</label>
+        <input id="newGrpName" type="text" placeholder="e.g. Personal Necessities" class="w-full border rounded px-3 py-2" />
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div class="space-y-1">
+          <label class="text-[10px] text-slate-500 font-bold uppercase">Type</label>
+          <select id="newGrpType" class="w-full border rounded px-2 py-2"><option value="Fixed">Fixed</option><option value="Flexible">Flexible</option></select>
+        </div>
+        <div class="space-y-1">
+          <label class="text-[10px] text-slate-500 font-bold uppercase">Impact</label>
+          <select id="newGrpImpact" class="w-full border rounded px-2 py-2"><option value="personal">personal</option><option value="business">business</option></select>
+        </div>
+        <div class="space-y-1">
+          <label class="text-[10px] text-slate-500 font-bold uppercase">Budgeted</label>
+          <select id="newGrpBudget" class="w-full border rounded px-2 py-2"><option value="Yes">Yes</option><option value="No">No</option></select>
+        </div>
+        <div class="space-y-1">
+          <label class="text-[10px] text-emerald-700 font-bold uppercase">🎯 Is Goal Group?</label>
+          <select id="newGrpGoal" class="w-full border border-emerald-300 bg-emerald-50/40 rounded px-2 py-2 font-semibold text-emerald-900"><option value="No">No (Standard)</option><option value="Yes">Yes (🎯 Goal)</option></select>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="closeGroupModal()" class="px-3 py-1.5 border rounded hover:bg-slate-50">Cancel</button>
+        <button onclick="saveGroup()" class="px-3 py-1.5 bg-slate-800 text-white rounded">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Category Modal -->
+  <div id="categoryModal" class="fixed inset-0 bg-slate-900/60 hidden items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4 text-xs">
+      <h3 id="categoryModalTitle" class="text-base font-bold">Add Category</h3>
+      <div class="space-y-1">
+        <label class="text-[10px] text-slate-500 font-bold uppercase">Category Name</label>
+        <input id="newCatName" type="text" placeholder="e.g. Groceries" class="w-full border rounded px-3 py-2" />
+      </div>
+      <div class="space-y-1">
+        <label class="text-[10px] text-slate-500 font-bold uppercase">Assign to Parent Group</label>
+        <select id="newCatGroup" class="w-full border rounded px-3 py-2"><option value="" disabled selected>Select Parent Group...</option></select>
+      </div>
+      <div class="grid grid-cols-3 gap-2">
+        <div class="space-y-1">
+          <label class="text-[10px] text-slate-500 font-bold uppercase">Type</label>
+          <select id="newCatType" class="w-full border rounded px-2 py-2"><option value="Flexible">Flexible</option><option value="Fixed">Fixed</option></select>
+        </div>
+        <div class="space-y-1">
+          <label class="text-[10px] text-slate-500 font-bold uppercase">Impact</label>
+          <select id="newCatImpact" class="w-full border rounded px-2 py-2"><option value="personal">personal</option><option value="business">business</option></select>
+        </div>
+        <div class="space-y-1">
+          <label class="text-[10px] text-slate-500 font-bold uppercase">Budgeted</label>
+          <select id="newCatBudget" class="w-full border rounded px-2 py-2"><option value="Yes">Yes</option><option value="No">No</option></select>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="closeCategoryModal()" class="px-3 py-1.5 border rounded hover:bg-slate-50">Cancel</button>
+        <button onclick="saveCategory()" class="px-3 py-1.5 bg-[#6c5ce7] hover:bg-[#5b4bc4] text-white rounded">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Transaction Modal -->
+  <div id="txnModal" class="fixed inset-0 bg-slate-900/60 hidden items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 text-xs">
+      <h3 id="txnModalTitle" class="text-base font-bold">Add Transaction</h3>
+      
+      <div class="grid grid-cols-2 gap-2">
+        <div class="space-y-1">
+            <label class="text-[10px] text-slate-500 font-bold uppercase">Transaction Date</label>
+            <input id="newTxnDate" type="date" class="w-full border rounded px-3 py-2" required />
+        </div>
+        <div class="space-y-1">
+            <label class="text-[10px] text-slate-500 font-bold uppercase">Budget Month (YYYY-MM)</label>
+            <input id="newTxnMonth" type="text" placeholder="e.g. 2026-10" class="w-full border rounded px-3 py-2 font-mono-num bg-slate-50" required />
+        </div>
+      </div>
+
+      <div class="space-y-1">
+          <label class="text-[10px] text-slate-500 font-bold uppercase">Account (Source)</label>
+          <select id="newTxnAccount" class="w-full border rounded px-3 py-2 transition-colors"><option value="" disabled selected>Select Source Account...</option></select>
+      </div>
+      
+      <div class="grid grid-cols-2 gap-2">
+          <div class="space-y-1">
+              <label class="text-[10px] text-slate-500 font-bold uppercase">Group</label>
+              <select id="newTxnGroup" class="w-full border rounded px-3 py-2" onchange="updateCategoryDropdown('newTxnCategory', this.value)"><option value="" disabled selected>Select Group...</option></select>
+          </div>
+          <div class="space-y-1">
+              <label class="text-[10px] text-slate-500 font-bold uppercase">Category or Goal</label>
+              <select id="newTxnCategory" class="w-full border rounded px-3 py-2"><option value="" disabled selected>Select Category / Goal...</option></select>
+          </div>
+      </div>
+      
+      <div class="space-y-1">
+          <label class="text-[10px] text-slate-500 font-bold uppercase">Merchant / Description</label>
+          <input id="newTxnMerchant" type="text" placeholder="Merchant name..." class="w-full border rounded px-3 py-2" />
+      </div>
+      <div class="space-y-1">
+          <label class="text-[10px] text-slate-500 font-bold uppercase">Amount ($)</label>
+          <input id="newTxnAmount" type="number" step="0.01" placeholder="Amount ($)..." class="w-full border rounded px-3 py-2 font-mono-num" />
+      </div>
+      <div class="pt-1">
+          <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer select-none">
+              <input id="newTxnInclude" type="checkbox" checked class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer" />
+              <span>Include in Budget calculations</span>
+          </label>
+      </div>
+      
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="closeTransactionModal()" class="px-3 py-1.5 border rounded hover:bg-slate-50">Cancel</button>
+        <button id="saveTxnBtn" onclick="saveNewTransaction()" class="px-3 py-1.5 bg-[#6c5ce7] hover:bg-[#5b4bc4] text-white rounded">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Split Modal -->
+  <div id="splitModal" class="fixed inset-0 bg-slate-900/60 hidden items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 text-xs">
+      <h3 class="text-base font-bold text-indigo-900 border-b pb-2">✂ Split Transaction (Categories or Goals)</h3>
+      <div class="bg-indigo-50 p-3 rounded-lg border border-indigo-100">
+          <p class="font-bold text-indigo-900" id="splitOrigTitle">Merchant</p>
+          <p class="font-mono-num text-indigo-700">Total: $<span id="splitOrigTotal">0.00</span></p>
+      </div>
+      <div class="space-y-2 border border-slate-200 p-3 rounded bg-slate-50">
+          <h4 class="font-bold text-slate-700">Part A (ID-A)</h4>
+          <div class="grid grid-cols-2 gap-2">
+              <select id="splitGrpA" class="w-full border rounded px-3 py-2" onchange="updateCategoryDropdown('splitCatA', this.value)"><option value="" disabled selected>Group A...</option></select>
+              <select id="splitCatA" class="w-full border rounded px-3 py-2"><option value="" disabled selected>Category / Goal A...</option></select>
+          </div>
+          <input id="splitAmtA" type="number" step="0.01" placeholder="Amount A..." class="w-full border rounded px-3 py-2 font-mono-num" oninput="calculateSplitRemainder()" />
+      </div>
+      <div class="space-y-2 border border-slate-200 p-3 rounded bg-slate-50">
+          <h4 class="font-bold text-slate-700">Part B (ID-B)</h4>
+          <div class="grid grid-cols-2 gap-2">
+              <select id="splitGrpB" class="w-full border rounded px-3 py-2" onchange="updateCategoryDropdown('splitCatB', this.value)"><option value="" disabled selected>Group B...</option></select>
+              <select id="splitCatB" class="w-full border rounded px-3 py-2"><option value="" disabled selected>Category / Goal B...</option></select>
+          </div>
+          <div class="flex items-center gap-2 mt-2">
+              <span class="text-slate-500 font-bold flex-1 text-right">Auto-Calculated Remainder:</span>
+              <input id="splitAmtB" type="number" step="0.01" class="w-24 border rounded px-3 py-2 font-mono-num bg-slate-200 text-slate-600 cursor-not-allowed" readonly />
+          </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-4 border-t">
+        <button onclick="closeSplitModal()" class="px-3 py-1.5 border rounded hover:bg-slate-50">Cancel</button>
+        <button onclick="processSplitTransaction()" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded font-bold">Process Split</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Account Modal -->
+  <div id="accountModal" class="fixed inset-0 bg-slate-900/60 hidden items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 text-xs">
+      <h3 id="accountModalTitle" class="text-base font-bold">Add New Account</h3>
+      <input id="newAccName" type="text" placeholder="Account Name (e.g. Chase Visa)" class="w-full border rounded px-3 py-2" />
+      <select id="newAccType" class="w-full border rounded px-3 py-2">
+        <option value="" disabled selected>Select Account Type...</option>
+        <option value="Loan">Loan</option><option value="Income">Income</option>
+        <option value="Savings">Savings</option><option value="Tax">Tax</option>
+        <option value="Payment">Payment</option><option value="CCard">CCard</option>
+        <option value="Bill">Bill</option><option value="Investment">Investment</option><option value="other">Other</option>
+      </select>
+      <input id="newAccBalance" type="number" step="0.01" placeholder="Starting Balance ($)..." class="w-full border rounded px-3 py-2 font-mono-num" />
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="closeAccountModal()" class="px-3 py-1.5 border rounded hover:bg-slate-50">Cancel</button>
+        <button id="saveAccountBtn" onclick="saveAccount()" class="px-3 py-1.5 bg-slate-800 text-white rounded">Save Account</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Unified Budget & Goal Target Modal -->
+  <div id="budgetModal" class="fixed inset-0 bg-slate-900/60 hidden items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-3.5 text-xs max-h-[92vh] overflow-y-auto">
+      <h3 id="budgetModalTitle" class="text-base font-bold text-slate-900">Add/Edit Budget Target</h3>
+      <p id="budgetModalSub" class="text-[11px] text-slate-500">Configure the target rule for any Parent (Group/Goal) or Child (Category).</p>
+
+      <div class="space-y-1">
+        <label class="text-[10px] text-slate-500 font-bold uppercase">Target Scope (Parent Group/Goal or Child Category)</label>
+        <select id="newBudgCategory" class="w-full border rounded px-3 py-2"><option value="" disabled selected>Select Scope...</option></select>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2">
+        <div class="space-y-1">
+          <label class="text-[10px] text-slate-500 font-bold uppercase">Priority Type</label>
+          <select id="newBudgPriority" class="w-full border rounded px-3 py-2">
+            <option value="Necessity">Necessity</option>
+            <option value="Want">Want</option>
+          </select>
+        </div>
+        <div class="space-y-1">
+          <label class="text-[10px] text-slate-500 font-bold uppercase">Rule Type</label>
+          <select id="newBudgType" class="w-full border rounded px-3 py-2" onchange="toggleBudgetTargetDate()">
+            <option value="Each Month">Each Month</option>
+            <option value="Annual">Annual (divided by 12)</option>
+            <option value="Target Month">Target Month (Spread)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2">
+        <div class="space-y-1">
+          <label class="text-[10px] text-slate-500 font-bold uppercase">Target Value ($)</label>
+          <input id="newBudgAmount" type="number" step="0.01" placeholder="Amount ($)..." class="w-full border rounded px-3 py-2 font-mono-num" />
+        </div>
+        <div class="space-y-1">
+          <label class="text-[10px] text-slate-500 font-bold uppercase">Funding Account (Optional)</label>
+          <select id="newBudgAccount" class="w-full border rounded px-3 py-2"><option value="">None / Multiple Accounts</option></select>
+        </div>
+      </div>
+      
+      <div class="grid grid-cols-2 gap-2">
+        <div class="space-y-1">
+          <label class="text-[10px] text-slate-500 font-bold uppercase">Start Month</label>
+          <input id="newBudgStartMonth" type="month" class="w-full border rounded px-3 py-2" required />
+        </div>
+        <div class="space-y-1">
+          <label class="text-[10px] text-slate-500 font-bold uppercase">End Month (Optional)</label>
+          <input id="newBudgDate" type="month" class="w-full border rounded px-3 py-2" />
+        </div>
+      </div>
+      <p class="text-[10px] text-slate-400 leading-tight">Leave End Month blank for continuous monthly/annual budgets. Required when spreading a Target Month goal across a date range.</p>
+
+      <div class="space-y-1">
+        <label class="text-[10px] text-slate-500 font-bold uppercase">Notes / Description (Optional)</label>
+        <input id="newBudgNotes" type="text" placeholder="Details or purpose..." class="w-full border rounded px-3 py-2" />
+      </div>
+
+      <div id="budgetSaveModeBox" class="hidden bg-indigo-50/70 border border-indigo-200 rounded-lg p-3 space-y-2">
+        <div class="text-[10px] font-bold uppercase tracking-wider text-indigo-900">How should this change be saved?</div>
+        <label class="flex items-start gap-2 cursor-pointer text-[11px] text-slate-700">
+          <input type="radio" name="budgetSaveMode" value="overwrite" checked class="mt-0.5 accent-indigo-600" />
+          <span><strong>Overwrite existing rule</strong> — update this period in place (best for fixing typos).</span>
+        </label>
+        <label class="flex items-start gap-2 cursor-pointer text-[11px] text-slate-700">
+          <input type="radio" name="budgetSaveMode" value="version" class="mt-0.5 accent-indigo-600" />
+          <span><strong>Start new target effective Start Month</strong> — preserves history by auto-ending the prior rule the month before.</span>
+        </label>
+      </div>
+
+      <div id="budgetHistoryListBox" class="hidden bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-1.5">
+        <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Effective-Dated Target History</div>
+        <div id="budgetHistoryList" class="space-y-1 max-h-28 overflow-y-auto"></div>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-3 border-t mt-2">
+        <button onclick="closeBudgetModal()" class="px-3 py-1.5 border rounded hover:bg-slate-50">Cancel</button>
+        <button id="saveBudgetBtn" onclick="saveBudget()" class="px-3 py-1.5 bg-[#6c5ce7] text-white rounded font-semibold">Save Target</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Todo Modal -->
+  <div id="todoModal" class="fixed inset-0 bg-slate-900/60 hidden items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4 text-xs">
+      <h3 id="todoModalTitle" class="text-base font-bold">Add Todo Item</h3>
+      <div class="space-y-1">
+        <label class="text-[10px] text-slate-500 font-bold uppercase">Task Description</label>
+        <input id="newTodoTask" type="text" placeholder="e.g. Update Salon Allocations" class="w-full border rounded px-3 py-2" />
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div class="space-y-1">
+          <label class="text-[10px] text-slate-500 font-bold uppercase">Type / Area</label>
+          <input id="newTodoType" type="text" placeholder="e.g. Budgeting, Salon, Tax" class="w-full border rounded px-3 py-2" />
+        </div>
+        <div class="space-y-1">
+          <label class="text-[10px] text-slate-500 font-bold uppercase">Priority</label>
+          <select id="newTodoPriority" class="w-full border rounded px-3 py-2">
+            <option value="High">High</option>
+            <option value="Medium" selected>Medium</option>
+            <option value="Low">Low</option>
+          </select>
+        </div>
+      </div>
+      <div class="space-y-1">
+        <label class="text-[10px] text-slate-500 font-bold uppercase">Due Date</label>
+        <input id="newTodoDueDate" type="date" class="w-full border rounded px-3 py-2" />
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="closeTodoModal()" class="px-3 py-1.5 border rounded hover:bg-slate-50">Cancel</button>
+        <button onclick="saveTodo()" class="px-3 py-1.5 bg-[#6c5ce7] hover:bg-[#5b4bc4] text-white rounded font-semibold">Save Todo</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Exit Backup Reminder Modal -->
+  <div id="exitBackupModal" class="fixed inset-0 bg-slate-900/70 hidden items-center justify-center p-4 z-[70]">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 text-xs">
+      <h3 class="text-base font-bold text-slate-900">Backup Reminder Before Exiting</h3>
+      <p id="exitBackupMessage" class="text-slate-600 leading-relaxed"></p>
+      <p id="exitBackupStorageNote" class="text-[11px] text-slate-400 font-mono-num"></p>
+      <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+        <button onclick="skipExitBackup()" class="px-3.5 py-2 border border-slate-300 rounded-lg text-slate-600 hover:bg-slate-50 font-semibold">No, Skip</button>
+        <button onclick="confirmExitBackup()" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-bold shadow-sm">Yes, Generate Backup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SCRIPT ENGINE -->
+  <!-- MODULAR SCRIPT ENGINE (Classic scripts: GitHub Pages + local file:// compatible) -->
+  <script src="js/state-storage.js"></script>
+  <script src="js/ui-core.js"></script>
+  <script src="js/bva-views.js"></script>
+  <script src="js/ledger.js"></script>
+  <script src="js/canvas-structure.js"></script>
+  <script src="js/importer.js"></script>
+</body>
+</html>

@@ -1,0 +1,758 @@
+// KTBudget 4.0 — Accounts, Todos, Budget Canvas, Goals & Groups/Categories CRUD
+
+function renderAccountsAndTodos() {
+  const sortedAccsWithIdx = db.accounts
+    .map((a, idx) => ({ ...a, origIdx: idx }))
+    .sort((a, b) => (a.Name || '').toLowerCase().localeCompare((b.Name || '').toLowerCase()));
+
+  document.getElementById('accountsGrid').innerHTML = sortedAccsWithIdx.map((a) => `
+        <div class="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-2 relative group">
+          <div class="absolute top-3 right-3 flex items-center gap-2 opacity-0 group-hover:opacity-100 transition">
+            <button onclick="openAccountModal(${a.origIdx})" class="text-indigo-600 hover:text-indigo-800 text-xs font-bold">✎ Edit</button>
+            <button onclick="deleteAccount(${a.origIdx})" class="text-slate-400 hover:text-rose-600 text-sm font-bold leading-none">&times;</button>
+          </div>
+          <div class="flex justify-between items-center pr-14"><h3 class="font-bold text-slate-900">${a.Name}</h3><span class="text-xs px-2 py-0.5 rounded bg-slate-200 text-slate-800 font-semibold">${a.Type}</span></div>
+          <div class="text-2xl font-extrabold font-mono-num text-slate-900">${fmtCurrency(a.Balance)}</div>
+        </div>
+      `).join('');
+
+  const todosBody = document.getElementById('todosTableBody');
+  if (!db.todos || db.todos.length === 0) {
+      todosBody.innerHTML = `<tr><td colspan="6" class="py-6 text-center text-slate-400 italic">No Todo items yet. Click "+ Add Todo" to create one.</td></tr>`;
+  } else {
+      todosBody.innerHTML = db.todos.map((td, idx) => {
+          const isDone = td.Completed === '1';
+          const prioColor = td.Priority === 'High' ? 'bg-rose-100 text-rose-800' : (td.Priority === 'Low' ? 'bg-slate-100 text-slate-600' : 'bg-amber-100 text-amber-800');
+          return `
+              <tr class="hover:bg-slate-50 ${isDone ? 'opacity-50 line-through' : ''}">
+                <td class="py-3 pl-4"><input type="checkbox" ${isDone ? 'checked' : ''} onchange="toggleTodoComplete(${idx}, this.checked)" class="cursor-pointer" /></td>
+                <td class="py-3 font-semibold text-slate-800">${td.Task || ''}</td>
+                <td class="py-3 text-slate-600"><span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-bold">${td.Type || 'General'}</span></td>
+                <td class="py-3 font-mono-num text-slate-600">${td.Due_Date || '-'}</td>
+                <td class="py-3"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${prioColor}">${td.Priority || 'Medium'}</span></td>
+                <td class="py-3 pl-2 pr-4 text-right whitespace-nowrap">
+                  <button onclick="openTodoModal(${idx})" class="text-indigo-600 hover:text-indigo-800 font-bold text-sm mr-3" title="Edit">✎</button>
+                  <button onclick="deleteTodo(${idx})" class="text-slate-400 hover:text-rose-600 font-bold text-lg leading-none align-middle" title="Delete">&times;</button>
+                </td>
+              </tr>`;
+      }).join('');
+  }
+}
+
+// --- BUDGET CANVAS & GOALS TAB (SEPARATE LISTINGS, ALPHA-SORTED) ---
+function renderBudgetAndGoalSetup() {
+  document.getElementById('budgetSetupTableBody').innerHTML = renderUnifiedCanvasRows(false);
+  document.getElementById('goalsSetupTableBody').innerHTML = renderUnifiedCanvasRows(true);
+}
+
+function renderUnifiedCanvasRows(isGoalSection) {
+  const targetGroups = db.groups
+    .filter(g => (g.Goal === 'Yes') === isGoalSection)
+    .sort((a, b) => (a.Name || '').toLowerCase().localeCompare((b.Name || '').toLowerCase()));
+
+  if (targetGroups.length === 0) {
+    const emptyMsg = isGoalSection
+      ? 'No Goal Groups configured yet. Click "+ New Goal Group" to create a Goal container, or "+ Add/Set Goal Target" to set targets.'
+      : 'No Standard Budget Groups configured yet. Click "+ New Group" or "+ Add/Set Budget Target" to begin.';
+    return `<tr><td colspan="7" class="py-6 text-center text-slate-400 italic">${emptyMsg}</td></tr>`;
+  }
+
+  return targetGroups.map(g => {
+    const grpIdx = db.groups.findIndex(x => x.Group_ID === g.Group_ID);
+    const grpHist = getBudgetRuleHistory(g.Group_ID);
+    const activeGrpRule = getEffectiveBudgetRule(g.Group_ID, appState.selectedMonth) || (grpHist.length ? db.budgets[grpHist[grpHist.length - 1].origIdx] : null);
+    const grpBgIdx = activeGrpRule ? db.budgets.indexOf(activeGrpRule) : -1;
+    const grpBg = grpBgIdx >= 0 ? db.budgets[grpBgIdx] : null;
+    const grpHistBadge = grpHist.length > 1
+      ? `<button onclick="openBudgetModal(${grpBgIdx}, ${isGoalSection})" class="ml-1.5 px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[9px] font-bold hover:bg-indigo-200" title="View all ${grpHist.length} effective-dated rules">🕒 ${grpHist.length} rules</button>`
+      : '';
+
+    const groupGc = db.group_category
+      .filter(gc => gc.Group_ID === g.Group_ID)
+      .sort((a, b) => {
+        const catA = db.categories.find(c => c.Category_ID === a.Category_ID)?.Name || '';
+        const catB = db.categories.find(c => c.Category_ID === b.Category_ID)?.Name || '';
+        return catA.toLowerCase().localeCompare(catB.toLowerCase());
+      });
+
+    let sumChildBaseAmounts = 0;
+    const childRowsHtml = groupGc.map(gc => {
+      const catObj = db.categories.find(c => c.Category_ID === gc.Category_ID);
+      if (!catObj) return '';
+      const catHist = getBudgetRuleHistory(catObj.Category_ID);
+      const activeCatRule = getEffectiveBudgetRule(catObj.Category_ID, appState.selectedMonth) || (catHist.length ? db.budgets[catHist[catHist.length - 1].origIdx] : null);
+      const catBgIdx = activeCatRule ? db.budgets.indexOf(activeCatRule) : -1;
+      const catBg = catBgIdx >= 0 ? db.budgets[catBgIdx] : null;
+      const catHistBadge = catHist.length > 1
+        ? `<button onclick="openBudgetModal(${catBgIdx}, ${isGoalSection})" class="ml-1.5 px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[9px] font-bold hover:bg-indigo-100" title="View all ${catHist.length} effective-dated rules">🕒 ${catHist.length} rules</button>`
+        : '';
+
+      const cAmt = catBg ? (Number(catBg.Amount) || 0) : 0;
+      sumChildBaseAmounts += cAmt;
+
+      const cRule = catBg ? (catBg.Rule_Type || catBg.Type || 'Each Month') : '<span class="text-slate-300 italic">No Rule</span>';
+      const cPrio = catBg && catBg.Priority_Type ? catBg.Priority_Type : '-';
+      const cImpact = catObj.Impact || g.Impact || 'personal';
+      const cImpBadge = cImpact === 'business' ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-600';
+      const cStartEnd = catBg
+        ? `${catBg.Start_Month || appState.selectedMonth} &rarr; ${catBg.Target_Month ? catBg.Target_Month : '<span class="text-slate-300 italic">Continuous</span>'}`
+        : '-';
+
+      const accId = (catBg && catBg.Linked_Account) || '';
+      const accObj = accId ? db.accounts.find(a => a.Account_ID === accId) : null;
+      const accBadge = accObj ? `<span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 font-semibold text-[10px] mr-1.5">${accObj.Name}</span>` : '';
+      const cNotes = (catBg && catBg.Notes) ? catBg.Notes : '';
+
+      const editBtnHtml = catBgIdx >= 0
+        ? `<button onclick="openBudgetModal(${catBgIdx}, ${isGoalSection})" class="text-indigo-600 hover:text-indigo-800 font-bold text-xs mr-3" title="Edit Category Target">✎ Edit Target</button>
+               <button onclick="deleteBudget(${catBgIdx})" class="text-slate-400 hover:text-rose-600 font-bold text-base leading-none align-middle" title="Clear Category Target">&times;</button>`
+        : `<button onclick="openBudgetModal(-1, ${isGoalSection}, 'Category|${catObj.Category_ID}')" class="text-emerald-600 hover:text-emerald-800 font-bold text-xs">+ Set Target</button>`;
+
+      return `
+            <tr class="${isGoalSection ? 'bg-emerald-50/10 hover:bg-emerald-50/40' : 'hover:bg-slate-50'}">
+              <td class="py-2.5 pl-8 pr-3 font-medium text-slate-700">
+                ↳ ${catObj.Name} <span class="text-[10px] font-mono-num text-slate-400 ml-1">(${catObj.Category_ID})</span>
+              </td>
+              <td class="py-2.5">
+                <span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${cImpBadge}">${cImpact}</span>
+                ${cPrio !== '-' ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-bold">${cPrio}</span>` : ''}
+              </td>
+              <td class="py-2.5 text-slate-600 font-medium">${cRule}${catHistBadge}</td>
+              <td class="py-2.5 text-right font-mono-num font-semibold ${cAmt > 0 ? 'text-slate-900' : 'text-slate-400'}">${fmtCurrency(cAmt)}</td>
+              <td class="py-2.5 text-center text-xs text-slate-500 font-mono-num">${cStartEnd}</td>
+              <td class="py-2.5 text-slate-500 text-[11px]">${accBadge}${cNotes}</td>
+              <td class="py-2.5 pl-2 pr-4 text-right whitespace-nowrap">${editBtnHtml}</td>
+            </tr>
+          `;
+    }).join('');
+
+    // Parent (Group or Goal) Header Row
+    const gAmt = grpBg ? (Number(grpBg.Amount) || 0) : 0;
+    const effectiveDisplayAmt = gAmt > 0 ? gAmt : sumChildBaseAmounts;
+    const amtSubLabel = (gAmt === 0 && sumChildBaseAmounts > 0) ? '<span class="block text-[9px] text-slate-400 font-normal">(Sum of children)</span>' : '';
+    const gRule = grpBg ? (grpBg.Rule_Type || grpBg.Type || 'Each Month') : `<span class="text-slate-400 font-normal">${g.Type || 'Group Container'}</span>`;
+    const gPrio = grpBg && grpBg.Priority_Type ? grpBg.Priority_Type : '';
+    const gImpact = g.Impact || 'personal';
+    const gImpBadge = gImpact === 'business' ? 'bg-amber-100 text-amber-800 border border-amber-300' : 'bg-slate-200 text-slate-700';
+    const gStartEnd = grpBg
+      ? `${grpBg.Start_Month || appState.selectedMonth} &rarr; ${grpBg.Target_Month ? grpBg.Target_Month : '<span class="text-slate-400 italic">Continuous</span>'}`
+      : '-';
+
+    const gAccId = (grpBg && grpBg.Linked_Account) || g.Linked_Account || '';
+    const gAccObj = gAccId ? db.accounts.find(a => a.Account_ID === gAccId) : null;
+    const gAccBadge = gAccObj ? `<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900 font-semibold text-[10px] mr-1.5">${gAccObj.Name}</span>` : '';
+    const gNotes = (grpBg && grpBg.Notes) || g.Description || '';
+
+    const headerBgClass = isGoalSection
+      ? 'bg-emerald-100/70 font-bold text-emerald-950 border-t-2 border-emerald-300'
+      : 'bg-slate-100 font-bold text-slate-900 border-t-2 border-slate-300';
+    const parentIcon = isGoalSection ? '🎯 GOAL:' : '📁 GROUP:';
+
+    const parentActionsHtml = grpBgIdx >= 0
+      ? `<button onclick="openBudgetModal(${grpBgIdx}, ${isGoalSection})" class="${isGoalSection ? 'text-emerald-800 hover:text-emerald-950' : 'text-indigo-700 hover:text-indigo-900'} font-bold text-xs mr-2" title="Edit Group/Goal Target">✎ Edit Target</button>
+             <button onclick="openGroupModal(${grpIdx})" class="text-slate-600 hover:text-slate-900 font-semibold text-[11px] mr-2" title="Edit Group Properties">⚙ Props</button>
+             <button onclick="deleteBudget(${grpBgIdx})" class="text-slate-400 hover:text-rose-600 font-bold text-base leading-none align-middle" title="Delete Target Rule">&times;</button>`
+      : `<button onclick="openBudgetModal(-1, ${isGoalSection}, 'Group|${g.Group_ID}')" class="${isGoalSection ? 'text-emerald-700 hover:text-emerald-950' : 'text-indigo-600 hover:text-indigo-800'} font-bold text-xs mr-2">+ Set Group Target</button>
+             <button onclick="openGroupModal(${grpIdx})" class="text-slate-600 hover:text-slate-900 font-semibold text-[11px]">⚙ Props</button>`;
+
+    const parentHeaderHtml = `
+          <tr class="${headerBgClass}">
+            <td class="py-3 pl-4 pr-3 text-xs">
+              <span>${parentIcon} ${g.Name}</span>
+              <span class="text-[10px] font-mono-num text-slate-400 font-normal ml-1">(${g.Group_ID})</span>
+            </td>
+            <td class="py-3">
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${gImpBadge}">${gImpact}</span>
+              ${gPrio ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-white/80 text-slate-800 border border-slate-300 text-[10px] font-bold">${gPrio}</span>` : ''}
+            </td>
+            <td class="py-3 text-slate-700 font-semibold">${gRule}${grpHistBadge}</td>
+            <td class="py-3 text-right font-mono-num font-bold">${fmtCurrency(effectiveDisplayAmt)}${amtSubLabel}</td>
+            <td class="py-3 text-center text-xs text-slate-600 font-mono-num font-normal">${gStartEnd}</td>
+            <td class="py-3 text-slate-600 text-[11px] font-normal">${gAccBadge}${gNotes}</td>
+            <td class="py-3 pl-2 pr-4 text-right whitespace-nowrap">${parentActionsHtml}</td>
+          </tr>
+        `;
+
+    return parentHeaderHtml + childRowsHtml;
+  }).join('');
+}
+
+// --- GROUPS & CATEGORIES TAB SORTING ---
+let structureSortState = {
+    stdGroupDir: 'asc',
+    goalGroupDir: 'asc',
+    catPrimary: 'Name', // 'Name' or 'Group'
+    catDir: 'asc'
+};
+
+function toggleStructureSort(target) {
+    if (target === 'group') {
+        structureSortState.stdGroupDir = structureSortState.stdGroupDir === 'asc' ? 'desc' : 'asc';
+    } else if (target === 'goalGroup') {
+        structureSortState.goalGroupDir = structureSortState.goalGroupDir === 'asc' ? 'desc' : 'asc';
+    } else if (target === 'catName') {
+        if (structureSortState.catPrimary === 'Name') {
+            structureSortState.catDir = structureSortState.catDir === 'asc' ? 'desc' : 'asc';
+        } else {
+            structureSortState.catPrimary = 'Name';
+            structureSortState.catDir = 'asc';
+        }
+    } else if (target === 'catGroup') {
+        if (structureSortState.catPrimary === 'Group') {
+            structureSortState.catDir = structureSortState.catDir === 'asc' ? 'desc' : 'asc';
+        } else {
+            structureSortState.catPrimary = 'Group';
+            structureSortState.catDir = 'asc';
+        }
+    }
+    renderStructure();
+}
+
+function renderStructure() {
+    const allGroupsWithIdx = db.groups.map((g, origIdx) => ({ ...g, origIdx }));
+
+    // 1. Standard Budget Groups (Goal !== 'Yes')
+    const stdGroups = allGroupsWithIdx
+        .filter(g => g.Goal !== 'Yes')
+        .sort((a, b) => {
+            const cmp = (a.Name || '').toLowerCase().localeCompare((b.Name || '').toLowerCase());
+            return structureSortState.stdGroupDir === 'asc' ? cmp : -cmp;
+        });
+
+    const stdIcon = document.getElementById('structSort-group');
+    if (stdIcon) stdIcon.textContent = structureSortState.stdGroupDir === 'asc' ? '▲' : '▼';
+
+    const stdBody = document.getElementById('stdGroupsTableBody');
+    if (stdBody) {
+        stdBody.innerHTML = stdGroups.map(g => {
+            const imp = g.Impact || 'personal';
+            const impBadge = imp === 'business' ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-600';
+            return `
+                <tr class="hover:bg-slate-50">
+                    <td class="py-2.5 pl-3 font-semibold text-slate-800">${g.Name}</td>
+                    <td class="py-2.5 text-slate-500">${g.Type || '-'}</td>
+                    <td class="py-2.5"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${impBadge}">${imp}</span></td>
+                    <td class="py-2.5 text-slate-500">${g.Budget || 'Yes'}</td>
+                    <td class="py-2.5 pr-3 text-right whitespace-nowrap">
+                        <button onclick="openGroupModal(${g.origIdx})" class="text-indigo-600 hover:text-indigo-800 font-bold mr-3" title="Edit">✎</button>
+                        <button onclick="deleteGroup(${g.origIdx})" class="text-slate-400 hover:text-rose-500 font-bold text-lg leading-none align-middle" title="Delete">&times;</button>
+                    </td>
+                </tr>`;
+        }).join('') || `<tr><td colspan="5" class="py-4 text-center text-slate-400 italic">No standard groups found.</td></tr>`;
+    }
+
+    // 2. Goal Groups (Goal === 'Yes')
+    const goalGroups = allGroupsWithIdx
+        .filter(g => g.Goal === 'Yes')
+        .sort((a, b) => {
+            const cmp = (a.Name || '').toLowerCase().localeCompare((b.Name || '').toLowerCase());
+            return structureSortState.goalGroupDir === 'asc' ? cmp : -cmp;
+        });
+
+    const goalIcon = document.getElementById('structSort-goalGroup');
+    if (goalIcon) goalIcon.textContent = structureSortState.goalGroupDir === 'asc' ? '▲' : '▼';
+
+    const goalBody = document.getElementById('goalGroupsTableBody');
+    if (goalBody) {
+        goalBody.innerHTML = goalGroups.map(g => {
+            const imp = g.Impact || 'personal';
+            const impBadge = imp === 'business' ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-600';
+            return `
+                <tr class="hover:bg-emerald-50/50 bg-emerald-50/20">
+                    <td class="py-2.5 pl-3 font-semibold text-emerald-950">🎯 ${g.Name}</td>
+                    <td class="py-2.5 text-slate-500">${g.Type || '-'}</td>
+                    <td class="py-2.5"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${impBadge}">${imp}</span></td>
+                    <td class="py-2.5 text-slate-500">${g.Budget || 'Yes'}</td>
+                    <td class="py-2.5 pr-3 text-right whitespace-nowrap">
+                        <button onclick="openGroupModal(${g.origIdx})" class="text-indigo-600 hover:text-indigo-800 font-bold mr-3" title="Edit">✎</button>
+                        <button onclick="deleteGroup(${g.origIdx})" class="text-slate-400 hover:text-rose-500 font-bold text-lg leading-none align-middle" title="Delete">&times;</button>
+                    </td>
+                </tr>`;
+        }).join('') || `<tr><td colspan="5" class="py-4 text-center text-slate-400 italic">No goal groups found.</td></tr>`;
+    }
+
+    // 3. Categories & Mapping (Sort by Category Name OR by Parent Group -> Category Name alphabetical)
+    const catNameIcon = document.getElementById('structSort-catName');
+    const catGrpIcon = document.getElementById('structSort-catGroup');
+    if (catNameIcon && catGrpIcon) {
+        if (structureSortState.catPrimary === 'Name') {
+            catNameIcon.textContent = structureSortState.catDir === 'asc' ? '▲' : '▼';
+            catNameIcon.classList.add('sort-active');
+            catGrpIcon.textContent = '⇕';
+            catGrpIcon.classList.remove('sort-active');
+        } else {
+            catGrpIcon.textContent = structureSortState.catDir === 'asc' ? '▲' : '▼';
+            catGrpIcon.classList.add('sort-active');
+            catNameIcon.textContent = '⇕';
+            catNameIcon.classList.remove('sort-active');
+        }
+    }
+
+    const enrichedCategories = db.categories.map((c, origIdx) => {
+        const gc = db.group_category.find(x => x.Category_ID === c.Category_ID);
+        const grp = gc ? db.groups.find(x => x.Group_ID === gc.Group_ID) : null;
+        return {
+            ...c,
+            origIdx,
+            grpNameClean: grp ? (grp.Name || '').toLowerCase() : 'zzzz_unlinked',
+            isGoalGrp: Boolean(grp && grp.Goal === 'Yes'),
+            grpDisplay: grp ? `${grp.Goal === 'Yes' ? '🎯 ' : ''}${grp.Name}` : '<span class="text-rose-500 text-[10px] font-bold">⚠ UNLINKED</span>'
+        };
+    });
+
+    enrichedCategories.sort((a, b) => {
+        const dir = structureSortState.catDir === 'asc' ? 1 : -1;
+        if (structureSortState.catPrimary === 'Group') {
+            // Primary sort: Parent Group (asc or desc), Secondary sort: Category Name (always alphabetical A-Z)
+            const grpCmp = a.grpNameClean.localeCompare(b.grpNameClean);
+            if (grpCmp !== 0) return grpCmp * dir;
+            return (a.Name || '').toLowerCase().localeCompare((b.Name || '').toLowerCase());
+        } else {
+            // Primary sort: Category Name (asc or desc)
+            return (a.Name || '').toLowerCase().localeCompare((b.Name || '').toLowerCase()) * dir;
+        }
+    });
+
+    document.getElementById('categoriesTableBody').innerHTML = enrichedCategories.map((c) => {
+        const imp = c.Impact || 'personal';
+        const impBadge = imp === 'business' ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-600';
+        return `
+            <tr class="hover:bg-slate-50">
+                <td class="py-2.5 pl-3 font-semibold text-slate-800">${c.Name}</td>
+                <td class="py-2.5 text-slate-600 font-medium">${c.grpDisplay}</td>
+                <td class="py-2.5">
+                  <span class="text-slate-500 text-[11px] mr-1">${c.Type || 'Flexible'}</span>
+                  <span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${impBadge}">${imp}</span>
+                </td>
+                <td class="py-2.5 pr-3 text-right whitespace-nowrap">
+                    <button onclick="openCategoryModal(${c.origIdx})" class="text-indigo-600 hover:text-indigo-800 font-bold mr-3" title="Edit">✎</button>
+                    <button onclick="deleteCategory(${c.origIdx})" class="text-slate-400 hover:text-rose-500 font-bold text-lg leading-none align-middle" title="Delete">&times;</button>
+                </td>
+            </tr>`;
+    }).join('');
+}
+
+// --- STRUCTURE CRUD LOGIC ---
+let editingGroupIdx = -1;
+function openGroupModal(idx, defaultGoalFlag = 'No') {
+    editingGroupIdx = idx;
+    document.getElementById('groupModalTitle').textContent = idx >= 0 ? 'Edit Group / Goal Container' : (defaultGoalFlag === 'Yes' ? 'Add New Goal Group' : 'Add New Budget Group');
+    if(idx >= 0) {
+        const g = db.groups[idx];
+        document.getElementById('newGrpName').value = g.Name;
+        document.getElementById('newGrpType').value = g.Type || 'Flexible';
+        document.getElementById('newGrpImpact').value = g.Impact || 'personal';
+        document.getElementById('newGrpBudget').value = g.Budget || 'Yes';
+        document.getElementById('newGrpGoal').value = g.Goal === 'Yes' ? 'Yes' : 'No';
+    } else {
+        document.getElementById('newGrpName').value = '';
+        document.getElementById('newGrpType').value = 'Flexible';
+        document.getElementById('newGrpImpact').value = 'personal';
+        document.getElementById('newGrpBudget').value = 'Yes';
+        document.getElementById('newGrpGoal').value = defaultGoalFlag === 'Yes' ? 'Yes' : 'No';
+    }
+    document.getElementById('groupModal').classList.remove('hidden'); document.getElementById('groupModal').classList.add('flex');
+}
+function closeGroupModal() { document.getElementById('groupModal').classList.add('hidden'); document.getElementById('groupModal').classList.remove('flex'); }
+function saveGroup() {
+    const name = document.getElementById('newGrpName').value.trim();
+    const type = document.getElementById('newGrpType').value;
+    const impact = document.getElementById('newGrpImpact').value;
+    const budget = document.getElementById('newGrpBudget').value;
+    const isGoal = document.getElementById('newGrpGoal').value;
+    if(!name) return alert('Enter a group name');
+    
+    if(editingGroupIdx >= 0) {
+        db.groups[editingGroupIdx].Name = name;
+        db.groups[editingGroupIdx].Type = type;
+        db.groups[editingGroupIdx].Impact = impact;
+        db.groups[editingGroupIdx].Budget = budget;
+        db.groups[editingGroupIdx].Goal = isGoal;
+        const gId = db.groups[editingGroupIdx].Group_ID;
+        db.group_category.forEach(gc => {
+            if(gc.Group_ID === gId) {
+                const c = db.categories.find(cat => cat.Category_ID === gc.Category_ID);
+                if(c) gc.Display_Label = `${name}::${c.Name}`;
+            }
+        });
+    } else {
+        db.groups.push({ Group_ID: 'G_' + Math.random().toString(36).substr(2,6).toUpperCase(), Name: name, Type: type, Impact: impact, Budget: budget, Goal: isGoal });
+    }
+    saveDataToLocal(); populateDropdowns(); renderAll(); closeGroupModal();
+}
+function deleteGroup(idx) {
+    if(confirm('Are you sure you want to delete this group? Any categories mapped to it will become unlinked.')) {
+        const gId = db.groups[idx].Group_ID;
+        db.groups.splice(idx, 1); 
+        db.group_category = db.group_category.filter(gc => gc.Group_ID !== gId);
+        db.budgets = db.budgets.filter(b => b.Target_Ref_ID !== gId);
+        saveDataToLocal(); populateDropdowns(); renderAll();
+    }
+}
+
+let editingCatIdx = -1;
+function openCategoryModal(idx) {
+    editingCatIdx = idx;
+    document.getElementById('categoryModalTitle').textContent = idx >= 0 ? 'Edit Category' : 'Add Category';
+    
+   const sortedModalGroups = [...db.groups].sort((a, b) => {
+        const aGoal = a.Goal === 'Yes' ? 1 : 0;
+        const bGoal = b.Goal === 'Yes' ? 1 : 0;
+        if (aGoal !== bGoal) return aGoal - bGoal;
+        return (a.Name || '').toLowerCase().localeCompare((b.Name || '').toLowerCase());
+    });
+    let grpOpts = '<option value="" disabled selected>Select Parent Group or Goal...</option>';
+    sortedModalGroups.forEach(g => grpOpts += `<option value="${g.Group_ID}">${g.Goal === 'Yes' ? '🎯 ' : ''}${g.Name} (${g.Impact || 'personal'})</option>`);
+    document.getElementById('newCatGroup').innerHTML = grpOpts;
+
+    if(idx >= 0) {
+        const c = db.categories[idx];
+        document.getElementById('newCatName').value = c.Name;
+        const gc = db.group_category.find(x => x.Category_ID === c.Category_ID);
+        document.getElementById('newCatGroup').value = gc ? gc.Group_ID : '';
+        document.getElementById('newCatType').value = c.Type || 'Flexible';
+        document.getElementById('newCatImpact').value = c.Impact || 'personal';
+        document.getElementById('newCatBudget').value = c.Budget || 'Yes';
+    } else {
+        document.getElementById('newCatName').value = '';
+        document.getElementById('newCatGroup').value = '';
+        document.getElementById('newCatType').value = 'Flexible';
+        document.getElementById('newCatImpact').value = 'personal';
+        document.getElementById('newCatBudget').value = 'Yes';
+    }
+    document.getElementById('categoryModal').classList.remove('hidden'); document.getElementById('categoryModal').classList.add('flex');
+}
+function closeCategoryModal() { document.getElementById('categoryModal').classList.add('hidden'); document.getElementById('categoryModal').classList.remove('flex'); }
+function saveCategory() {
+    const name = document.getElementById('newCatName').value.trim();
+    const grpId = document.getElementById('newCatGroup').value;
+    const type = document.getElementById('newCatType').value;
+    const impact = document.getElementById('newCatImpact').value;
+    const budget = document.getElementById('newCatBudget').value;
+    if(!name || !grpId) return alert('Enter a name and select a parent group');
+    
+    let catId;
+    if(editingCatIdx >= 0) {
+        catId = db.categories[editingCatIdx].Category_ID;
+        db.categories[editingCatIdx].Name = name;
+        db.categories[editingCatIdx].Type = type;
+        db.categories[editingCatIdx].Impact = impact;
+        db.categories[editingCatIdx].Budget = budget;
+    } else {
+        catId = 'C_' + Math.random().toString(36).substr(2,6).toUpperCase();
+        db.categories.push({ Category_ID: catId, Name: name, Type: type, Impact: impact, Budget: budget });
+    }
+
+    const grp = db.groups.find(g => g.Group_ID === grpId);
+    const gcIdx = db.group_category.findIndex(x => x.Category_ID === catId);
+    const dispLabel = `${grp.Name}::${name}`;
+    
+    if(gcIdx >= 0) {
+        db.group_category[gcIdx].Group_ID = grpId;
+        db.group_category[gcIdx].Display_Label = dispLabel;
+    } else {
+        db.group_category.push({ GC_ID: 'GC_' + Math.random().toString(36).substr(2,6).toUpperCase(), Group_ID: grpId, Category_ID: catId, Display_Label: dispLabel });
+    }
+    
+    saveDataToLocal(); populateDropdowns(); renderAll(); closeCategoryModal();
+}
+function deleteCategory(idx) {
+    if(confirm('Are you sure you want to delete this category?')) {
+        const catId = db.categories[idx].Category_ID;
+        db.categories.splice(idx, 1);
+        db.group_category = db.group_category.filter(x => x.Category_ID !== catId);
+        saveDataToLocal(); populateDropdowns(); renderAll();
+    }
+}
+
+
+let editingAccIdx = -1;
+function openAccountModal(idx) {
+    editingAccIdx = idx;
+    document.getElementById('accountModalTitle').textContent = idx >= 0 ? 'Edit Account' : 'Add Account';
+    if(idx >= 0) {
+        document.getElementById('newAccName').value = db.accounts[idx].Name;
+        document.getElementById('newAccType').value = db.accounts[idx].Type;
+        document.getElementById('newAccBalance').value = db.accounts[idx].Balance;
+    } else {
+        document.getElementById('newAccName').value = '';
+        document.getElementById('newAccType').value = '';
+        document.getElementById('newAccBalance').value = '';
+    }
+    document.getElementById('accountModal').classList.remove('hidden'); document.getElementById('accountModal').classList.add('flex');
+}
+function closeAccountModal() { document.getElementById('accountModal').classList.add('hidden'); document.getElementById('accountModal').classList.remove('flex'); }
+function saveAccount() {
+    const name = document.getElementById('newAccName').value.trim();
+    const type = document.getElementById('newAccType').value;
+    const bal = parseFloat(document.getElementById('newAccBalance').value);
+    if(!name || !type || isNaN(bal)) return alert('Fill all account fields.');
+    
+    if(editingAccIdx >= 0) {
+        db.accounts[editingAccIdx].Name = name; db.accounts[editingAccIdx].Type = type; db.accounts[editingAccIdx].Balance = bal;
+    } else {
+        db.accounts.push({ Account_ID: 'A_' + Math.random().toString(36).substr(2,6).toUpperCase(), Name: name, Type: type, Balance: bal });
+    }
+    saveDataToLocal(); populateDropdowns(); renderAll(); closeAccountModal();
+}
+function deleteAccount(idx) {
+    if(confirm('Delete this account?')) {
+        db.accounts.splice(idx, 1);
+        saveDataToLocal(); populateDropdowns(); renderAll();
+    }
+}
+
+// TODOS CRUD
+let editingTodoIdx = -1;
+function openTodoModal(idx) {
+    editingTodoIdx = idx;
+    document.getElementById('todoModalTitle').textContent = idx >= 0 ? 'Edit Todo Item' : 'Add Todo Item';
+    if(idx >= 0) {
+        const td = db.todos[idx];
+        document.getElementById('newTodoTask').value = td.Task || '';
+        document.getElementById('newTodoType').value = td.Type || '';
+        document.getElementById('newTodoPriority').value = td.Priority || 'Medium';
+        document.getElementById('newTodoDueDate').value = td.Due_Date || '';
+    } else {
+        document.getElementById('newTodoTask').value = '';
+        document.getElementById('newTodoType').value = 'Budgeting';
+        document.getElementById('newTodoPriority').value = 'Medium';
+        document.getElementById('newTodoDueDate').value = '';
+    }
+    document.getElementById('todoModal').classList.remove('hidden'); document.getElementById('todoModal').classList.add('flex');
+}
+function closeTodoModal() { document.getElementById('todoModal').classList.add('hidden'); document.getElementById('todoModal').classList.remove('flex'); }
+function saveTodo() {
+    const task = document.getElementById('newTodoTask').value.trim();
+    const type = document.getElementById('newTodoType').value.trim() || 'General';
+    const prio = document.getElementById('newTodoPriority').value;
+    const due = document.getElementById('newTodoDueDate').value;
+    if(!task) return alert('Please enter a task description.');
+
+    if(editingTodoIdx >= 0) {
+        db.todos[editingTodoIdx] = { ...db.todos[editingTodoIdx], Task: task, Type: type, Priority: prio, Due_Date: due };
+    } else {
+        db.todos.push({ Todo_ID: 'TD_' + Math.floor(Math.random()*10000), Task: task, Type: type, Priority: prio, Due_Date: due, Completed: '0' });
+    }
+    saveDataToLocal(); renderAll(); closeTodoModal();
+}
+function toggleTodoComplete(idx, isChecked) {
+    if (db.todos[idx]) {
+        db.todos[idx].Completed = isChecked ? '1' : '0';
+        saveDataToLocal(); renderAll();
+    }
+}
+function deleteTodo(idx) {
+    if(confirm('Delete this Todo item?')) {
+        db.todos.splice(idx, 1);
+        saveDataToLocal(); renderAll();
+    }
+}
+
+// UNIFIED BUDGET & GOAL TARGETS CRUD
+let editingBudgIdx = -1;
+function toggleBudgetTargetDate() {
+    const type = document.getElementById('newBudgType').value;
+    document.getElementById('newBudgDate').disabled = false;
+}
+
+function buildScopedBudgetDropdown(onlyGoals = null) {
+    const sortedGroups = [...db.groups].sort((a, b) => (a.Name || '').toLowerCase().localeCompare((b.Name || '').toLowerCase()));
+    let scopeOptions = '';
+    sortedGroups.forEach(g => {
+        const isGoal = g.Goal === 'Yes';
+        if (onlyGoals === true && !isGoal) return;
+        if (onlyGoals === false && isGoal) return;
+
+        const icon = isGoal ? '🎯 GOAL (Parent):' : '📁 GROUP (Parent):';
+        scopeOptions += `<option value="Group|${g.Group_ID}" class="font-bold text-slate-900 bg-slate-100">${icon} ${g.Name}</option>`;
+        const catsInGroup = db.group_category.filter(gc => gc.Group_ID === g.Group_ID);
+        const sortedCats = [...catsInGroup].sort((x, y) => {
+            const cx = db.categories.find(c => c.Category_ID === x.Category_ID)?.Name || '';
+            const cy = db.categories.find(c => c.Category_ID === y.Category_ID)?.Name || '';
+            return cx.toLowerCase().localeCompare(cy.toLowerCase());
+        });
+        sortedCats.forEach(gc => {
+            const c = db.categories.find(cat => cat.Category_ID === gc.Category_ID);
+            if (c) scopeOptions += `<option value="Category|${c.Category_ID}">&nbsp;&nbsp;&nbsp;↳ Category (Child): ${c.Name}</option>`;
+        });
+    });
+    document.getElementById('newBudgCategory').innerHTML = '<option value="" disabled selected>Select Parent Group/Goal or Child Category...</option>' + scopeOptions;
+}
+
+function openBudgetModal(idx = -1, isGoalContext = null, preselectScopeVal = '') {
+    editingBudgIdx = idx;
+    buildScopedBudgetDropdown(isGoalContext);
+
+    const sortedAccs = [...db.accounts].sort((a, b) => (a.Name || '').toLowerCase().localeCompare((b.Name || '').toLowerCase()));
+    const accs = sortedAccs.map(a => `<option value="${a.Account_ID}">${a.Name} (${a.Type})</option>`).join('');
+    document.getElementById('newBudgAccount').innerHTML = '<option value="">None / Multiple Accounts</option>' + accs;
+
+    document.getElementById('budgetModalTitle').textContent = idx >= 0
+        ? (isGoalContext ? 'Edit Goal Target Rule' : 'Edit Budget Target Rule')
+        : (isGoalContext ? 'Add Goal Target Rule' : 'Add Budget Target Rule');
+
+    if (idx >= 0 && db.budgets[idx]) {
+        const b = db.budgets[idx];
+        const scopeVal = `${b.Scope_Level}|${b.Target_Ref_ID}`;
+        if (!document.querySelector(`#newBudgCategory option[value="${scopeVal}"]`)) {
+            buildScopedBudgetDropdown(null);
+        }
+        document.getElementById('newBudgCategory').value = scopeVal;
+        document.getElementById('newBudgPriority').value = b.Priority_Type || 'Want';
+        document.getElementById('newBudgType').value = b.Rule_Type || b.Type || 'Each Month';
+        document.getElementById('newBudgAmount').value = b.Amount;
+        document.getElementById('newBudgStartMonth').value = b.Start_Month || appState.selectedMonth;
+        document.getElementById('newBudgDate').value = b.Target_Month || '';
+
+        const grp = b.Scope_Level === 'Group' ? db.groups.find(g => g.Group_ID === b.Target_Ref_ID) : null;
+        document.getElementById('newBudgAccount').value = b.Linked_Account || (grp && grp.Linked_Account ? grp.Linked_Account : '');
+        document.getElementById('newBudgNotes').value = b.Notes || (grp && grp.Description ? grp.Description : '');
+    } else {
+        if (preselectScopeVal) {
+            if (!document.querySelector(`#newBudgCategory option[value="${preselectScopeVal}"]`)) {
+                buildScopedBudgetDropdown(null);
+            }
+            document.getElementById('newBudgCategory').value = preselectScopeVal;
+        } else {
+            document.getElementById('newBudgCategory').value = '';
+        }
+        document.getElementById('newBudgPriority').value = isGoalContext ? 'Want' : 'Necessity';
+        document.getElementById('newBudgType').value = 'Each Month';
+        document.getElementById('newBudgAmount').value = '';
+        document.getElementById('newBudgStartMonth').value = appState.selectedMonth;
+        document.getElementById('newBudgDate').value = '';
+        document.getElementById('newBudgAccount').value = '';
+        document.getElementById('newBudgNotes').value = '';
+    }
+    const saveModeBox = document.getElementById('budgetSaveModeBox');
+    const overwriteRadio = document.querySelector('input[name="budgetSaveMode"][value="overwrite"]');
+    if (overwriteRadio) overwriteRadio.checked = true;
+    if (saveModeBox) saveModeBox.classList.toggle('hidden', idx < 0);
+
+    const activeRefId = idx >= 0 && db.budgets[idx]
+        ? db.budgets[idx].Target_Ref_ID
+        : (preselectScopeVal ? preselectScopeVal.split('|')[1] : '');
+    renderBudgetModalHistory(activeRefId, idx, isGoalContext);
+
+    toggleBudgetTargetDate();
+    document.getElementById('budgetModal').classList.remove('hidden');
+    document.getElementById('budgetModal').classList.add('flex');
+}
+
+function renderBudgetModalHistory(refId, currentIdx, isGoalContext) {
+    const box = document.getElementById('budgetHistoryListBox');
+    const list = document.getElementById('budgetHistoryList');
+    if (!box || !list) return;
+
+    const hist = refId ? getBudgetRuleHistory(refId) : [];
+    if (hist.length <= 1) {
+        box.classList.add('hidden');
+        list.innerHTML = '';
+        return;
+    }
+
+    box.classList.remove('hidden');
+    list.innerHTML = hist.map(h => {
+        const isCurrent = h.origIdx === currentIdx;
+        const range = `${h.Start_Month || '?'} → ${h.Target_Month || 'Continuous'}`;
+        return `
+              <div class="flex items-center justify-between gap-2 px-2 py-1 rounded ${isCurrent ? 'bg-indigo-100/80 font-bold text-indigo-950' : 'bg-white border border-slate-200 text-slate-700'}">
+                <span class="font-mono-num text-[11px]">${range}: <strong>${fmtCurrency(h.Amount)}</strong> (${h.Rule_Type || 'Each Month'})</span>
+                <span class="shrink-0 flex items-center gap-2">
+                  ${isCurrent ? '<span class="text-[9px] uppercase text-indigo-700">Editing</span>' : `<button type="button" onclick="openBudgetModal(${h.origIdx}, ${Boolean(isGoalContext)})" class="text-indigo-600 hover:underline font-bold text-[10px]">Edit</button>`}
+                  <button type="button" onclick="deleteBudgetFromModal(${h.origIdx}, '${refId}', ${Boolean(isGoalContext)})" class="text-slate-400 hover:text-rose-600 font-bold text-sm leading-none">&times;</button>
+                </span>
+              </div>
+            `;
+    }).join('');
+}
+
+function deleteBudgetFromModal(idx, refId, isGoalContext) {
+    if (!confirm('Delete this historical budget rule?')) return;
+    db.budgets.splice(idx, 1);
+    saveDataToLocal();
+    renderAll();
+    const nextRule = getBudgetRuleHistory(refId)[0];
+    if (nextRule) openBudgetModal(nextRule.origIdx, isGoalContext);
+    else closeBudgetModal();
+}
+
+function closeBudgetModal() {
+    document.getElementById('budgetModal').classList.add('hidden');
+    document.getElementById('budgetModal').classList.remove('flex');
+}
+
+function saveBudget() {
+    const scopeVal = document.getElementById('newBudgCategory').value;
+    const prio = document.getElementById('newBudgPriority').value;
+    const bType = document.getElementById('newBudgType').value;
+    const amt = parseFloat(document.getElementById('newBudgAmount').value);
+    const sMo = document.getElementById('newBudgStartMonth').value;
+    const tMo = document.getElementById('newBudgDate').value;
+    const acc = document.getElementById('newBudgAccount').value || '';
+    const notes = document.getElementById('newBudgNotes').value.trim();
+    
+    if (!scopeVal || !prio || !bType || isNaN(amt) || !sMo) return alert('Fill all required target fields.');
+    if (bType === 'Target Month' && !tMo) return alert('Please select an End/Target Month when using the "Target Month (Spread)" rule.');
+
+    const [scopeLevel, targetRef] = scopeVal.split('|');
+
+    if (scopeLevel === 'Group') {
+        const grp = db.groups.find(g => g.Group_ID === targetRef);
+        if (grp) {
+            if (acc) grp.Linked_Account = acc;
+            if (notes) grp.Description = notes;
+        }
+    }
+
+    const payload = {
+        Scope_Level: scopeLevel,
+        Target_Ref_ID: targetRef,
+        Priority_Type: prio,
+        Rule_Type: bType,
+        Amount: amt,
+        Start_Month: sMo,
+        Target_Month: tMo,
+        Linked_Account: acc,
+        Notes: notes
+    };
+
+    const modeEl = document.querySelector('input[name="budgetSaveMode"]:checked');
+    const saveMode = modeEl ? modeEl.value : 'overwrite';
+
+    if (editingBudgIdx >= 0 && saveMode === 'version') {
+        const prevRule = db.budgets[editingBudgIdx];
+        if (prevRule.Start_Month && sMo <= prevRule.Start_Month) {
+            return alert(`To preserve history, set Start Month later than the existing rule's Start Month (${prevRule.Start_Month}).`);
+        }
+        prevRule.Target_Month = getPriorMonth(sMo);
+        db.budgets.push({ Budget_ID: 'B_' + Math.floor(Math.random()*10000), ...payload });
+    } else if (editingBudgIdx >= 0) {
+        db.budgets[editingBudgIdx] = { ...db.budgets[editingBudgIdx], ...payload };
+    } else {
+        // New rule: if an open-ended rule starts earlier, auto-close it before inserting
+        const openEarlier = db.budgets.find(b => b.Target_Ref_ID === targetRef && !b.Target_Month && b.Start_Month && b.Start_Month < sMo);
+        if (openEarlier) openEarlier.Target_Month = getPriorMonth(sMo);
+        db.budgets.push({ Budget_ID: 'B_' + Math.floor(Math.random()*10000), ...payload });
+    }
+
+    saveDataToLocal(); renderAll(); closeBudgetModal();
+}
+
+function deleteBudget(idx) {
+    if (confirm('Remove this budget target rule?')) {
+        db.budgets.splice(idx, 1);
+        saveDataToLocal();
+        renderAll();
+    }
+}
+
+function deleteGoal(groupId) {
+    if(confirm('Delete this Goal Group and its Group-level budget rule? (Any linked categories will become unlinked).')) {
+        db.groups = db.groups.filter(g => g.Group_ID !== groupId);
+        db.group_category = db.group_category.filter(gc => gc.Group_ID !== groupId);
+        db.budgets = db.budgets.filter(b => b.Target_Ref_ID !== groupId);
+        saveDataToLocal(); populateDropdowns(); renderAll();
+    }
+}
