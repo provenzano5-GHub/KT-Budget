@@ -1,4 +1,4 @@
-// KTBudget 4.0 — Weekly AI Sync, JSON Staging, Bank CSV Importer & Guides
+// KTBudget — Weekly AI Sync, JSON Staging, Bank CSV Importer & Guides
 
 function setupDragAndDrop() {
     const dropZone = document.getElementById('dropZone');

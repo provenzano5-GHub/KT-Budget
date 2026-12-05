@@ -1,4 +1,4 @@
-/* KTBudget 4.0 — Custom Styles */
+/* KTBudget — Custom Styles */
 body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; background-color: #f8fafc; color: #0f172a; }
 .font-mono-num { font-family: 'JetBrains Mono', monospace; }
 .no-scrollbar::-webkit-scrollbar { display: none; }

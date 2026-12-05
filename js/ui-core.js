@@ -1,4 +1,4 @@
-// KTBudget 4.0 — Shared Dropdowns, Formatting, Tabs, Budget Math & Master Render
+// KTBudget — Shared Dropdowns, Formatting, Tabs, Budget Math & Master Render
 
 // --- UNIVERSAL ALPHABETICAL DROPDOWN SORTING ---
 function populateDropdowns() {
@@ -192,4 +192,5 @@ function renderAll() {
   renderBudgetAndGoalSetup();
   renderStructure();
   updateSavedRulesBadge();
+  if (typeof renderSystemDiagnostics === 'function') renderSystemDiagnostics();
 }

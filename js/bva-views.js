@@ -1,4 +1,4 @@
-// KTBudget 4.0 — Budget vs Actual (KPIs, Category View, YTD View & 12-Mo Drilldown)
+// KTBudget — Budget vs Actual (KPIs, Category View, YTD View & 12-Mo Drilldown)
 
 function renderKpis() {
   let totT = 0, totC = 0, totP = 0, totIncomeC = 0;

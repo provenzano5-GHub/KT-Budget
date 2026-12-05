@@ -1,5 +1,40 @@
 {
-  "version": "2.5.0",
-  "updated": "2026-11-08",
-  "notes": "Relational 8-Table Engine • plus JSON backup, restore, admin menu v2.5.0"
+  "app": "KTBudget",
+  "version": "5.0.0",
+  "released": "2026-12-05",
+  "storage_key": "ktbudget_data_v2",
+  "version_touchpoints": [
+    "version.json",
+    "index.html"
+  ],
+  "notes": "Hardened modular v5.0.0 architecture: centralized window.APP_VERSION in index.html (only version.json + index.html change on version bumps), cache-busting query strings, multi-tab storage sync guard, partial-load module check, local sandbox badge, live version.json check, and embedded module manifest for AI handoffs.",
+  "files": {
+    "version.json": {
+      "role": "Release version metadata and codebase manifest (upload on Turn 1 of a new chat to plan edits without guessing files)."
+    },
+    "index.html": {
+      "role": "HTML shell, header/nav, 7 tab layouts, all modals, window.APP_VERSION definition, ?v= cache-busting links, and partial-load script verifier."
+    },
+    "styles.css": {
+      "role": "Custom CSS typography, scrollbar hiding, drag-over highlight, and sort-icon classes."
+    },
+    "js/state-storage.js": {
+      "role": "Global state (db, appState, ledgerState, pendingImports), STORAGE_KEY persistence, backup/restore, merchant hints, wipe/reset, demo seeding, schema migration, install shield, multi-tab storage guard, local sandbox badge, diagnostics, version.json check, and initApp."
+    },
+    "js/ui-core.js": {
+      "role": "Shared dropdown builders (populateDropdowns, updateCategoryDropdown), fmtCurrency, switchTab, month helpers, effective-dated budget math (getEffectiveBudgetRule, getMonthlyTargetCalculation), and renderAll."
+    },
+    "js/bva-views.js": {
+      "role": "Budget vs Actual tab: KPI cards (renderKpis), Category View (renderBudgetTable), 12-Month YTD View by Account (renderBvaYtdTable), BvA filters/sorting, and 12-Month drill-down modal (openDrillDown, jumpToLedger)."
+    },
+    "js/ledger.js": {
+      "role": "Transactions Ledger tab: filtering, sorting, rendering (renderLedger), Include toggle, bulk select/edit + single undo (performBulkEdit, undoLastBulkEdit), Transaction CRUD modal, and Split Transaction modal."
+    },
+    "js/canvas-structure.js": {
+      "role": "Accounts & Todos tab, Budget Canvas & Goals tab (renderBudgetAndGoalSetup, renderUnifiedCanvasRows), Groups & Categories tab (renderStructure), and CRUD modals for Groups, Categories, Accounts, Todos, Budgets, and Goals."
+    },
+    "js/importer.js": {
+      "role": "Data Importer tab: drag-and-drop bank CSV parser, Weekly AI Sync Packet generator (copyWeeklyAiSyncPacket), JSON staging (stageAiJsonOutput), Rapid-Fire Review table (renderPendingImports, saveAllPendingImports), and Import/AI Prep guide modals."
+    }
+  }
 }

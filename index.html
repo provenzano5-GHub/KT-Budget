@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=5.0.0" />
 </head>
 <body class="min-h-screen flex flex-col">
 
@@ -25,9 +25,12 @@
         <div class="w-11 h-11 rounded-xl bg-[#6c5ce7] flex items-center justify-center font-extrabold text-lg tracking-tight shadow-inner shrink-0">KT</div>
         <div>
           <div class="flex items-center gap-2.5 flex-wrap">
-            <h1 class="text-xl font-extrabold tracking-tight text-white">KTBudget 4.0</h1>
-            <span class="px-2.5 py-0.5 text-[11px] font-semibold rounded-full bg-indigo-950/90 text-indigo-300 border border-indigo-700/60">
-              Unified Relational Engine • v4.2.3
+            <h1 class="text-xl font-extrabold tracking-tight text-white">KTBudget 5.0</h1>
+            <span id="appVersionBadge" class="px-2.5 py-0.5 text-[11px] font-semibold rounded-full bg-indigo-950/90 text-indigo-300 border border-indigo-700/60">
+              Unified Relational Engine • v5.0.0
+            </span>
+            <span id="localSandboxBadge" class="hidden px-2.5 py-0.5 text-[11px] font-extrabold rounded-full bg-amber-400 text-slate-950 border border-amber-300 shadow-sm" title="Running locally — browser storage here is separate from GitHub Pages">
+              🧪 LOCAL SANDBOX
             </span>
           </div>
           <p class="text-xs text-slate-400 mt-0.5">Weekly AI Sync • Unified Goal Groups • Dual BvA &amp; 12-Mo YTD Views</p>
@@ -60,6 +63,23 @@
         <button id="tabBtn-admin" onclick="switchTab('admin')" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition whitespace-nowrap text-slate-300 hover:bg-[#1e2548]">⚙️ Admin &amp; Backup</button>
       </div>
     </nav>
+
+    <div id="moduleErrorBanner" class="hidden px-4 py-2.5 text-xs font-semibold items-center justify-center gap-3 border-b bg-rose-700 text-white border-rose-800 flex-wrap">
+      <span id="moduleErrorText"></span>
+      <button onclick="location.reload()" class="bg-white text-rose-800 hover:bg-rose-50 px-3 py-1 rounded shadow-sm font-bold text-[11px] transition">↻ Reload App</button>
+    </div>
+
+    <div id="multiTabSyncBanner" class="hidden px-4 py-2 text-xs font-semibold items-center justify-center gap-3 border-b bg-amber-400 text-slate-950 border-amber-500 flex-wrap">
+      <span id="multiTabSyncText">⚠ Another tab or window updated your KTBudget data. Reload latest data before editing here to avoid overwriting changes.</span>
+      <button onclick="reloadDataFromStorage()" class="bg-slate-900 hover:bg-slate-800 text-white px-3 py-1 rounded shadow-sm font-bold text-[11px] transition">↻ Reload Latest Data</button>
+      <button onclick="dismissMultiTabBanner()" class="ml-1 px-1.5 py-0.5 rounded hover:bg-black/15 font-bold text-sm leading-none" title="Dismiss warning">&times;</button>
+    </div>
+
+    <div id="updateAvailableBanner" class="hidden px-4 py-2 text-xs font-semibold items-center justify-center gap-3 border-b bg-indigo-600 text-white border-indigo-700 flex-wrap">
+      <span id="updateAvailableText"></span>
+      <button onclick="location.reload()" class="bg-white text-indigo-900 hover:bg-indigo-50 px-3 py-1 rounded shadow-sm font-bold text-[11px] transition">↻ Refresh Now</button>
+      <button onclick="dismissUpdateBanner()" class="ml-1 px-1.5 py-0.5 rounded hover:bg-black/15 font-bold text-sm leading-none" title="Dismiss">&times;</button>
+    </div>
 
     <div id="backupNagBanner" class="hidden px-4 py-2 text-xs font-semibold items-center justify-center gap-3 border-b">
       <span id="backupNagText"></span>
@@ -553,9 +573,31 @@
       </div>
 
       <div class="bg-white rounded-xl border border-slate-200 p-6 shadow-sm space-y-6">
-        <div class="border-b border-slate-100 pb-3">
-            <h2 class="text-lg font-bold text-slate-900">System Admin &amp; Data Backup</h2>
-            <p class="text-sm text-slate-500 mt-1">Manage your local device data and app installation.</p>
+        <div class="border-b border-slate-100 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+                <h2 class="text-lg font-bold text-slate-900">System Admin &amp; Data Backup</h2>
+                <p class="text-sm text-slate-500 mt-1">Manage your local device data, app health, and backups.</p>
+            </div>
+            <button onclick="checkRemoteVersion(true)" class="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-bold text-xs px-3.5 py-2 rounded-lg transition shrink-0">↻ Check for Updates</button>
+        </div>
+
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
+                <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">App Version</div>
+                <div id="diagAppVersion" class="text-sm font-extrabold font-mono-num text-slate-900 mt-1">v5.0.0</div>
+            </div>
+            <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
+                <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Environment</div>
+                <div id="diagEnvironment" class="text-sm font-extrabold text-slate-900 mt-1">Checking...</div>
+            </div>
+            <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
+                <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">JS Modules</div>
+                <div id="diagModules" class="text-sm font-extrabold text-emerald-700 mt-1">Checking...</div>
+            </div>
+            <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
+                <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Local Storage</div>
+                <div id="diagStorage" class="text-sm font-extrabold font-mono-num text-slate-900 mt-1">0 KB</div>
+            </div>
         </div>
         <div class="bg-amber-50 border border-amber-200 p-4 rounded-lg flex items-start gap-4">
             <div class="text-amber-500 text-2xl">⚠</div>
@@ -1044,12 +1086,46 @@
   </div>
 
   <!-- SCRIPT ENGINE -->
-  <!-- MODULAR SCRIPT ENGINE (Classic scripts: GitHub Pages + local file:// compatible) -->
-  <script src="js/state-storage.js"></script>
-  <script src="js/ui-core.js"></script>
-  <script src="js/bva-views.js"></script>
-  <script src="js/ledger.js"></script>
-  <script src="js/canvas-structure.js"></script>
-  <script src="js/importer.js"></script>
+  <!-- MODULAR SCRIPT ENGINE v5.0.0 (Classic scripts: GitHub Pages + local file:// compatible) -->
+  <script>window.APP_VERSION = '5.0.0'; window.__ktLoadErrors = []; window.__ktModuleStatus = { ok: false, missing: [], expected: 6, loaded: 0 };</script>
+  <script src="js/state-storage.js?v=5.0.0" onerror="window.__ktLoadErrors.push('js/state-storage.js')"></script>
+  <script src="js/ui-core.js?v=5.0.0" onerror="window.__ktLoadErrors.push('js/ui-core.js')"></script>
+  <script src="js/bva-views.js?v=5.0.0" onerror="window.__ktLoadErrors.push('js/bva-views.js')"></script>
+  <script src="js/ledger.js?v=5.0.0" onerror="window.__ktLoadErrors.push('js/ledger.js')"></script>
+  <script src="js/canvas-structure.js?v=5.0.0" onerror="window.__ktLoadErrors.push('js/canvas-structure.js')"></script>
+  <script src="js/importer.js?v=5.0.0" onerror="window.__ktLoadErrors.push('js/importer.js')"></script>
+  <script>
+    (function verifyKtModules() {
+      var checks = [
+        { file: 'js/state-storage.js', fn: 'initApp' },
+        { file: 'js/ui-core.js', fn: 'renderAll' },
+        { file: 'js/bva-views.js', fn: 'renderKpis' },
+        { file: 'js/ledger.js', fn: 'renderLedger' },
+        { file: 'js/canvas-structure.js', fn: 'renderBudgetAndGoalSetup' },
+        { file: 'js/importer.js', fn: 'copyWeeklyAiSyncPacket' }
+      ];
+      var missing = [];
+      for (var i = 0; i < checks.length; i++) {
+        if (typeof window[checks[i].fn] !== 'function' || window.__ktLoadErrors.indexOf(checks[i].file) !== -1) {
+          missing.push(checks[i].file);
+        }
+      }
+      window.__ktModuleStatus = {
+        ok: missing.length === 0 && window.__ktLoadErrors.length === 0,
+        missing: missing,
+        expected: checks.length,
+        loaded: checks.length - missing.length
+      };
+      if (!window.__ktModuleStatus.ok) {
+        var banner = document.getElementById('moduleErrorBanner');
+        var textEl = document.getElementById('moduleErrorText');
+        if (banner && textEl) {
+          textEl.textContent = '⚠ Partial Load Detected: Failed to load ' + missing.join(', ') + '. Do not enter data—refresh the page or check GitHub Pages deployment.';
+          banner.classList.remove('hidden');
+          banner.classList.add('flex');
+        }
+      }
+    })();
+  </script>
 </body>
 </html>

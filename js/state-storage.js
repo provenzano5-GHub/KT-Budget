@@ -1,5 +1,6 @@
-// KTBudget 4.0 — Global State, Storage, Backup/Restore, Migration & App Boot
+// KTBudget — Global State, Storage, Backup/Restore, Migration & App Boot
 
+const APP_VERSION = window.APP_VERSION || '0.0.0';
 const STORAGE_KEY = 'ktbudget_data_v2';
 let db = { groups: [], categories: [], group_category: [], accounts: [], budgets: [], goals: [], todos: [], transactions: [], lastModified: 0, lastBackup: 0 };
 let appState = { selectedMonth: '2026-10', customMonths: ['2026-10', '2026-09'], show12Mo: false };
@@ -25,6 +26,7 @@ function bypassInstallShield() {
 
 let backupBannerDismissed = false;
 let skipExitGuardThisSession = false;
+let hasStaleMultiTabState = false;
 
 function getLocalStorageUsageStats() {
     const raw = localStorage.getItem(STORAGE_KEY) || '';
@@ -104,6 +106,18 @@ function checkBackupStatus() {
 }
 
 function saveDataToLocal(countChange = true) {
+    if (countChange && hasStaleMultiTabState) {
+        const proceed = confirm(
+            '⚠ Another tab or window recently updated your KTBudget data.\n\n' +
+            'Click OK to save this screen anyway (overwriting the other tab\'s changes), or Cancel to reload the latest data instead.'
+        );
+        if (!proceed) {
+            reloadDataFromStorage();
+            return false;
+        }
+        hasStaleMultiTabState = false;
+        dismissMultiTabBanner();
+    }
     db.lastModified = Date.now();
     if (countChange) {
         db.changesSinceBackup = (db.changesSinceBackup || 0) + 1;
@@ -111,6 +125,8 @@ function saveDataToLocal(countChange = true) {
     }
     localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
     checkBackupStatus();
+    renderSystemDiagnostics();
+    return true;
 }
 
 function exportData() {
@@ -435,6 +451,152 @@ async function seedDatabase() {
   document.getElementById('demoDataAlert').classList.remove('hidden');
 }
 
+
+// --- HARDENING SAFEGUARDS (Environment, Multi-Tab Sync, Diagnostics & Version Check) ---
+function updateEnvironmentBadge() {
+    const badge = document.getElementById('localSandboxBadge');
+    const isFile = window.location.protocol === 'file:';
+    const isLocalHost = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+    if (badge) {
+        if (isFile) {
+            badge.textContent = '🧪 LOCAL SANDBOX (file://)';
+            badge.classList.remove('hidden');
+        } else if (isLocalHost) {
+            badge.textContent = '🧪 LOCAL PREVIEW (localhost)';
+            badge.classList.remove('hidden');
+        } else {
+            badge.classList.add('hidden');
+        }
+    }
+}
+
+function renderSystemDiagnostics() {
+    const verEl = document.getElementById('diagAppVersion');
+    const envEl = document.getElementById('diagEnvironment');
+    const modEl = document.getElementById('diagModules');
+    const stoEl = document.getElementById('diagStorage');
+
+    if (verEl) verEl.textContent = `v${APP_VERSION}`;
+    const headerVerEl = document.getElementById('appVersionBadge');
+    if (headerVerEl) headerVerEl.textContent = `Unified Relational Engine • v${APP_VERSION}`;
+
+    if (envEl) {
+        if (window.location.protocol === 'file:') {
+            envEl.textContent = 'Local Sandbox (file://)';
+            envEl.className = 'text-sm font-extrabold text-amber-700 mt-1';
+        } else if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+            envEl.textContent = 'Local Preview';
+            envEl.className = 'text-sm font-extrabold text-amber-700 mt-1';
+        } else {
+            envEl.textContent = window.location.hostname || 'Hosted Web App';
+            envEl.className = 'text-sm font-extrabold text-emerald-700 mt-1';
+        }
+    }
+
+    if (modEl) {
+        const status = window.__ktModuleStatus || { ok: true, loaded: 6, expected: 6 };
+        modEl.textContent = status.ok
+            ? `${status.loaded} / ${status.expected} Loaded ✓`
+            : `${status.loaded} / ${status.expected} ⚠ Issue`;
+        modEl.className = status.ok
+            ? 'text-sm font-extrabold text-emerald-700 mt-1'
+            : 'text-sm font-extrabold text-rose-600 mt-1';
+    }
+
+    if (stoEl) {
+        const stats = getLocalStorageUsageStats();
+        stoEl.textContent = `${stats.kb} KB (~${stats.pct}%)`;
+    }
+}
+
+function showMultiTabSyncBanner() {
+    const banner = document.getElementById('multiTabSyncBanner');
+    if (banner) {
+        banner.classList.remove('hidden');
+        banner.classList.add('flex');
+    }
+}
+
+function dismissMultiTabBanner() {
+    const banner = document.getElementById('multiTabSyncBanner');
+    if (banner) {
+        banner.classList.add('hidden');
+        banner.classList.remove('flex');
+    }
+}
+
+function reloadDataFromStorage() {
+    const localData = localStorage.getItem(STORAGE_KEY);
+    if (!localData) {
+        dismissMultiTabBanner();
+        hasStaleMultiTabState = false;
+        return;
+    }
+    try {
+        const parsedDb = JSON.parse(localData);
+        db = {
+            groups: [], categories: [], group_category: [], accounts: [],
+            budgets: [], goals: [], todos: [], transactions: [],
+            ...parsedDb
+        };
+        normalizeAndMigrateDatabase();
+        const mSet = new Set(appState.customMonths);
+        db.transactions.forEach(t => { if (t.Month) mSet.add(t.Month); });
+        appState.customMonths = Array.from(mSet).sort().reverse();
+        if (!appState.customMonths.includes(appState.selectedMonth)) {
+            appState.selectedMonth = appState.customMonths[0];
+        }
+        hasStaleMultiTabState = false;
+        bulkSelectedIds.clear();
+        if (typeof clearBulkUndo === 'function') clearBulkUndo();
+        dismissMultiTabBanner();
+        populateDropdowns();
+        renderAll();
+        checkBackupStatus();
+        renderSystemDiagnostics();
+    } catch (err) {
+        console.error('Failed to reload latest data from storage:', err);
+        alert('Could not reload data from storage. Please refresh the page.');
+    }
+}
+
+function dismissUpdateBanner() {
+    const banner = document.getElementById('updateAvailableBanner');
+    if (banner) {
+        banner.classList.add('hidden');
+        banner.classList.remove('flex');
+    }
+}
+
+async function checkRemoteVersion(manual = false) {
+    if (window.location.protocol === 'file:') {
+        if (manual) alert(`Version check is disabled in Local Sandbox (file://) mode.\nCurrent local build: v${APP_VERSION}`);
+        return;
+    }
+    try {
+        const res = await fetch('./version.json?t=' + Date.now(), { cache: 'no-store' });
+        if (!res.ok) {
+            if (manual) alert(`Could not fetch version.json (HTTP ${res.status}). Running v${APP_VERSION}.`);
+            return;
+        }
+        const data = await res.json();
+        const remoteVer = data && data.version ? String(data.version).trim() : '';
+        if (remoteVer && remoteVer !== APP_VERSION) {
+            const banner = document.getElementById('updateAvailableBanner');
+            const textEl = document.getElementById('updateAvailableText');
+            if (banner && textEl) {
+                textEl.textContent = `🚀 Version v${remoteVer} is live on GitHub Pages (this tab is running v${APP_VERSION}). Refresh to load the latest files.`;
+                banner.classList.remove('hidden');
+                banner.classList.add('flex');
+            }
+        } else if (manual) {
+            alert(`✓ You are running the latest published version (v${APP_VERSION}).`);
+        }
+    } catch (err) {
+        if (manual) alert(`Unable to check for updates (offline or blocked). Running v${APP_VERSION}.`);
+    }
+}
+
 async function initApp() {
   checkInstallMode();
   setupDragAndDrop();
@@ -463,9 +625,12 @@ async function initApp() {
   appState.customMonths = Array.from(mSet).sort().reverse();
   if (!appState.customMonths.includes(appState.selectedMonth)) appState.selectedMonth = appState.customMonths[0];
 
+  updateEnvironmentBadge();
   populateDropdowns();
   clearLedgerFilters(false);
   renderAll();
+  renderSystemDiagnostics();
+  checkRemoteVersion(false);
 }
 
 
@@ -475,6 +640,13 @@ window.addEventListener('beforeunload', (e) => {
         openExitBackupModal(changes);
         e.preventDefault();
         e.returnValue = '';
+    }
+});
+
+window.addEventListener('storage', (e) => {
+    if (e.key === STORAGE_KEY) {
+        hasStaleMultiTabState = true;
+        showMultiTabSyncBanner();
     }
 });
 

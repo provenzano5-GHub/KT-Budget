@@ -1,4 +1,4 @@
-// KTBudget 4.0 — Accounts, Todos, Budget Canvas, Goals & Groups/Categories CRUD
+// KTBudget — Accounts, Todos, Budget Canvas, Goals & Groups/Categories CRUD
 
 function renderAccountsAndTodos() {
   const sortedAccsWithIdx = db.accounts

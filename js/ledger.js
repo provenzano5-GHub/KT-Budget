@@ -1,4 +1,4 @@
-// KTBudget 4.0 — Transactions Ledger, Bulk Edit + Undo, Transaction CRUD & Split Modal
+// KTBudget — Transactions Ledger, Bulk Edit + Undo, Transaction CRUD & Split Modal
 
 function updateLedgerFilters() {
     ledgerState.search = document.getElementById('filterMerchant').value.toLowerCase();
