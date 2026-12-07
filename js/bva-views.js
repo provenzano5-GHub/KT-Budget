@@ -665,7 +665,7 @@ function renderBudgetTable() {
     return groupHeader + childRowsHtml + unallocatedRow;
   }).join('');
 
-  document.getElementById('bvaStatusText').textContent = `(Category View • ${shownGroups} Group${shownGroups === 1 ? '' : 's'})`;
+  document.getElementById('bvaStatusText').textContent = `(${shownGroups})`;
 }
 
 function renderBvaYtdTable() {
@@ -839,7 +839,7 @@ function renderBvaYtdTable() {
   const tfoot = document.getElementById('bvaYtdTableFoot');
 
   if (rows.length === 0) {
-    document.getElementById('bvaStatusText').textContent = `(YTD View • ${currYear} • 0 rows)`;
+    document.getElementById('bvaStatusText').textContent = `(0 accts · 0 cats)`;
     tbody.innerHTML = `<tr><td colspan="15" class="py-8 text-center text-slate-400 italic">No activity found for ${currYear} matching your current filters.</td></tr>`;
     tfoot.innerHTML = '';
     return;
@@ -952,7 +952,7 @@ function renderBvaYtdTable() {
     return acctHeaderHtml + childRowsHtml;
   }).join('');
 
-  document.getElementById('bvaStatusText').textContent = `(YTD View • ${currYear} • ${acctGroups.length} Account${acctGroups.length === 1 ? '' : 's'}, ${rows.length} Categor${rows.length === 1 ? 'y' : 'ies'})`;
+  document.getElementById('bvaStatusText').textContent = `(${acctGroups.length} acct${acctGroups.length === 1 ? '' : 's'} · ${rows.length} cat${rows.length === 1 ? '' : 's'})`;
 
   let footMonthCells = '';
   for (let m = 1; m <= 12; m++) {

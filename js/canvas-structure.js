@@ -41,6 +41,20 @@ function renderAccountsAndTodos() {
 
 // --- BUDGET CANVAS & GOALS TAB (SEPARATE LISTINGS, ALPHA-SORTED) ---
 function renderBudgetAndGoalSetup() {
+  const stdGrps = db.groups.filter(g => g.Goal !== 'Yes');
+  const goalGrps = db.groups.filter(g => g.Goal === 'Yes');
+  const stdGrpIds = new Set(stdGrps.map(g => g.Group_ID));
+  const goalGrpIds = new Set(goalGrps.map(g => g.Group_ID));
+
+  const stdCatCount = db.group_category.filter(gc => stdGrpIds.has(gc.Group_ID) && db.categories.some(c => c.Category_ID === gc.Category_ID)).length;
+  const goalCatCount = db.group_category.filter(gc => goalGrpIds.has(gc.Group_ID) && db.categories.some(c => c.Category_ID === gc.Category_ID)).length;
+
+  const stdCountEl = document.getElementById('count-canvas-std');
+  if (stdCountEl) stdCountEl.textContent = `(${stdGrps.length} grp${stdGrps.length === 1 ? '' : 's'} · ${stdCatCount} cat${stdCatCount === 1 ? '' : 's'})`;
+
+  const goalCountEl = document.getElementById('count-canvas-goals');
+  if (goalCountEl) goalCountEl.textContent = `(${goalGrps.length} grp${goalGrps.length === 1 ? '' : 's'} · ${goalCatCount} cat${goalCatCount === 1 ? '' : 's'})`;
+
   document.getElementById('budgetSetupTableBody').innerHTML = renderUnifiedCanvasRows(false);
   document.getElementById('goalsSetupTableBody').innerHTML = renderUnifiedCanvasRows(true);
 }
@@ -232,6 +246,9 @@ function renderStructure() {
             return structureSortState.stdGroupDir === 'asc' ? cmp : -cmp;
         });
 
+    const stdCountEl = document.getElementById('count-struct-std-groups');
+    if (stdCountEl) stdCountEl.textContent = `(${stdGroups.length})`;
+
     const stdIcon = document.getElementById('structSort-group');
     if (stdIcon) stdIcon.textContent = structureSortState.stdGroupDir === 'asc' ? '▲' : '▼';
 
@@ -261,6 +278,9 @@ function renderStructure() {
             const cmp = (a.Name || '').toLowerCase().localeCompare((b.Name || '').toLowerCase());
             return structureSortState.goalGroupDir === 'asc' ? cmp : -cmp;
         });
+
+    const goalCountEl = document.getElementById('count-struct-goal-groups');
+    if (goalCountEl) goalCountEl.textContent = `(${goalGroups.length})`;
 
     const goalIcon = document.getElementById('structSort-goalGroup');
     if (goalIcon) goalIcon.textContent = structureSortState.goalGroupDir === 'asc' ? '▲' : '▼';
@@ -300,6 +320,9 @@ function renderStructure() {
             catNameIcon.classList.remove('sort-active');
         }
     }
+
+    const catCountEl = document.getElementById('count-struct-categories');
+    if (catCountEl) catCountEl.textContent = `(${db.categories.length})`;
 
     const enrichedCategories = db.categories.map((c, origIdx) => {
         const gc = db.group_category.find(x => x.Category_ID === c.Category_ID);

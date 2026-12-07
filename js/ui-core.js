@@ -110,6 +110,48 @@ function fmtCurrency(val, showPlus = false) {
   return abs;
 }
 
+// --- SHARED COLLAPSIBLE SECTION ENGINE (In-Memory Session State; Resets to Defaults on Reload) ---
+const COLLAPSIBLE_DEFAULTS = {
+  'bva-kpis': true,
+  'bva-summary': false,
+  'canvas-std': false,
+  'canvas-goals': false,
+  'struct-std-groups': false,
+  'struct-goal-groups': false,
+  'struct-categories': false
+};
+
+const collapsibleState = { ...COLLAPSIBLE_DEFAULTS };
+
+function applyCollapsibleSectionUI(sectionId) {
+  const isOpen = Boolean(collapsibleState[sectionId]);
+  const bodyEl = document.getElementById(`collapseBody-${sectionId}`);
+  const headerEl = document.getElementById(`collapseHeader-${sectionId}`);
+  const chevronEl = document.getElementById(`collapseChevron-${sectionId}`);
+
+  if (bodyEl) bodyEl.classList.toggle('hidden', !isOpen);
+  if (headerEl) headerEl.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+  if (chevronEl) chevronEl.textContent = isOpen ? '▾' : '▸';
+}
+
+function applyAllCollapsibleSections() {
+  Object.keys(COLLAPSIBLE_DEFAULTS).forEach(applyCollapsibleSectionUI);
+}
+
+function toggleCollapsibleSection(sectionId) {
+  if (!(sectionId in collapsibleState)) return;
+  collapsibleState[sectionId] = !collapsibleState[sectionId];
+  applyCollapsibleSectionUI(sectionId);
+}
+
+function expandCollapsibleSection(sectionId) {
+  if (!(sectionId in collapsibleState)) return;
+  if (!collapsibleState[sectionId]) {
+    collapsibleState[sectionId] = true;
+    applyCollapsibleSectionUI(sectionId);
+  }
+}
+
 function switchTab(tabId) {
   ['bva', 'ledger', 'canvas', 'accounts', 'importer', 'structure', 'admin'].forEach(id => {
     document.getElementById('tab-' + id).classList.toggle('hidden', id !== tabId);
@@ -206,5 +248,6 @@ function renderAll() {
   renderBudgetAndGoalSetup();
   renderStructure();
   updateSavedRulesBadge();
+  applyAllCollapsibleSections();
   if (typeof renderSystemDiagnostics === 'function') renderSystemDiagnostics();
 }

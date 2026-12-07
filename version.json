@@ -1,13 +1,13 @@
 {
   "app": "KTBudget",
-  "version": "5.2.0",
-  "released": "2026-12-06",
+  "version": "5.3.0",
+  "released": "2026-12-07",
   "storage_key": "ktbudget_data_v2",
   "version_touchpoints": [
     "version.json",
     "index.html"
   ],
-  "notes": "v5.2.0: Unified single master KPI scope toggle (Personal | Business | All) persisted in localStorage (ktbudget_active_scope) with BvA table Impact filter sync; standardized compact visual parity across Operating and Goals KPI strips (with inline Personal/Business breakdown in All mode); replaced Operating Target Utilization card with YTD Pace Variance (Under +) while moving monthly utilization % into Variance subtitles; updated Goals 4th card to YTD Goal Actual with scheduled pace / Total Target context and YTD-aware empty-state collapse.",
+  "notes": "v5.3.0: Reordered navigation tabs (Groups & Categories 4th, Accounts & Todos 5th); added standardized in-memory collapsible section cards with inline item counts and smart auto-expand/keep-collapsed controls across Budget vs Actual (KPI open, Summary collapsed), Budget Canvas & Goals (both collapsed), and Groups & Categories (single-column vertical stack, all 3 collapsed); exposed configurable inclusive Backup Warning Thresholds (defaults 6/10/25 changes) with Low < Medium < High validation, Reset to Defaults, live status pill, localStorage + JSON backup persistence, and exit-guard sync on Admin & Backup.",
   "files": {
     "version.json": {
       "role": "Release version metadata and codebase manifest (upload on Turn 1 of a new chat to plan edits without guessing files)."
@@ -19,19 +19,19 @@
       "role": "Custom CSS typography, scrollbar hiding, drag-over highlight, and sort-icon classes."
     },
     "js/state-storage.js": {
-      "role": "Global state (db, appState, ledgerState, pendingImports), STORAGE_KEY persistence, backup/restore, merchant hints, wipe/reset, demo seeding, schema migration, install shield, multi-tab storage guard, local sandbox badge, diagnostics, version.json check, and initApp."
+      "role": "Global state (db, appState, ledgerState, pendingImports), STORAGE_KEY persistence, backup/restore, configurable Backup Warning Thresholds (defaults 6/10/25 changes, validation, live status pill & exit-guard sync), merchant hints, wipe/reset, demo seeding, schema migration, install shield, multi-tab storage guard, local sandbox badge, diagnostics, version.json check, and initApp."
     },
     "js/ui-core.js": {
-      "role": "Shared dropdown builders (populateDropdowns, updateCategoryDropdown), fmtCurrency, switchTab, month helpers, Total Target helpers (isTotalTargetRule, formatRuleTypeLabel), effective-dated budget math (getEffectiveBudgetRule, getMonthlyTargetCalculation), and renderAll."
+      "role": "Shared dropdown builders (populateDropdowns, updateCategoryDropdown), collapsible section card state & toggle/expand helpers, fmtCurrency, switchTab, month helpers, Total Target helpers (isTotalTargetRule, formatRuleTypeLabel), effective-dated budget math, and renderAll."
     },
     "js/bva-views.js": {
-      "role": "Budget vs Actual tab: unified master scope toggle (activeScope persisted in ktbudget_active_scope with BvA table Impact sync), compact visual-parity Operating & Goals KPI strips, Operating YTD Pace Variance (Under +), Goals YTD Actual, Category View with Total Target cumulative/repayment progress, 12-Month YTD View by Account, and 12-Month drill-down modal."
+      "role": "Budget vs Actual tab: collapsible KPI Dashboard (open by default) with unified master scope toggle (activeScope persisted in ktbudget_active_scope), compact Operating & Goals KPI strips, Operating YTD Pace Variance, Goals YTD Actual; collapsible Summary View (collapsed by default) with inline counts, Category View, 12-Month YTD View by Account, and 12-Month drill-down modal."
     },
     "js/ledger.js": {
       "role": "Transactions Ledger tab: filtering, sorting, rendering (renderLedger), Include toggle, bulk select/edit + single undo (performBulkEdit, undoLastBulkEdit), Transaction CRUD modal, and Split Transaction modal."
     },
     "js/canvas-structure.js": {
-      "role": "Accounts & Todos tab, Budget Canvas & Goals tab (including Total Target rules and Inflow repayment indicators), Groups & Categories tab, and CRUD modals for Groups (with isInflow toggle), Categories, Accounts, Todos, Budgets (with total_target rule), and Goals."
+      "role": "Accounts & Todos tab, collapsible Budget Canvas & Goals tab (with inline group/category counts, Total Target rules, and Inflow repayment indicators), single-column collapsible Groups & Categories stack (with inline counts), and CRUD modals for Groups, Categories, Accounts, Todos, Budgets, and Goals."
     },
     "js/importer.js": {
       "role": "Data Importer tab: drag-and-drop bank CSV parser, Weekly AI Sync Packet generator (copyWeeklyAiSyncPacket), JSON staging (stageAiJsonOutput), Rapid-Fire Review table (renderPendingImports, saveAllPendingImports), and Import/AI Prep guide modals."

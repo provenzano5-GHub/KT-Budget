@@ -2,7 +2,8 @@
 
 const APP_VERSION = window.APP_VERSION || '0.0.0';
 const STORAGE_KEY = 'ktbudget_data_v2';
-let db = { groups: [], categories: [], group_category: [], accounts: [], budgets: [], goals: [], todos: [], transactions: [], lastModified: 0, lastBackup: 0 };
+const DEFAULT_BACKUP_THRESHOLDS = { low: 6, medium: 10, high: 25 };
+let db = { groups: [], categories: [], group_category: [], accounts: [], budgets: [], goals: [], todos: [], transactions: [], lastModified: 0, lastBackup: 0, backupThresholds: { ...DEFAULT_BACKUP_THRESHOLDS } };
 let appState = { selectedMonth: '2026-10', customMonths: ['2026-10', '2026-09'], show12Mo: false };
 
 let ledgerState = { search: '', month: '', account: '', group: '', category: '', sortCol: 'Date', sortDir: 'desc' };
@@ -68,24 +69,135 @@ function skipExitBackup() {
     document.getElementById('exitBackupModal').classList.remove('flex');
 }
 
+function isValidBackupThresholds(th) {
+    if (!th || typeof th !== 'object') return false;
+    const low = Number(th.low);
+    const medium = Number(th.medium);
+    const high = Number(th.high);
+    return Number.isInteger(low) && Number.isInteger(medium) && Number.isInteger(high)
+        && low >= 1 && low < medium && medium < high;
+}
+
+function getBackupThresholds() {
+    if (isValidBackupThresholds(db.backupThresholds)) {
+        return {
+            low: Number(db.backupThresholds.low),
+            medium: Number(db.backupThresholds.medium),
+            high: Number(db.backupThresholds.high)
+        };
+    }
+    return { ...DEFAULT_BACKUP_THRESHOLDS };
+}
+
+function renderBackupThresholdControls(forceSyncInputs = false) {
+    const th = getBackupThresholds();
+    const lowEl = document.getElementById('backupThreshLow');
+    const medEl = document.getElementById('backupThreshMed');
+    const highEl = document.getElementById('backupThreshHigh');
+    const errEl = document.getElementById('backupThreshError');
+    const pillEl = document.getElementById('backupThreshLivePill');
+
+    const activeEl = document.activeElement;
+    const isEditingThreshold = (activeEl === lowEl || activeEl === medEl || activeEl === highEl);
+    const hasErr = Boolean(errEl && !errEl.classList.contains('hidden'));
+
+    if (forceSyncInputs || (!isEditingThreshold && !hasErr)) {
+        if (lowEl) lowEl.value = th.low;
+        if (medEl) medEl.value = th.medium;
+        if (highEl) highEl.value = th.high;
+        if (errEl) {
+            errEl.textContent = '';
+            errEl.classList.add('hidden');
+        }
+        [lowEl, medEl, highEl].forEach(el => {
+            if (el) el.classList.remove('border-rose-500', 'bg-rose-50');
+        });
+    }
+
+    if (pillEl) {
+        const changes = db.changesSinceBackup || 0;
+        const daysSinceBackup = db.lastBackup ? Math.floor((Date.now() - db.lastBackup) / 86400000) : 0;
+        const stats = getLocalStorageUsageStats();
+
+        let tierLabel = 'None';
+        let pillClass = 'bg-slate-200 text-slate-700';
+        if (changes >= th.high || daysSinceBackup >= 14 || stats.pct >= 70) {
+            tierLabel = 'High';
+            pillClass = 'bg-rose-100 text-rose-800 border border-rose-300';
+        } else if (changes >= th.medium) {
+            tierLabel = 'Med';
+            pillClass = 'bg-amber-100 text-amber-900 border border-amber-300';
+        } else if (changes >= th.low) {
+            tierLabel = 'Low';
+            pillClass = 'bg-indigo-100 text-indigo-800 border border-indigo-300';
+        }
+        pillEl.textContent = `Now: ${changes} change${changes === 1 ? '' : 's'} (${tierLabel})`;
+        pillEl.className = `px-2.5 py-1 rounded-full text-[11px] font-bold font-mono-num ${pillClass}`;
+    }
+}
+
+function handleBackupThresholdInput() {
+    const lowEl = document.getElementById('backupThreshLow');
+    const medEl = document.getElementById('backupThreshMed');
+    const highEl = document.getElementById('backupThreshHigh');
+    const errEl = document.getElementById('backupThreshError');
+    if (!lowEl || !medEl || !highEl || !errEl) return;
+
+    const rawLow = lowEl.value.trim();
+    const rawMed = medEl.value.trim();
+    const rawHigh = highEl.value.trim();
+
+    const parsed = {
+        low: rawLow === '' ? NaN : Number(rawLow),
+        medium: rawMed === '' ? NaN : Number(rawMed),
+        high: rawHigh === '' ? NaN : Number(rawHigh)
+    };
+
+    if (!isValidBackupThresholds(parsed)) {
+        errEl.textContent = 'Invalid range: enter whole numbers where 1 ≤ Low < Medium < High (changes not saved yet).';
+        errEl.classList.remove('hidden');
+        [lowEl, medEl, highEl].forEach(el => el.classList.add('border-rose-500', 'bg-rose-50'));
+        return;
+    }
+
+    errEl.textContent = '';
+    errEl.classList.add('hidden');
+    [lowEl, medEl, highEl].forEach(el => el.classList.remove('border-rose-500', 'bg-rose-50'));
+
+    db.backupThresholds = { low: parsed.low, medium: parsed.medium, high: parsed.high };
+    backupBannerDismissed = false;
+    saveDataToLocal(false);
+    renderBackupThresholdControls(false);
+}
+
+function resetBackupThresholds() {
+    db.backupThresholds = { ...DEFAULT_BACKUP_THRESHOLDS };
+    backupBannerDismissed = false;
+    saveDataToLocal(false);
+    renderBackupThresholdControls(true);
+}
+
 function checkBackupStatus() {
     const banner = document.getElementById('backupNagBanner');
     const textEl = document.getElementById('backupNagText');
+    const th = getBackupThresholds();
+
+    renderBackupThresholdControls(false);
     if (!banner || !textEl) return;
 
     const changes = db.changesSinceBackup || 0;
     const daysSinceBackup = db.lastBackup ? Math.floor((Date.now() - db.lastBackup) / 86400000) : 0;
     const stats = getLocalStorageUsageStats();
 
-    const shouldShow = (changes > 5 || stats.pct >= 70) && !backupBannerDismissed;
+    const shouldShow = (changes >= th.low || stats.pct >= 70) && !backupBannerDismissed;
     if (!shouldShow) {
         banner.classList.add('hidden');
         banner.classList.remove('flex');
         return;
     }
 
-    const isHighRisk = changes >= 25 || daysSinceBackup >= 14 || stats.pct >= 70;
-    const isMediumRisk = changes >= 10;
+    const isHighRisk = changes >= th.high || daysSinceBackup >= 14 || stats.pct >= 70;
+    const isMediumRisk = changes >= th.medium;
 
     banner.className = 'flex px-4 py-2 text-xs font-semibold items-center justify-center gap-3 border-b flex-wrap ' + (
         isHighRisk
@@ -438,6 +550,8 @@ function normalizeAndMigrateDatabase() {
         if (!td.Todo_ID) td.Todo_ID = 'TD_' + (i + 1);
         if (td.Completed === undefined) td.Completed = '0';
     });
+
+    db.backupThresholds = getBackupThresholds();
 }
 
 async function seedDatabase() {
@@ -513,6 +627,8 @@ function renderSystemDiagnostics() {
         const stats = getLocalStorageUsageStats();
         stoEl.textContent = `${stats.kb} KB (~${stats.pct}%)`;
     }
+
+    renderBackupThresholdControls(false);
 }
 
 function showMultiTabSyncBanner() {
@@ -636,13 +752,15 @@ async function initApp() {
   clearLedgerFilters(false);
   renderAll();
   renderSystemDiagnostics();
+  renderBackupThresholdControls(true);
   checkRemoteVersion(false);
 }
 
 
 window.addEventListener('beforeunload', (e) => {
     const changes = db.changesSinceBackup || 0;
-    if (changes > 5 && !skipExitGuardThisSession) {
+    const th = getBackupThresholds();
+    if (changes >= th.low && !skipExitGuardThisSession) {
         openExitBackupModal(changes);
         e.preventDefault();
         e.returnValue = '';

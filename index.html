@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=5.2.0" />
+  <link rel="stylesheet" href="styles.css?v=5.3.0" />
 </head>
 <body class="min-h-screen flex flex-col">
 
@@ -27,7 +27,7 @@
           <div class="flex items-center gap-2.5 flex-wrap">
             <h1 class="text-xl font-extrabold tracking-tight text-white">KTBudget 5.0</h1>
             <span id="appVersionBadge" class="px-2.5 py-0.5 text-[11px] font-semibold rounded-full bg-indigo-950/90 text-indigo-300 border border-indigo-700/60">
-              Unified Relational Engine • v5.2.0
+              Unified Relational Engine • v5.3.0
             </span>
             <span id="localSandboxBadge" class="hidden px-2.5 py-0.5 text-[11px] font-extrabold rounded-full bg-amber-400 text-slate-950 border border-amber-300 shadow-sm" title="Running locally — browser storage here is separate from GitHub Pages">
               🧪 LOCAL SANDBOX
@@ -57,8 +57,8 @@
         <button id="tabBtn-bva" onclick="switchTab('bva')" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition whitespace-nowrap bg-[#252d5c] text-indigo-200 border border-indigo-500/40">Budget vs Actual</button>
         <button id="tabBtn-ledger" onclick="switchTab('ledger')" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition whitespace-nowrap text-slate-300 hover:bg-[#1e2548]">Transactions Ledger (<span id="ledgerCountBadge">0</span>)</button>
         <button id="tabBtn-canvas" onclick="switchTab('canvas')" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition whitespace-nowrap text-slate-300 hover:bg-[#1e2548]">Budget Canvas &amp; Goals</button>
-        <button id="tabBtn-accounts" onclick="switchTab('accounts')" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition whitespace-nowrap text-slate-300 hover:bg-[#1e2548]">Accounts &amp; Todos</button>
         <button id="tabBtn-structure" onclick="switchTab('structure')" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition whitespace-nowrap text-slate-300 hover:bg-[#1e2548]">🗂️ Groups &amp; Categories</button>
+        <button id="tabBtn-accounts" onclick="switchTab('accounts')" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition whitespace-nowrap text-slate-300 hover:bg-[#1e2548]">Accounts &amp; Todos</button>
         <button id="tabBtn-importer" onclick="switchTab('importer')" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition whitespace-nowrap text-slate-300 hover:bg-[#1e2548]">📥 Data Importer</button>
         <button id="tabBtn-admin" onclick="switchTab('admin')" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition whitespace-nowrap text-slate-300 hover:bg-[#1e2548]">⚙️ Admin &amp; Backup</button>
       </div>
@@ -98,171 +98,184 @@
 
     <!-- TAB 1: BUDGET VS ACTUAL -->
     <section id="tab-bva" class="space-y-5">
-      <!-- UNIFIED KPI DASHBOARD HEADER & MASTER SCOPE TOGGLE -->
-      <div class="space-y-3">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      <!-- COLLAPSIBLE SECTION 1: KPI DASHBOARD (DEFAULT EXPANDED) -->
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div id="collapseHeader-bva-kpis" onclick="toggleCollapsibleSection('bva-kpis')" aria-expanded="true" class="px-5 py-3.5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2 cursor-pointer hover:bg-slate-50/70 transition select-none">
           <div class="flex items-center gap-2 flex-wrap">
-            <span class="text-xs font-extrabold uppercase tracking-wider text-slate-600">KPI Dashboard</span>
-            <span id="kpiMasterPeriodMeta" class="text-[11px] text-slate-400 font-medium"></span>
+            <h2 class="text-sm font-extrabold uppercase tracking-wider text-slate-800">KPI Dashboard</h2>
+            <span class="text-[11px] text-slate-400 font-medium hidden md:inline">(Operating Budget &amp; Goals Summary)</span>
+            <span id="kpiMasterPeriodMeta" class="text-[11px] text-slate-500 font-medium"></span>
           </div>
-          <div class="flex items-center gap-2 self-start sm:self-auto">
-            <span class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Scope:</span>
-            <div class="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-100 shadow-sm">
-              <button id="kpiScopeBtn-personal" onclick="setActiveScope('personal')" class="px-3 py-1 rounded-md text-[11px] font-bold transition bg-white text-indigo-700 shadow-sm">Personal</button>
-              <button id="kpiScopeBtn-business" onclick="setActiveScope('business')" class="px-3 py-1 rounded-md text-[11px] font-bold transition text-slate-600 hover:text-slate-900">Business</button>
-              <button id="kpiScopeBtn-all" onclick="setActiveScope('all')" class="px-3 py-1 rounded-md text-[11px] font-bold transition text-slate-600 hover:text-slate-900">All</button>
+          <div class="flex items-center gap-2.5 self-start sm:self-auto">
+            <div class="flex items-center gap-2" onclick="event.stopPropagation()">
+              <span class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Scope:</span>
+              <div class="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-100 shadow-sm">
+                <button id="kpiScopeBtn-personal" onclick="event.stopPropagation(); expandCollapsibleSection('bva-kpis'); setActiveScope('personal')" class="px-3 py-1 rounded-md text-[11px] font-bold transition bg-white text-indigo-700 shadow-sm">Personal</button>
+                <button id="kpiScopeBtn-business" onclick="event.stopPropagation(); expandCollapsibleSection('bva-kpis'); setActiveScope('business')" class="px-3 py-1 rounded-md text-[11px] font-bold transition text-slate-600 hover:text-slate-900">Business</button>
+                <button id="kpiScopeBtn-all" onclick="event.stopPropagation(); expandCollapsibleSection('bva-kpis'); setActiveScope('all')" class="px-3 py-1 rounded-md text-[11px] font-bold transition text-slate-600 hover:text-slate-900">All</button>
+              </div>
             </div>
-          </div>
-        </div>
-
-        <!-- ROW 1: MONTHLY OPERATING BUDGET KPIs (COMPACT VISUAL PARITY) -->
-        <div class="bg-indigo-50/40 rounded-xl border border-indigo-200/80 p-4 space-y-2.5">
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
-            <div class="flex items-center gap-2 flex-wrap">
-              <h2 class="text-xs font-extrabold uppercase tracking-wider text-indigo-950">Monthly Operating Budget</h2>
-              <span id="kpiOpScopeMeta" class="text-[11px] text-indigo-700/80 font-medium"></span>
-              <span id="kpiOpAllSplitPill" class="hidden px-2 py-0.5 rounded-full bg-indigo-100 border border-indigo-200 text-indigo-900 text-[10px] font-bold font-mono-num"></span>
-            </div>
-          </div>
-
-          <div id="kpiOpEmptyStrip" class="hidden bg-white/80 rounded-lg px-3.5 py-2.5 border border-dashed border-indigo-200 text-xs text-indigo-900/70 flex items-center justify-between">
-            <span id="kpiOpEmptyText">No Operating targets or activity for this scope ($0.00).</span>
-            <span class="font-mono-num font-bold text-indigo-700/70">$0.00</span>
-          </div>
-
-          <div id="kpiOpCardsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            <div class="bg-white rounded-lg p-3.5 border border-indigo-200/80 shadow-sm">
-              <div class="text-[11px] font-bold uppercase tracking-wider text-indigo-900/70">Monthly Target</div>
-              <div id="kpiMonthlyTarget" class="text-2xl font-extrabold text-slate-900 mt-1 font-mono-num">$0.00</div>
-              <div id="kpiTargetSub" class="text-[11px] text-slate-400 mt-1 leading-snug">Operating Categories &amp; Group Buffers</div>
-            </div>
-            <div class="bg-white rounded-lg p-3.5 border border-indigo-200/80 shadow-sm">
-              <div class="text-[11px] font-bold uppercase tracking-wider text-indigo-900/70">Current Actual</div>
-              <div id="kpiCurrentActual" class="text-2xl font-extrabold text-slate-900 mt-1 font-mono-num">$0.00</div>
-              <div id="kpiPriorActualSub" class="text-[11px] text-slate-400 mt-1 leading-snug">Prior Actual: $0.00</div>
-            </div>
-            <div class="bg-white rounded-lg p-3.5 border border-indigo-200/80 shadow-sm">
-              <div class="text-[11px] font-bold uppercase tracking-wider text-indigo-900/70">Variance (Under +)</div>
-              <div id="kpiVariance" class="text-2xl font-extrabold text-emerald-600 mt-1 font-mono-num">$0.00</div>
-              <div id="kpiVarianceSub" class="text-[11px] font-medium text-emerald-600 mt-1 leading-snug">✓ Under target (0%)</div>
-            </div>
-            <div class="bg-white rounded-lg p-3.5 border border-indigo-200/80 shadow-sm">
-              <div class="text-[11px] font-bold uppercase tracking-wider text-indigo-900/70">YTD Pace Variance (Under +)</div>
-              <div id="kpiYtdPaceVariance" class="text-2xl font-extrabold text-emerald-600 mt-1 font-mono-num">$0.00</div>
-              <div id="kpiYtdPaceSub" class="text-[11px] text-slate-400 mt-1 leading-snug font-mono-num">YTD: $0.00 / $0.00 pace</div>
-            </div>
+            <button type="button" onclick="event.stopPropagation(); toggleCollapsibleSection('bva-kpis')" class="w-7 h-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 flex items-center justify-center text-sm font-bold transition shrink-0" title="Expand or collapse KPI Dashboard" aria-label="Toggle KPI Dashboard">
+              <span id="collapseChevron-bva-kpis">▾</span>
+            </button>
           </div>
         </div>
 
-        <!-- ROW 2: GOALS SUMMARY KPIs (COMPACT VISUAL PARITY) -->
-        <div class="bg-emerald-50/40 rounded-xl border border-emerald-200/80 p-4 space-y-2.5">
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
-            <div class="flex items-center gap-2 flex-wrap">
-              <h2 class="text-xs font-extrabold uppercase tracking-wider text-emerald-900">🎯 Goals Summary</h2>
-              <span id="kpiGoalScopeMeta" class="text-[11px] text-emerald-700/80 font-medium"></span>
-              <span id="kpiGoalAllSplitPill" class="hidden px-2 py-0.5 rounded-full bg-emerald-100/90 border border-emerald-300 text-emerald-900 text-[10px] font-bold font-mono-num"></span>
-              <span id="kpiGoalTotalPoolPill" class="hidden px-2 py-0.5 rounded-full bg-emerald-100 border border-emerald-300 text-emerald-900 text-[10px] font-bold font-mono-num"></span>
+        <div id="collapseBody-bva-kpis" class="p-4 space-y-3">
+          <!-- ROW 1: MONTHLY OPERATING BUDGET KPIs (COMPACT VISUAL PARITY) -->
+          <div class="bg-indigo-50/40 rounded-xl border border-indigo-200/80 p-4 space-y-2.5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
+              <div class="flex items-center gap-2 flex-wrap">
+                <h3 class="text-xs font-extrabold uppercase tracking-wider text-indigo-950">Monthly Operating Budget</h3>
+                <span id="kpiOpScopeMeta" class="text-[11px] text-indigo-700/80 font-medium"></span>
+                <span id="kpiOpAllSplitPill" class="hidden px-2 py-0.5 rounded-full bg-indigo-100 border border-indigo-200 text-indigo-900 text-[10px] font-bold font-mono-num"></span>
+              </div>
+            </div>
+
+            <div id="kpiOpEmptyStrip" class="hidden bg-white/80 rounded-lg px-3.5 py-2.5 border border-dashed border-indigo-200 text-xs text-indigo-900/70 flex items-center justify-between">
+              <span id="kpiOpEmptyText">No Operating targets or activity for this scope ($0.00).</span>
+              <span class="font-mono-num font-bold text-indigo-700/70">$0.00</span>
+            </div>
+
+            <div id="kpiOpCardsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <div class="bg-white rounded-lg p-3.5 border border-indigo-200/80 shadow-sm">
+                <div class="text-[11px] font-bold uppercase tracking-wider text-indigo-900/70">Monthly Target</div>
+                <div id="kpiMonthlyTarget" class="text-2xl font-extrabold text-slate-900 mt-1 font-mono-num">$0.00</div>
+                <div id="kpiTargetSub" class="text-[11px] text-slate-400 mt-1 leading-snug">Operating Categories &amp; Group Buffers</div>
+              </div>
+              <div class="bg-white rounded-lg p-3.5 border border-indigo-200/80 shadow-sm">
+                <div class="text-[11px] font-bold uppercase tracking-wider text-indigo-900/70">Current Actual</div>
+                <div id="kpiCurrentActual" class="text-2xl font-extrabold text-slate-900 mt-1 font-mono-num">$0.00</div>
+                <div id="kpiPriorActualSub" class="text-[11px] text-slate-400 mt-1 leading-snug">Prior Actual: $0.00</div>
+              </div>
+              <div class="bg-white rounded-lg p-3.5 border border-indigo-200/80 shadow-sm">
+                <div class="text-[11px] font-bold uppercase tracking-wider text-indigo-900/70">Variance (Under +)</div>
+                <div id="kpiVariance" class="text-2xl font-extrabold text-emerald-600 mt-1 font-mono-num">$0.00</div>
+                <div id="kpiVarianceSub" class="text-[11px] font-medium text-emerald-600 mt-1 leading-snug">✓ Under target (0%)</div>
+              </div>
+              <div class="bg-white rounded-lg p-3.5 border border-indigo-200/80 shadow-sm">
+                <div class="text-[11px] font-bold uppercase tracking-wider text-indigo-900/70">YTD Pace Variance (Under +)</div>
+                <div id="kpiYtdPaceVariance" class="text-2xl font-extrabold text-emerald-600 mt-1 font-mono-num">$0.00</div>
+                <div id="kpiYtdPaceSub" class="text-[11px] text-slate-400 mt-1 leading-snug font-mono-num">YTD: $0.00 / $0.00 pace</div>
+              </div>
             </div>
           </div>
 
-          <div id="kpiGoalEmptyStrip" class="hidden bg-white/80 rounded-lg px-3.5 py-2.5 border border-dashed border-emerald-200 text-xs text-emerald-800/80 flex items-center justify-between">
-            <span id="kpiGoalEmptyText">No Goal targets or activity for this scope ($0.00).</span>
-            <span class="font-mono-num font-bold text-emerald-700/70">$0.00</span>
-          </div>
+          <!-- ROW 2: GOALS SUMMARY KPIs (COMPACT VISUAL PARITY) -->
+          <div class="bg-emerald-50/40 rounded-xl border border-emerald-200/80 p-4 space-y-2.5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
+              <div class="flex items-center gap-2 flex-wrap">
+                <h3 class="text-xs font-extrabold uppercase tracking-wider text-emerald-900">🎯 Goals Summary</h3>
+                <span id="kpiGoalScopeMeta" class="text-[11px] text-emerald-700/80 font-medium"></span>
+                <span id="kpiGoalAllSplitPill" class="hidden px-2 py-0.5 rounded-full bg-emerald-100/90 border border-emerald-300 text-emerald-900 text-[10px] font-bold font-mono-num"></span>
+                <span id="kpiGoalTotalPoolPill" class="hidden px-2 py-0.5 rounded-full bg-emerald-100 border border-emerald-300 text-emerald-900 text-[10px] font-bold font-mono-num"></span>
+              </div>
+            </div>
 
-          <div id="kpiGoalCardsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            <div class="bg-white rounded-lg p-3.5 border border-emerald-200/80 shadow-sm">
-              <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-800/70">Monthly Goal Target</div>
-              <div id="kpiGoalMonthlyTarget" class="text-2xl font-extrabold text-slate-900 mt-1 font-mono-num">$0.00</div>
-              <div id="kpiGoalTargetSub" class="text-[11px] text-slate-400 mt-1 leading-snug">Scheduled Goals (excl. Total Targets)</div>
+            <div id="kpiGoalEmptyStrip" class="hidden bg-white/80 rounded-lg px-3.5 py-2.5 border border-dashed border-emerald-200 text-xs text-emerald-800/80 flex items-center justify-between">
+              <span id="kpiGoalEmptyText">No Goal targets or activity for this scope ($0.00).</span>
+              <span class="font-mono-num font-bold text-emerald-700/70">$0.00</span>
             </div>
-            <div class="bg-white rounded-lg p-3.5 border border-emerald-200/80 shadow-sm">
-              <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-800/70">Current Goal Actual</div>
-              <div id="kpiGoalCurrentActual" class="text-2xl font-extrabold text-slate-900 mt-1 font-mono-num">$0.00</div>
-              <div id="kpiGoalPriorActualSub" class="text-[11px] text-slate-400 mt-1 leading-snug">Prior Actual: $0.00</div>
-            </div>
-            <div class="bg-white rounded-lg p-3.5 border border-emerald-200/80 shadow-sm">
-              <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-800/70">Goal Variance (Under +)</div>
-              <div id="kpiGoalVariance" class="text-2xl font-extrabold text-emerald-600 mt-1 font-mono-num">$0.00</div>
-              <div id="kpiGoalVarianceSub" class="text-[11px] font-medium text-emerald-600 mt-1 leading-snug">✓ Within monthly target</div>
-            </div>
-            <div class="bg-white rounded-lg p-3.5 border border-emerald-200/80 shadow-sm">
-              <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-800/70">YTD Goal Actual</div>
-              <div id="kpiGoalYtdActual" class="text-2xl font-extrabold text-slate-900 mt-1 font-mono-num">$0.00</div>
-              <div id="kpiGoalYtdSub" class="text-[11px] text-slate-400 mt-1 leading-snug font-mono-num">Jan–Dec YTD activity</div>
+
+            <div id="kpiGoalCardsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <div class="bg-white rounded-lg p-3.5 border border-emerald-200/80 shadow-sm">
+                <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-800/70">Monthly Goal Target</div>
+                <div id="kpiGoalMonthlyTarget" class="text-2xl font-extrabold text-slate-900 mt-1 font-mono-num">$0.00</div>
+                <div id="kpiGoalTargetSub" class="text-[11px] text-slate-400 mt-1 leading-snug">Scheduled Goals (excl. Total Targets)</div>
+              </div>
+              <div class="bg-white rounded-lg p-3.5 border border-emerald-200/80 shadow-sm">
+                <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-800/70">Current Goal Actual</div>
+                <div id="kpiGoalCurrentActual" class="text-2xl font-extrabold text-slate-900 mt-1 font-mono-num">$0.00</div>
+                <div id="kpiGoalPriorActualSub" class="text-[11px] text-slate-400 mt-1 leading-snug">Prior Actual: $0.00</div>
+              </div>
+              <div class="bg-white rounded-lg p-3.5 border border-emerald-200/80 shadow-sm">
+                <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-800/70">Goal Variance (Under +)</div>
+                <div id="kpiGoalVariance" class="text-2xl font-extrabold text-emerald-600 mt-1 font-mono-num">$0.00</div>
+                <div id="kpiGoalVarianceSub" class="text-[11px] font-medium text-emerald-600 mt-1 leading-snug">✓ Within monthly target</div>
+              </div>
+              <div class="bg-white rounded-lg p-3.5 border border-emerald-200/80 shadow-sm">
+                <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-800/70">YTD Goal Actual</div>
+                <div id="kpiGoalYtdActual" class="text-2xl font-extrabold text-slate-900 mt-1 font-mono-num">$0.00</div>
+                <div id="kpiGoalYtdSub" class="text-[11px] text-slate-400 mt-1 leading-snug font-mono-num">Jan–Dec YTD activity</div>
+              </div>
             </div>
           </div>
         </div>
       </div>
 
+      <!-- COLLAPSIBLE SECTION 2: BUDGET VS ACTUAL SUMMARY VIEW (DEFAULT COLLAPSED) -->
       <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <div class="p-5 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div>
-            <div class="flex items-center gap-3 flex-wrap">
-              <h2 class="text-base font-bold text-slate-900">Budget vs Actual Summary view</h2>
-              <span id="bvaStatusText" class="text-xs text-slate-500 font-mono-num"></span>
+        <div id="collapseHeader-bva-summary" aria-expanded="false">
+          <div onclick="toggleCollapsibleSection('bva-summary')" class="px-5 py-4 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-3 cursor-pointer hover:bg-slate-50/70 transition select-none">
+            <div>
+              <h2 class="text-base font-bold text-slate-900">Budget vs Actual Summary View <span id="bvaStatusText" class="text-xs text-slate-400 font-semibold font-mono-num ml-1">(0)</span></h2>
+              <p id="bvaSubtitle" class="text-xs text-slate-400 mt-0.5">Group rows dynamically show the higher of the explicit Group budget or the sum of its Category targets.</p>
             </div>
-            <p id="bvaSubtitle" class="text-xs text-slate-400 mt-0.5">Group rows dynamically show the higher of the explicit Group budget or the sum of its Category targets.</p>
+
+            <!-- Category / YTD View Toggle Switch, Reset & Collapse Toggle -->
+            <div class="flex items-center gap-2.5 flex-wrap">
+              <button onclick="event.stopPropagation(); expandCollapsibleSection('bva-summary'); clearBvaFilters()" class="text-xs text-indigo-600 hover:text-indigo-800 font-semibold underline px-2 py-1">Reset / Clear Filters</button>
+              <div class="inline-flex rounded-lg border border-slate-200 p-1 bg-slate-100" onclick="event.stopPropagation()">
+                <button id="bvaToggleCatBtn" onclick="event.stopPropagation(); expandCollapsibleSection('bva-summary'); setBvaViewMode('category')" class="px-3 py-1.5 rounded-md text-xs font-bold transition bg-white text-indigo-700 shadow-sm">Category View</button>
+                <button id="bvaToggleYtdBtn" onclick="event.stopPropagation(); expandCollapsibleSection('bva-summary'); setBvaViewMode('ytd')" class="px-3 py-1.5 rounded-md text-xs font-bold transition text-slate-600 hover:text-slate-900">YTD View (By Account)</button>
+              </div>
+              <button type="button" onclick="event.stopPropagation(); toggleCollapsibleSection('bva-summary')" class="w-7 h-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 flex items-center justify-center text-sm font-bold transition shrink-0" title="Expand or collapse Budget vs Actual Summary View" aria-label="Toggle Budget vs Actual Summary View">
+                <span id="collapseChevron-bva-summary">▸</span>
+              </button>
+            </div>
           </div>
 
-          <!-- Category / YTD View Toggle Switch & Reset -->
-          <div class="flex items-center gap-3 flex-wrap">
-            <button onclick="clearBvaFilters()" class="text-xs text-indigo-600 hover:text-indigo-800 font-semibold underline px-2 py-1">Reset / Clear Filters</button>
-            <div class="inline-flex rounded-lg border border-slate-200 p-1 bg-slate-100">
-              <button id="bvaToggleCatBtn" onclick="setBvaViewMode('category')" class="px-3 py-1.5 rounded-md text-xs font-bold transition bg-white text-indigo-700 shadow-sm">Category View</button>
-              <button id="bvaToggleYtdBtn" onclick="setBvaViewMode('ytd')" class="px-3 py-1.5 rounded-md text-xs font-bold transition text-slate-600 hover:text-slate-900">YTD View (By Account)</button>
-            </div>
+          <!-- Always-Visible Filter & Search Bar (interacting auto-expands body) -->
+          <div id="bvaFilterBar" onclick="event.stopPropagation()" class="px-5 py-3 bg-slate-50/80 flex flex-wrap gap-3 items-center">
+            <input type="text" id="bvaFilterSearch" placeholder="Search category, group, or account..." class="border border-slate-300 rounded px-3 py-1.5 text-xs flex-1 min-w-[180px] shadow-sm bg-white" onclick="event.stopPropagation()" onfocus="expandCollapsibleSection('bva-summary')" oninput="expandCollapsibleSection('bva-summary'); updateBvaFilters()" />
+            <select id="bvaFilterAccount" class="border border-slate-300 rounded px-3 py-1.5 text-xs shadow-sm bg-white" onclick="event.stopPropagation()" onchange="expandCollapsibleSection('bva-summary'); updateBvaFilters()">
+              <option value="">All Accounts</option>
+            </select>
+            <select id="bvaFilterGroup" class="border border-slate-300 rounded px-3 py-1.5 text-xs shadow-sm bg-white" onclick="event.stopPropagation()" onchange="expandCollapsibleSection('bva-summary'); updateBvaFilters()">
+              <option value="">All Groups &amp; Goals</option>
+            </select>
+            <select id="bvaFilterImpact" class="border border-slate-300 rounded px-3 py-1.5 text-xs shadow-sm bg-white" onclick="event.stopPropagation()" onchange="expandCollapsibleSection('bva-summary'); updateBvaFilters()">
+              <option value="">All Impact (Personal &amp; Business)</option>
+              <option value="personal">Personal Only</option>
+              <option value="business">Business Only</option>
+            </select>
+            <select id="bvaFilterCategory" class="border border-slate-300 rounded px-3 py-1.5 text-xs shadow-sm bg-white" onclick="event.stopPropagation()" onchange="expandCollapsibleSection('bva-summary'); updateBvaFilters()">
+              <option value="">All Categories</option>
+            </select>
           </div>
         </div>
 
-        <!-- Filter & Search Bar for Budget vs Actual -->
-        <div class="px-5 py-3 bg-slate-50/80 border-b border-slate-100 flex flex-wrap gap-3 items-center">
-          <input type="text" id="bvaFilterSearch" placeholder="Search category, group, or account..." class="border border-slate-300 rounded px-3 py-1.5 text-xs flex-1 min-w-[180px] shadow-sm bg-white" oninput="updateBvaFilters()" />
-          <select id="bvaFilterAccount" class="border border-slate-300 rounded px-3 py-1.5 text-xs shadow-sm bg-white" onchange="updateBvaFilters()">
-            <option value="">All Accounts</option>
-          </select>
-          <select id="bvaFilterGroup" class="border border-slate-300 rounded px-3 py-1.5 text-xs shadow-sm bg-white" onchange="updateBvaFilters()">
-            <option value="">All Groups &amp; Goals</option>
-          </select>
-          <select id="bvaFilterImpact" class="border border-slate-300 rounded px-3 py-1.5 text-xs shadow-sm bg-white" onchange="updateBvaFilters()">
-            <option value="">All Impact (Personal &amp; Business)</option>
-            <option value="personal">Personal Only</option>
-            <option value="business">Business Only</option>
-          </select>
-          <select id="bvaFilterCategory" class="border border-slate-300 rounded px-3 py-1.5 text-xs shadow-sm bg-white" onchange="updateBvaFilters()">
-            <option value="">All Categories</option>
-          </select>
-        </div>
+        <div id="collapseBody-bva-summary" class="hidden border-t border-slate-100">
+          <!-- VIEW 1: CATEGORY VIEW TABLE -->
+          <div id="bvaCategoryViewContainer" class="overflow-x-auto">
+            <table class="w-full text-left border-collapse min-w-[1050px]">
+              <thead>
+                <tr class="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-400 select-none">
+                  <th class="py-3.5 pl-5 pr-3 hover:text-slate-700 transition cursor-pointer" onclick="sortBvaCat('Name')">Group / Category / Goal <span id="bvaCatSort-Name" class="sort-icon">⇕</span></th>
+                  <th class="py-3.5 px-3 hover:text-slate-700 transition cursor-pointer" onclick="sortBvaCat('Rule')">Priority / Rule <span id="bvaCatSort-Rule" class="sort-icon">⇕</span></th>
+                  <th class="py-3.5 px-3 text-right hover:text-slate-700 transition cursor-pointer" onclick="sortBvaCat('Target')">Monthly Target <span id="bvaCatSort-Target" class="sort-icon">⇕</span></th>
+                  <th class="py-3.5 px-3 text-right hover:text-slate-700 transition cursor-pointer" onclick="sortBvaCat('Actual')">Current Actual <span id="bvaCatSort-Actual" class="sort-icon">⇕</span></th>
+                  <th class="py-3.5 px-3 text-right hover:text-slate-700 transition cursor-pointer" onclick="sortBvaCat('Variance')">Variance <span id="bvaCatSort-Variance" class="sort-icon">⇕</span></th>
+                  <th class="py-3.5 px-3 text-right hover:text-slate-700 transition cursor-pointer" onclick="sortBvaCat('Prior')">Prior Actual <span id="bvaCatSort-Prior" class="sort-icon">⇕</span></th>
+                  <th class="py-3.5 px-3 text-right hover:text-slate-700 transition cursor-pointer" onclick="sortBvaCat('Ytd')">YTD Actual <span id="bvaCatSort-Ytd" class="sort-icon">⇕</span></th>
+                  <th class="py-3.5 px-3 text-center hover:text-slate-700 transition cursor-pointer" onclick="sortBvaCat('Meter')">Meter <span id="bvaCatSort-Meter" class="sort-icon">⇕</span></th>
+                  <th class="py-3.5 pl-3 pr-5 text-right cursor-default">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="relationalBudgetTableBody" class="divide-y divide-slate-100 text-xs"></tbody>
+            </table>
+          </div>
 
-      <!-- VIEW 1: CATEGORY VIEW TABLE -->
-        <div id="bvaCategoryViewContainer" class="overflow-x-auto">
-          <table class="w-full text-left border-collapse min-w-[1050px]">
-            <thead>
-              <tr class="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-400 select-none">
-                <th class="py-3.5 pl-5 pr-3 hover:text-slate-700 transition cursor-pointer" onclick="sortBvaCat('Name')">Group / Category / Goal <span id="bvaCatSort-Name" class="sort-icon">⇕</span></th>
-                <th class="py-3.5 px-3 hover:text-slate-700 transition cursor-pointer" onclick="sortBvaCat('Rule')">Priority / Rule <span id="bvaCatSort-Rule" class="sort-icon">⇕</span></th>
-                <th class="py-3.5 px-3 text-right hover:text-slate-700 transition cursor-pointer" onclick="sortBvaCat('Target')">Monthly Target <span id="bvaCatSort-Target" class="sort-icon">⇕</span></th>
-                <th class="py-3.5 px-3 text-right hover:text-slate-700 transition cursor-pointer" onclick="sortBvaCat('Actual')">Current Actual <span id="bvaCatSort-Actual" class="sort-icon">⇕</span></th>
-                <th class="py-3.5 px-3 text-right hover:text-slate-700 transition cursor-pointer" onclick="sortBvaCat('Variance')">Variance <span id="bvaCatSort-Variance" class="sort-icon">⇕</span></th>
-                <th class="py-3.5 px-3 text-right hover:text-slate-700 transition cursor-pointer" onclick="sortBvaCat('Prior')">Prior Actual <span id="bvaCatSort-Prior" class="sort-icon">⇕</span></th>
-                <th class="py-3.5 px-3 text-right hover:text-slate-700 transition cursor-pointer" onclick="sortBvaCat('Ytd')">YTD Actual <span id="bvaCatSort-Ytd" class="sort-icon">⇕</span></th>
-                <th class="py-3.5 px-3 text-center hover:text-slate-700 transition cursor-pointer" onclick="sortBvaCat('Meter')">Meter <span id="bvaCatSort-Meter" class="sort-icon">⇕</span></th>
-                <th class="py-3.5 pl-3 pr-5 text-right cursor-default">Actions</th>
-              </tr>
-            </thead>
-            <tbody id="relationalBudgetTableBody" class="divide-y divide-slate-100 text-xs"></tbody>
-          </table>
-        </div>
-
-        <!-- VIEW 2: YTD VIEW TABLE (ACCOUNT, CATEGORY, MONTHLY TARGET, YTD ACTUAL, JAN-DEC) -->
-        <div id="bvaYtdViewContainer" class="hidden overflow-x-auto">
-          <table class="w-full text-left border-collapse min-w-[1350px]">
-            <thead>
-              <tr id="bvaYtdTableHeadRow" class="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-400 select-none"></tr>
-            </thead>
-            <tbody id="bvaYtdTableBody" class="divide-y divide-slate-100 text-xs"></tbody>
-            <tfoot id="bvaYtdTableFoot" class="bg-slate-100 font-bold text-xs border-t-2 border-slate-300"></tfoot>
-          </table>
+          <!-- VIEW 2: YTD VIEW TABLE (ACCOUNT, CATEGORY, MONTHLY TARGET, YTD ACTUAL, JAN-DEC) -->
+          <div id="bvaYtdViewContainer" class="hidden overflow-x-auto">
+            <table class="w-full text-left border-collapse min-w-[1350px]">
+              <thead>
+                <tr id="bvaYtdTableHeadRow" class="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-400 select-none"></tr>
+              </thead>
+              <tbody id="bvaYtdTableBody" class="divide-y divide-slate-100 text-xs"></tbody>
+              <tfoot id="bvaYtdTableFoot" class="bg-slate-100 font-bold text-xs border-t-2 border-slate-300"></tfoot>
+            </table>
+          </div>
         </div>
       </div>
     </section>
@@ -347,65 +360,75 @@
       </div>
     </section>
 
-    <!-- TAB 3: BUDGET CANVAS & GOALS (SEPARATE LISTINGS, ALPHA-SORTED) -->
-    <section id="tab-canvas" class="hidden space-y-6">
-      <!-- Top Card: Standard Budgets & Categories (Goal = No) -->
-      <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
-        <div class="flex items-center justify-between border-b border-slate-100 pb-3 flex-wrap gap-2">
+    <!-- TAB 3: BUDGET CANVAS & GOALS (SEPARATE COLLAPSIBLE LISTINGS, ALPHA-SORTED) -->
+    <section id="tab-canvas" class="hidden space-y-5">
+      <!-- Top Card: Standard Budgets & Categories (Goal = No, Default Collapsed) -->
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div id="collapseHeader-canvas-std" onclick="toggleCollapsibleSection('canvas-std')" aria-expanded="false" class="px-5 py-4 flex items-center justify-between flex-wrap gap-3 cursor-pointer hover:bg-slate-50/70 transition select-none">
             <div>
-              <h2 class="text-base font-bold text-slate-900">Budget Canvas (Standard Groups &amp; Categories)</h2>
-              <p class="text-xs text-slate-400">Manage ongoing monthly, annual, or target-month spending limits for standard budget Groups (alpha-sorted parent rows) and their Categories (child rows).</p>
+              <h2 class="text-base font-bold text-slate-900">Budget Canvas <span id="count-canvas-std" class="text-xs text-slate-400 font-semibold font-mono-num ml-1">(0 grps · 0 cats)</span></h2>
+              <p class="text-xs text-slate-400 mt-0.5">Manage ongoing monthly, annual, or target-month spending limits for standard budget Groups (alpha-sorted parent rows) and their Categories (child rows).</p>
             </div>
-            <div class="flex items-center gap-2">
-              <button onclick="openGroupModal(-1, 'No')" class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold px-3 py-2 rounded-lg transition">+ New Group</button>
-              <button onclick="openBudgetModal(-1, false)" class="bg-[#6c5ce7] hover:bg-[#5b4bc4] text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition">+ Add/Set Budget Target</button>
+            <div class="flex items-center gap-2 shrink-0">
+              <button onclick="event.stopPropagation(); openGroupModal(-1, 'No')" class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold px-3 py-2 rounded-lg transition">+ New Group</button>
+              <button onclick="event.stopPropagation(); openBudgetModal(-1, false)" class="bg-[#6c5ce7] hover:bg-[#5b4bc4] text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition">+ Add/Set Budget Target</button>
+              <button type="button" onclick="event.stopPropagation(); toggleCollapsibleSection('canvas-std')" class="w-7 h-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 flex items-center justify-center text-sm font-bold transition" title="Expand or collapse Budget Canvas" aria-label="Toggle Budget Canvas">
+                <span id="collapseChevron-canvas-std">▸</span>
+              </button>
             </div>
         </div>
-        <div class="overflow-x-auto">
-          <table class="w-full text-left border-collapse min-w-[950px]">
-            <thead>
-              <tr class="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                <th class="py-3 pl-4">Group (Parent) / Category (Child)</th>
-                <th class="py-3">Impact / Priority</th>
-                <th class="py-3">Rule Type</th>
-                <th class="py-3 text-right">Target Amount</th>
-                <th class="py-3 text-center">Start &rarr; End (Effective Dates)</th>
-                <th class="py-3">Funding Account / Notes</th>
-                <th class="py-3 pl-2 pr-4 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody id="budgetSetupTableBody" class="divide-y divide-slate-100 text-xs"></tbody>
-          </table>
+        <div id="collapseBody-canvas-std" class="hidden px-5 pb-5 pt-3 border-t border-slate-100">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse min-w-[950px]">
+              <thead>
+                <tr class="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  <th class="py-3 pl-4">Group (Parent) / Category (Child)</th>
+                  <th class="py-3">Impact / Priority</th>
+                  <th class="py-3">Rule Type</th>
+                  <th class="py-3 text-right">Target Amount</th>
+                  <th class="py-3 text-center">Start &rarr; End (Effective Dates)</th>
+                  <th class="py-3">Funding Account / Notes</th>
+                  <th class="py-3 pl-2 pr-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="budgetSetupTableBody" class="divide-y divide-slate-100 text-xs"></tbody>
+            </table>
+          </div>
         </div>
       </div>
 
-      <!-- Bottom Card: Goals & Special Projects (Goal = Yes) -->
-      <div class="bg-white rounded-xl border border-emerald-200 p-5 shadow-sm space-y-4">
-        <div class="flex items-center justify-between border-b border-emerald-100 pb-3 flex-wrap gap-2">
+      <!-- Bottom Card: Goals & Special Projects (Goal = Yes, Default Collapsed) -->
+      <div class="bg-white rounded-xl border border-emerald-200 shadow-sm overflow-hidden">
+        <div id="collapseHeader-canvas-goals" onclick="toggleCollapsibleSection('canvas-goals')" aria-expanded="false" class="px-5 py-4 flex items-center justify-between flex-wrap gap-3 cursor-pointer hover:bg-emerald-50/40 transition select-none">
             <div>
-              <h2 class="text-base font-bold text-emerald-950 flex items-center gap-2">🎯 Goals &amp; Special Projects (Goal Groups &amp; Categories)</h2>
-              <p class="text-xs text-slate-500">Alpha-sorted Goal Groups (parent rows) and their Categories (child rows), isolated here via <code class="font-mono-num">Goal = Yes</code>.</p>
+              <h2 class="text-base font-bold text-emerald-950">🎯 Goals &amp; Special Projects <span id="count-canvas-goals" class="text-xs text-emerald-700/75 font-semibold font-mono-num ml-1">(0 grps · 0 cats)</span></h2>
+              <p class="text-xs text-slate-500 mt-0.5">Alpha-sorted Goal Groups (parent rows) and their Categories (child rows), isolated here via <code class="font-mono-num">Goal = Yes</code>.</p>
             </div>
-            <div class="flex items-center gap-2">
-              <button onclick="openGroupModal(-1, 'Yes')" class="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-semibold px-3 py-2 rounded-lg transition">+ New Goal Group</button>
-              <button onclick="openBudgetModal(-1, true)" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition">+ Add/Set Goal Target</button>
+            <div class="flex items-center gap-2 shrink-0">
+              <button onclick="event.stopPropagation(); openGroupModal(-1, 'Yes')" class="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-semibold px-3 py-2 rounded-lg transition">+ New Goal Group</button>
+              <button onclick="event.stopPropagation(); openBudgetModal(-1, true)" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition">+ Add/Set Goal Target</button>
+              <button type="button" onclick="event.stopPropagation(); toggleCollapsibleSection('canvas-goals')" class="w-7 h-7 rounded-lg border border-emerald-200 bg-emerald-50/60 hover:bg-emerald-100 text-emerald-800 flex items-center justify-center text-sm font-bold transition" title="Expand or collapse Goals & Special Projects" aria-label="Toggle Goals & Special Projects">
+                <span id="collapseChevron-canvas-goals">▸</span>
+              </button>
             </div>
         </div>
-        <div class="overflow-x-auto">
-          <table class="w-full text-left border-collapse min-w-[950px]">
-            <thead>
-              <tr class="border-b border-emerald-200 bg-emerald-50/60 text-[11px] font-bold uppercase tracking-wider text-emerald-900">
-                <th class="py-3 pl-4">Goal (Parent) / Category (Child)</th>
-                <th class="py-3">Impact / Priority</th>
-                <th class="py-3">Rule Type</th>
-                <th class="py-3 text-right">Target Amount</th>
-                <th class="py-3 text-center">Start &rarr; End (Effective Dates)</th>
-                <th class="py-3">Funding Account / Notes</th>
-                <th class="py-3 pl-2 pr-4 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody id="goalsSetupTableBody" class="divide-y divide-slate-100 text-xs"></tbody>
-          </table>
+        <div id="collapseBody-canvas-goals" class="hidden px-5 pb-5 pt-3 border-t border-emerald-100">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse min-w-[950px]">
+              <thead>
+                <tr class="border-b border-emerald-200 bg-emerald-50/60 text-[11px] font-bold uppercase tracking-wider text-emerald-900">
+                  <th class="py-3 pl-4">Goal (Parent) / Category (Child)</th>
+                  <th class="py-3">Impact / Priority</th>
+                  <th class="py-3">Rule Type</th>
+                  <th class="py-3 text-right">Target Amount</th>
+                  <th class="py-3 text-center">Start &rarr; End (Effective Dates)</th>
+                  <th class="py-3">Funding Account / Notes</th>
+                  <th class="py-3 pl-2 pr-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="goalsSetupTableBody" class="divide-y divide-slate-100 text-xs"></tbody>
+            </table>
+          </div>
         </div>
       </div>
     </section>
@@ -451,26 +474,26 @@
       </div>
     </section>
 
-   <!-- TAB 5: GROUPS & CATEGORIES -->
-    <section id="tab-structure" class="hidden space-y-6">
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
-        
-        <!-- Left Column: Separate Standard Groups & Goal Groups Cards -->
-        <div class="space-y-6">
-          <!-- Card 1: Standard Budget Groups -->
-          <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
-              <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-                  <div>
-                      <h2 class="text-base font-bold text-slate-900">📁 Standard Budget Groups</h2>
-                      <p class="text-[10px] text-slate-500">Ongoing expense &amp; income group containers (alpha-sorted).</p>
-                  </div>
-                  <div class="flex items-center gap-2">
-                      <button onclick="toggleStructureSort('group')" class="px-2.5 py-1.5 border border-slate-200 bg-slate-50 hover:bg-slate-100 rounded text-[10px] font-bold text-slate-700 transition">
-                          Sort <span id="structSort-group" class="text-indigo-600 font-extrabold">▲</span>
-                      </button>
-                      <button onclick="openGroupModal(-1, 'No')" class="bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold px-3.5 py-2 rounded-lg">+ Add Group</button>
-                  </div>
+    <!-- TAB 4 (NAV): GROUPS & CATEGORIES (SINGLE-COLUMN VERTICAL COLLAPSIBLE STACK) -->
+    <section id="tab-structure" class="hidden space-y-5">
+      <!-- Card 1 (Top): Standard Budget Groups (Default Collapsed) -->
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+          <div id="collapseHeader-struct-std-groups" onclick="toggleCollapsibleSection('struct-std-groups')" aria-expanded="false" class="px-5 py-4 flex items-center justify-between flex-wrap gap-3 cursor-pointer hover:bg-slate-50/70 transition select-none">
+              <div>
+                  <h2 class="text-base font-bold text-slate-900">📁 Standard Budget Groups <span id="count-struct-std-groups" class="text-xs text-slate-400 font-semibold font-mono-num ml-1">(0)</span></h2>
+                  <p class="text-[11px] text-slate-500 mt-0.5">Ongoing expense &amp; income group containers (alpha-sorted).</p>
               </div>
+              <div class="flex items-center gap-2 shrink-0">
+                  <button onclick="event.stopPropagation(); expandCollapsibleSection('struct-std-groups'); toggleStructureSort('group')" class="px-2.5 py-1.5 border border-slate-200 bg-slate-50 hover:bg-slate-100 rounded text-[11px] font-bold text-slate-700 transition">
+                      Sort <span id="structSort-group" class="text-indigo-600 font-extrabold">▲</span>
+                  </button>
+                  <button onclick="event.stopPropagation(); openGroupModal(-1, 'No')" class="bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition">+ Add Group</button>
+                  <button type="button" onclick="event.stopPropagation(); toggleCollapsibleSection('struct-std-groups')" class="w-7 h-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 flex items-center justify-center text-sm font-bold transition" title="Expand or collapse Standard Budget Groups" aria-label="Toggle Standard Budget Groups">
+                      <span id="collapseChevron-struct-std-groups">▸</span>
+                  </button>
+              </div>
+          </div>
+          <div id="collapseBody-struct-std-groups" class="hidden px-5 pb-5 pt-3 border-t border-slate-100">
               <div class="overflow-x-auto">
                   <table class="w-full text-left border-collapse">
                       <thead><tr class="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-400 select-none">
@@ -484,21 +507,26 @@
                   </table>
               </div>
           </div>
+      </div>
 
-          <!-- Card 2: Goal Groups -->
-          <div class="bg-white rounded-xl border border-emerald-200 p-5 shadow-sm space-y-4">
-              <div class="flex items-center justify-between border-b border-emerald-100 pb-3">
-                  <div>
-                      <h2 class="text-base font-bold text-emerald-950">🎯 Goal Groups &amp; Special Projects</h2>
-                      <p class="text-[10px] text-slate-500">Goal containers (<code class="font-mono-num">Goal = Yes</code>), alpha-sorted separately.</p>
-                  </div>
-                  <div class="flex items-center gap-2">
-                      <button onclick="toggleStructureSort('goalGroup')" class="px-2.5 py-1.5 border border-emerald-200 bg-emerald-50/50 hover:bg-emerald-100 rounded text-[10px] font-bold text-emerald-800 transition">
-                          Sort <span id="structSort-goalGroup" class="text-emerald-700 font-extrabold">▲</span>
-                      </button>
-                      <button onclick="openGroupModal(-1, 'Yes')" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3.5 py-2 rounded-lg">+ Add Goal Group</button>
-                  </div>
+      <!-- Card 2 (Middle): Goal Groups & Special Projects (Default Collapsed) -->
+      <div class="bg-white rounded-xl border border-emerald-200 shadow-sm overflow-hidden">
+          <div id="collapseHeader-struct-goal-groups" onclick="toggleCollapsibleSection('struct-goal-groups')" aria-expanded="false" class="px-5 py-4 flex items-center justify-between flex-wrap gap-3 cursor-pointer hover:bg-emerald-50/40 transition select-none">
+              <div>
+                  <h2 class="text-base font-bold text-emerald-950">🎯 Goal Groups &amp; Special Projects <span id="count-struct-goal-groups" class="text-xs text-emerald-700/75 font-semibold font-mono-num ml-1">(0)</span></h2>
+                  <p class="text-[11px] text-slate-500 mt-0.5">Goal containers (<code class="font-mono-num">Goal = Yes</code>), alpha-sorted separately.</p>
               </div>
+              <div class="flex items-center gap-2 shrink-0">
+                  <button onclick="event.stopPropagation(); expandCollapsibleSection('struct-goal-groups'); toggleStructureSort('goalGroup')" class="px-2.5 py-1.5 border border-emerald-200 bg-emerald-50/50 hover:bg-emerald-100 rounded text-[11px] font-bold text-emerald-800 transition">
+                      Sort <span id="structSort-goalGroup" class="text-emerald-700 font-extrabold">▲</span>
+                  </button>
+                  <button onclick="event.stopPropagation(); openGroupModal(-1, 'Yes')" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition">+ Add Goal Group</button>
+                  <button type="button" onclick="event.stopPropagation(); toggleCollapsibleSection('struct-goal-groups')" class="w-7 h-7 rounded-lg border border-emerald-200 bg-emerald-50/60 hover:bg-emerald-100 text-emerald-800 flex items-center justify-center text-sm font-bold transition" title="Expand or collapse Goal Groups" aria-label="Toggle Goal Groups">
+                      <span id="collapseChevron-struct-goal-groups">▸</span>
+                  </button>
+              </div>
+          </div>
+          <div id="collapseBody-struct-goal-groups" class="hidden px-5 pb-5 pt-3 border-t border-emerald-100">
               <div class="overflow-x-auto">
                   <table class="w-full text-left border-collapse">
                       <thead><tr class="border-b border-emerald-200 bg-emerald-50/60 text-[10px] font-bold uppercase tracking-wider text-emerald-900 select-none">
@@ -512,33 +540,39 @@
                   </table>
               </div>
           </div>
-        </div>
-        
-        <!-- Right Column: Categories Manager -->
-        <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
-            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-                <div>
-                    <h2 class="text-base font-bold text-slate-900">Categories &amp; Mapping</h2>
-                    <p class="text-[10px] text-slate-500">Click <strong>Category Name</strong> or <strong>Parent Group</strong> headers to sort ascending/descending.</p>
-                </div>
-                <button onclick="openCategoryModal(-1)" class="bg-[#6c5ce7] hover:bg-[#5b4bc4] text-white text-xs font-semibold px-3.5 py-2 rounded-lg">+ Add Category</button>
-            </div>
-            <div class="overflow-x-auto">
-                <table class="w-full text-left border-collapse">
-                    <thead><tr class="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-400 select-none">
-                        <th class="py-2 pl-3 cursor-pointer hover:text-slate-700 transition" onclick="toggleStructureSort('catName')">
-                            Category Name <span id="structSort-catName" class="sort-icon sort-active">▲</span>
-                        </th>
-                        <th class="py-2 cursor-pointer hover:text-slate-700 transition" onclick="toggleStructureSort('catGroup')">
-                            Parent Group <span id="structSort-catGroup" class="sort-icon">⇕</span>
-                        </th>
-                        <th class="py-2">Type / Impact</th>
-                        <th class="py-2 text-right pr-3">Actions</th>
-                    </tr></thead>
-                    <tbody id="categoriesTableBody" class="divide-y divide-slate-100 text-xs"></tbody>
-                </table>
-            </div>
-        </div>
+      </div>
+
+      <!-- Card 3 (Bottom): Categories & Mapping (Default Collapsed) -->
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+          <div id="collapseHeader-struct-categories" onclick="toggleCollapsibleSection('struct-categories')" aria-expanded="false" class="px-5 py-4 flex items-center justify-between flex-wrap gap-3 cursor-pointer hover:bg-slate-50/70 transition select-none">
+              <div>
+                  <h2 class="text-base font-bold text-slate-900">Categories &amp; Mapping <span id="count-struct-categories" class="text-xs text-slate-400 font-semibold font-mono-num ml-1">(0)</span></h2>
+                  <p class="text-[11px] text-slate-500 mt-0.5">Click <strong>Category Name</strong> or <strong>Parent Group</strong> headers to sort ascending/descending.</p>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                  <button onclick="event.stopPropagation(); openCategoryModal(-1)" class="bg-[#6c5ce7] hover:bg-[#5b4bc4] text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition">+ Add Category</button>
+                  <button type="button" onclick="event.stopPropagation(); toggleCollapsibleSection('struct-categories')" class="w-7 h-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 flex items-center justify-center text-sm font-bold transition" title="Expand or collapse Categories & Mapping" aria-label="Toggle Categories & Mapping">
+                      <span id="collapseChevron-struct-categories">▸</span>
+                  </button>
+              </div>
+          </div>
+          <div id="collapseBody-struct-categories" class="hidden px-5 pb-5 pt-3 border-t border-slate-100">
+              <div class="overflow-x-auto">
+                  <table class="w-full text-left border-collapse">
+                      <thead><tr class="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-400 select-none">
+                          <th class="py-2 pl-3 cursor-pointer hover:text-slate-700 transition" onclick="toggleStructureSort('catName')">
+                              Category Name <span id="structSort-catName" class="sort-icon sort-active">▲</span>
+                          </th>
+                          <th class="py-2 cursor-pointer hover:text-slate-700 transition" onclick="toggleStructureSort('catGroup')">
+                              Parent Group <span id="structSort-catGroup" class="sort-icon">⇕</span>
+                          </th>
+                          <th class="py-2">Type / Impact</th>
+                          <th class="py-2 text-right pr-3">Actions</th>
+                      </tr></thead>
+                      <tbody id="categoriesTableBody" class="divide-y divide-slate-100 text-xs"></tbody>
+                  </table>
+              </div>
+          </div>
       </div>
     </section>
     <!-- TAB 6: DATA IMPORTER (WEEKLY AI SYNC & NATIVE BULK WIZARD) -->
@@ -663,7 +697,7 @@
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
                 <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">App Version</div>
-                <div id="diagAppVersion" class="text-sm font-extrabold font-mono-num text-slate-900 mt-1">v5.2.0</div>
+                <div id="diagAppVersion" class="text-sm font-extrabold font-mono-num text-slate-900 mt-1">v5.3.0</div>
             </div>
             <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
                 <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Environment</div>
@@ -677,6 +711,33 @@
                 <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Local Storage</div>
                 <div id="diagStorage" class="text-sm font-extrabold font-mono-num text-slate-900 mt-1">0 KB</div>
             </div>
+        </div>
+
+        <!-- Configurable Backup Warning Thresholds (Compact Single-Line) -->
+        <div class="bg-slate-50 border border-slate-200 rounded-lg px-4 py-3 space-y-1.5">
+            <div class="flex flex-wrap items-center justify-between gap-2.5 text-xs">
+                <div class="flex flex-wrap items-center gap-2.5">
+                    <span class="font-bold text-slate-700 cursor-help" title="Inclusive change-count thresholds (≥). High-risk safety nets also trigger automatically at ≥14 days since backup or ≥70% storage.">Backup Warning Thresholds:</span>
+                    <label class="inline-flex items-center gap-1.5 text-indigo-800 font-semibold">
+                        <span>Low &ge;</span>
+                        <input id="backupThreshLow" type="number" min="1" step="1" value="6" oninput="handleBackupThresholdInput()" class="w-16 border border-slate-300 bg-white rounded px-2 py-1 text-xs font-mono-num font-bold text-slate-900 focus:outline-none focus:border-indigo-500" />
+                    </label>
+                    <label class="inline-flex items-center gap-1.5 text-amber-800 font-semibold">
+                        <span>Med &ge;</span>
+                        <input id="backupThreshMed" type="number" min="2" step="1" value="10" oninput="handleBackupThresholdInput()" class="w-16 border border-slate-300 bg-white rounded px-2 py-1 text-xs font-mono-num font-bold text-slate-900 focus:outline-none focus:border-amber-500" />
+                    </label>
+                    <label class="inline-flex items-center gap-1.5 text-rose-700 font-semibold">
+                        <span>High &ge;</span>
+                        <input id="backupThreshHigh" type="number" min="3" step="1" value="25" oninput="handleBackupThresholdInput()" class="w-16 border border-slate-300 bg-white rounded px-2 py-1 text-xs font-mono-num font-bold text-slate-900 focus:outline-none focus:border-rose-500" />
+                    </label>
+                    <span class="text-[11px] text-slate-500 font-medium">changes</span>
+                </div>
+                <div class="flex items-center gap-2 flex-wrap">
+                    <span id="backupThreshLivePill" class="px-2.5 py-1 rounded-full text-[11px] font-bold font-mono-num bg-slate-200 text-slate-700">Now: 0 changes (None)</span>
+                    <button type="button" onclick="resetBackupThresholds()" class="px-2.5 py-1 border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-semibold rounded text-[11px] transition">Reset to Defaults</button>
+                </div>
+            </div>
+            <div id="backupThreshError" class="hidden text-[11px] font-semibold text-rose-600"></div>
         </div>
         <div class="bg-amber-50 border border-amber-200 p-4 rounded-lg flex items-start gap-4">
             <div class="text-amber-500 text-2xl">⚠</div>
@@ -1182,14 +1243,14 @@
   </div>
 
   <!-- SCRIPT ENGINE -->
-  <!-- MODULAR SCRIPT ENGINE v5.2.0 (Classic scripts: GitHub Pages + local file:// compatible) -->
-  <script>window.APP_VERSION = '5.2.0'; window.__ktLoadErrors = []; window.__ktModuleStatus = { ok: false, missing: [], expected: 6, loaded: 0 };</script>
-  <script src="js/state-storage.js?v=5.2.0" onerror="window.__ktLoadErrors.push('js/state-storage.js')"></script>
-  <script src="js/ui-core.js?v=5.2.0" onerror="window.__ktLoadErrors.push('js/ui-core.js')"></script>
-  <script src="js/bva-views.js?v=5.2.0" onerror="window.__ktLoadErrors.push('js/bva-views.js')"></script>
-  <script src="js/ledger.js?v=5.2.0" onerror="window.__ktLoadErrors.push('js/ledger.js')"></script>
-  <script src="js/canvas-structure.js?v=5.2.0" onerror="window.__ktLoadErrors.push('js/canvas-structure.js')"></script>
-  <script src="js/importer.js?v=5.2.0" onerror="window.__ktLoadErrors.push('js/importer.js')"></script>
+  <!-- MODULAR SCRIPT ENGINE v5.3.0 (Classic scripts: GitHub Pages + local file:// compatible) -->
+  <script>window.APP_VERSION = '5.3.0'; window.__ktLoadErrors = []; window.__ktModuleStatus = { ok: false, missing: [], expected: 6, loaded: 0 };</script>
+  <script src="js/state-storage.js?v=5.3.0" onerror="window.__ktLoadErrors.push('js/state-storage.js')"></script>
+  <script src="js/ui-core.js?v=5.3.0" onerror="window.__ktLoadErrors.push('js/ui-core.js')"></script>
+  <script src="js/bva-views.js?v=5.3.0" onerror="window.__ktLoadErrors.push('js/bva-views.js')"></script>
+  <script src="js/ledger.js?v=5.3.0" onerror="window.__ktLoadErrors.push('js/ledger.js')"></script>
+  <script src="js/canvas-structure.js?v=5.3.0" onerror="window.__ktLoadErrors.push('js/canvas-structure.js')"></script>
+  <script src="js/importer.js?v=5.3.0" onerror="window.__ktLoadErrors.push('js/importer.js')"></script>
   <script>
     (function verifyKtModules() {
       var checks = [
