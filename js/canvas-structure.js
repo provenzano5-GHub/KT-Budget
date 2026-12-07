@@ -90,12 +90,17 @@ function renderUnifiedCanvasRows(isGoalSection) {
       const cAmt = catBg ? (Number(catBg.Amount) || 0) : 0;
       sumChildBaseAmounts += cAmt;
 
-      const cRule = catBg ? (catBg.Rule_Type || catBg.Type || 'Each Month') : '<span class="text-slate-300 italic">No Rule</span>';
+      const cIsTotal = isTotalTargetRule(catBg);
+      const cRule = catBg
+        ? (cIsTotal ? '<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-[10px]">Total Target</span>' : formatRuleTypeLabel(catBg.Rule_Type || catBg.Type || 'Each Month'))
+        : '<span class="text-slate-300 italic">No Rule</span>';
       const cPrio = catBg && catBg.Priority_Type ? catBg.Priority_Type : '-';
       const cImpact = catObj.Impact || g.Impact || 'personal';
       const cImpBadge = cImpact === 'business' ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-600';
       const cStartEnd = catBg
-        ? `${catBg.Start_Month || appState.selectedMonth} &rarr; ${catBg.Target_Month ? catBg.Target_Month : '<span class="text-slate-300 italic">Continuous</span>'}`
+        ? (cIsTotal
+            ? `${catBg.Start_Month || '<span class="text-slate-400 italic">All-time</span>'} &rarr; <span class="text-emerald-700 italic">Open-ended</span>`
+            : `${catBg.Start_Month || appState.selectedMonth} &rarr; ${catBg.Target_Month ? catBg.Target_Month : '<span class="text-slate-300 italic">Continuous</span>'}`)
         : '-';
 
       const accId = (catBg && catBg.Linked_Account) || '';
@@ -127,15 +132,23 @@ function renderUnifiedCanvasRows(isGoalSection) {
     }).join('');
 
     // Parent (Group or Goal) Header Row
+    const gIsTotal = isTotalTargetRule(grpBg);
     const gAmt = grpBg ? (Number(grpBg.Amount) || 0) : 0;
     const effectiveDisplayAmt = gAmt > 0 ? gAmt : sumChildBaseAmounts;
-    const amtSubLabel = (gAmt === 0 && sumChildBaseAmounts > 0) ? '<span class="block text-[9px] text-slate-400 font-normal">(Sum of children)</span>' : '';
-    const gRule = grpBg ? (grpBg.Rule_Type || grpBg.Type || 'Each Month') : `<span class="text-slate-400 font-normal">${g.Type || 'Group Container'}</span>`;
+    const amtSubLabel = gIsTotal
+      ? '<span class="block text-[9px] text-emerald-700 font-normal">(Total balance • $0/mo)</span>'
+      : ((gAmt === 0 && sumChildBaseAmounts > 0) ? '<span class="block text-[9px] text-slate-400 font-normal">(Sum of children)</span>' : '');
+    const gRule = grpBg
+      ? (gIsTotal ? '<span class="px-2 py-0.5 rounded bg-emerald-200/80 text-emerald-950 font-bold text-[10px]">Total Target</span>' : formatRuleTypeLabel(grpBg.Rule_Type || grpBg.Type || 'Each Month'))
+      : `<span class="text-slate-400 font-normal">${g.Type || 'Group Container'}</span>`;
     const gPrio = grpBg && grpBg.Priority_Type ? grpBg.Priority_Type : '';
     const gImpact = g.Impact || 'personal';
     const gImpBadge = gImpact === 'business' ? 'bg-amber-100 text-amber-800 border border-amber-300' : 'bg-slate-200 text-slate-700';
+    const gInflowBadge = (isGoalSection && g.isInflow) ? '<span class="ml-1 px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 border border-indigo-200 text-[9px] font-bold">↺ Inflow</span>' : '';
     const gStartEnd = grpBg
-      ? `${grpBg.Start_Month || appState.selectedMonth} &rarr; ${grpBg.Target_Month ? grpBg.Target_Month : '<span class="text-slate-400 italic">Continuous</span>'}`
+      ? (gIsTotal
+          ? `${grpBg.Start_Month || '<span class="text-slate-400 italic">All-time</span>'} &rarr; <span class="text-emerald-700 italic">Open-ended</span>`
+          : `${grpBg.Start_Month || appState.selectedMonth} &rarr; ${grpBg.Target_Month ? grpBg.Target_Month : '<span class="text-slate-400 italic">Continuous</span>'}`)
       : '-';
 
     const gAccId = (grpBg && grpBg.Linked_Account) || g.Linked_Account || '';
@@ -158,7 +171,7 @@ function renderUnifiedCanvasRows(isGoalSection) {
     const parentHeaderHtml = `
           <tr class="${headerBgClass}">
             <td class="py-3 pl-4 pr-3 text-xs">
-              <span>${parentIcon} ${g.Name}</span>
+              <span>${parentIcon} ${g.Name}</span>${gInflowBadge}
               <span class="text-[10px] font-mono-num text-slate-400 font-normal ml-1">(${g.Group_ID})</span>
             </td>
             <td class="py-3">
@@ -259,7 +272,7 @@ function renderStructure() {
             const impBadge = imp === 'business' ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-600';
             return `
                 <tr class="hover:bg-emerald-50/50 bg-emerald-50/20">
-                    <td class="py-2.5 pl-3 font-semibold text-emerald-950">🎯 ${g.Name}</td>
+                    <td class="py-2.5 pl-3 font-semibold text-emerald-950">🎯 ${g.Name}${g.isInflow ? ' <span class="ml-1 px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[9px] font-bold">↺ Inflow</span>' : ''}</td>
                     <td class="py-2.5 text-slate-500">${g.Type || '-'}</td>
                     <td class="py-2.5"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${impBadge}">${imp}</span></td>
                     <td class="py-2.5 text-slate-500">${g.Budget || 'Yes'}</td>
@@ -334,6 +347,16 @@ function renderStructure() {
 
 // --- STRUCTURE CRUD LOGIC ---
 let editingGroupIdx = -1;
+function toggleGroupGoalOptions() {
+    const isGoal = document.getElementById('newGrpGoal').value === 'Yes';
+    const wrap = document.getElementById('grpInflowWrapper');
+    if (wrap) wrap.classList.toggle('hidden', !isGoal);
+    if (!isGoal) {
+        const chk = document.getElementById('newGrpIsInflow');
+        if (chk) chk.checked = false;
+    }
+}
+
 function openGroupModal(idx, defaultGoalFlag = 'No') {
     editingGroupIdx = idx;
     document.getElementById('groupModalTitle').textContent = idx >= 0 ? 'Edit Group / Goal Container' : (defaultGoalFlag === 'Yes' ? 'Add New Goal Group' : 'Add New Budget Group');
@@ -344,13 +367,16 @@ function openGroupModal(idx, defaultGoalFlag = 'No') {
         document.getElementById('newGrpImpact').value = g.Impact || 'personal';
         document.getElementById('newGrpBudget').value = g.Budget || 'Yes';
         document.getElementById('newGrpGoal').value = g.Goal === 'Yes' ? 'Yes' : 'No';
+        document.getElementById('newGrpIsInflow').checked = Boolean(g.isInflow);
     } else {
         document.getElementById('newGrpName').value = '';
         document.getElementById('newGrpType').value = 'Flexible';
         document.getElementById('newGrpImpact').value = 'personal';
         document.getElementById('newGrpBudget').value = 'Yes';
         document.getElementById('newGrpGoal').value = defaultGoalFlag === 'Yes' ? 'Yes' : 'No';
+        document.getElementById('newGrpIsInflow').checked = false;
     }
+    toggleGroupGoalOptions();
     document.getElementById('groupModal').classList.remove('hidden'); document.getElementById('groupModal').classList.add('flex');
 }
 function closeGroupModal() { document.getElementById('groupModal').classList.add('hidden'); document.getElementById('groupModal').classList.remove('flex'); }
@@ -360,6 +386,7 @@ function saveGroup() {
     const impact = document.getElementById('newGrpImpact').value;
     const budget = document.getElementById('newGrpBudget').value;
     const isGoal = document.getElementById('newGrpGoal').value;
+    const isInflow = isGoal === 'Yes' && Boolean(document.getElementById('newGrpIsInflow').checked);
     if(!name) return alert('Enter a group name');
     
     if(editingGroupIdx >= 0) {
@@ -368,6 +395,7 @@ function saveGroup() {
         db.groups[editingGroupIdx].Impact = impact;
         db.groups[editingGroupIdx].Budget = budget;
         db.groups[editingGroupIdx].Goal = isGoal;
+        db.groups[editingGroupIdx].isInflow = isInflow;
         const gId = db.groups[editingGroupIdx].Group_ID;
         db.group_category.forEach(gc => {
             if(gc.Group_ID === gId) {
@@ -376,7 +404,7 @@ function saveGroup() {
             }
         });
     } else {
-        db.groups.push({ Group_ID: 'G_' + Math.random().toString(36).substr(2,6).toUpperCase(), Name: name, Type: type, Impact: impact, Budget: budget, Goal: isGoal });
+        db.groups.push({ Group_ID: 'G_' + Math.random().toString(36).substr(2,6).toUpperCase(), Name: name, Type: type, Impact: impact, Budget: budget, Goal: isGoal, isInflow: isInflow });
     }
     saveDataToLocal(); populateDropdowns(); renderAll(); closeGroupModal();
 }
@@ -551,9 +579,51 @@ function deleteTodo(idx) {
 
 // UNIFIED BUDGET & GOAL TARGETS CRUD
 let editingBudgIdx = -1;
+function handleBudgetScopeChange() {
+    const scopeVal = document.getElementById('newBudgCategory').value || '';
+    const [scopeLevel, targetRef] = scopeVal.split('|');
+    const inflowBox = document.getElementById('budgGoalInflowBox');
+    const inflowChk = document.getElementById('newBudgIsInflow');
+    if (scopeLevel === 'Group' && targetRef) {
+        const grp = db.groups.find(g => g.Group_ID === targetRef);
+        const isGoalGrp = Boolean(grp && grp.Goal === 'Yes');
+        if (inflowBox) inflowBox.classList.toggle('hidden', !isGoalGrp);
+        if (inflowChk) inflowChk.checked = isGoalGrp && Boolean(grp.isInflow);
+    } else {
+        if (inflowBox) inflowBox.classList.add('hidden');
+        if (inflowChk) inflowChk.checked = false;
+    }
+}
+
 function toggleBudgetTargetDate() {
     const type = document.getElementById('newBudgType').value;
-    document.getElementById('newBudgDate').disabled = false;
+    const isTotal = type === 'total_target';
+    const startInput = document.getElementById('newBudgStartMonth');
+    const endInput = document.getElementById('newBudgDate');
+    const startLabel = document.getElementById('newBudgStartLabel');
+    const endLabel = document.getElementById('newBudgEndLabel');
+    const helpEl = document.getElementById('newBudgDateHelp');
+
+    if (isTotal) {
+        endInput.value = '';
+        endInput.disabled = true;
+        endInput.classList.add('bg-slate-100', 'cursor-not-allowed', 'opacity-60');
+        startInput.required = false;
+        if (editingBudgIdx < 0 && startInput.value === appState.selectedMonth) {
+            startInput.value = '';
+        }
+        if (startLabel) startLabel.textContent = 'Start Month (Optional)';
+        if (endLabel) endLabel.textContent = 'End Month (Not Used)';
+        if (helpEl) helpEl.textContent = 'Total Target stores a cumulative goal balance with $0.00/mo schedule. End Month is disabled; leave Start Month blank to track all-time activity.';
+    } else {
+        endInput.disabled = false;
+        endInput.classList.remove('bg-slate-100', 'cursor-not-allowed', 'opacity-60');
+        startInput.required = true;
+        if (!startInput.value) startInput.value = appState.selectedMonth;
+        if (startLabel) startLabel.textContent = 'Start Month';
+        if (endLabel) endLabel.textContent = type === 'Target Month' ? 'End Month (Required)' : 'End Month (Optional)';
+        if (helpEl) helpEl.textContent = 'Leave End Month blank for continuous monthly/annual budgets. Required when spreading a Target Month goal across a date range.';
+    }
 }
 
 function buildScopedBudgetDropdown(onlyGoals = null) {
@@ -600,10 +670,10 @@ function openBudgetModal(idx = -1, isGoalContext = null, preselectScopeVal = '')
         }
         document.getElementById('newBudgCategory').value = scopeVal;
         document.getElementById('newBudgPriority').value = b.Priority_Type || 'Want';
-        document.getElementById('newBudgType').value = b.Rule_Type || b.Type || 'Each Month';
+        document.getElementById('newBudgType').value = isTotalTargetRule(b) ? 'total_target' : (b.Rule_Type || b.Type || 'Each Month');
         document.getElementById('newBudgAmount').value = b.Amount;
-        document.getElementById('newBudgStartMonth').value = b.Start_Month || appState.selectedMonth;
-        document.getElementById('newBudgDate').value = b.Target_Month || '';
+        document.getElementById('newBudgStartMonth').value = isTotalTargetRule(b) ? (b.Start_Month || '') : (b.Start_Month || appState.selectedMonth);
+        document.getElementById('newBudgDate').value = isTotalTargetRule(b) ? '' : (b.Target_Month || '');
 
         const grp = b.Scope_Level === 'Group' ? db.groups.find(g => g.Group_ID === b.Target_Ref_ID) : null;
         document.getElementById('newBudgAccount').value = b.Linked_Account || (grp && grp.Linked_Account ? grp.Linked_Account : '');
@@ -635,6 +705,7 @@ function openBudgetModal(idx = -1, isGoalContext = null, preselectScopeVal = '')
         : (preselectScopeVal ? preselectScopeVal.split('|')[1] : '');
     renderBudgetModalHistory(activeRefId, idx, isGoalContext);
 
+    handleBudgetScopeChange();
     toggleBudgetTargetDate();
     document.getElementById('budgetModal').classList.remove('hidden');
     document.getElementById('budgetModal').classList.add('flex');
@@ -658,7 +729,7 @@ function renderBudgetModalHistory(refId, currentIdx, isGoalContext) {
         const range = `${h.Start_Month || '?'} → ${h.Target_Month || 'Continuous'}`;
         return `
               <div class="flex items-center justify-between gap-2 px-2 py-1 rounded ${isCurrent ? 'bg-indigo-100/80 font-bold text-indigo-950' : 'bg-white border border-slate-200 text-slate-700'}">
-                <span class="font-mono-num text-[11px]">${range}: <strong>${fmtCurrency(h.Amount)}</strong> (${h.Rule_Type || 'Each Month'})</span>
+                <span class="font-mono-num text-[11px]">${range}: <strong>${fmtCurrency(h.Amount)}</strong> (${formatRuleTypeLabel(h.Rule_Type || 'Each Month')})</span>
                 <span class="shrink-0 flex items-center gap-2">
                   ${isCurrent ? '<span class="text-[9px] uppercase text-indigo-700">Editing</span>' : `<button type="button" onclick="openBudgetModal(${h.origIdx}, ${Boolean(isGoalContext)})" class="text-indigo-600 hover:underline font-bold text-[10px]">Edit</button>`}
                   <button type="button" onclick="deleteBudgetFromModal(${h.origIdx}, '${refId}', ${Boolean(isGoalContext)})" class="text-slate-400 hover:text-rose-600 font-bold text-sm leading-none">&times;</button>
@@ -693,7 +764,8 @@ function saveBudget() {
     const acc = document.getElementById('newBudgAccount').value || '';
     const notes = document.getElementById('newBudgNotes').value.trim();
     
-    if (!scopeVal || !prio || !bType || isNaN(amt) || !sMo) return alert('Fill all required target fields.');
+    const isTotal = bType === 'total_target';
+    if (!scopeVal || !prio || !bType || isNaN(amt) || (!isTotal && !sMo)) return alert('Fill all required target fields.');
     if (bType === 'Target Month' && !tMo) return alert('Please select an End/Target Month when using the "Target Month (Spread)" rule.');
 
     const [scopeLevel, targetRef] = scopeVal.split('|');
@@ -703,6 +775,10 @@ function saveBudget() {
         if (grp) {
             if (acc) grp.Linked_Account = acc;
             if (notes) grp.Description = notes;
+            if (grp.Goal === 'Yes') {
+                const inflowChk = document.getElementById('newBudgIsInflow');
+                if (inflowChk) grp.isInflow = Boolean(inflowChk.checked);
+            }
         }
     }
 
@@ -712,8 +788,8 @@ function saveBudget() {
         Priority_Type: prio,
         Rule_Type: bType,
         Amount: amt,
-        Start_Month: sMo,
-        Target_Month: tMo,
+        Start_Month: isTotal ? (sMo || '') : sMo,
+        Target_Month: isTotal ? '' : tMo,
         Linked_Account: acc,
         Notes: notes
     };
@@ -723,6 +799,9 @@ function saveBudget() {
 
     if (editingBudgIdx >= 0 && saveMode === 'version') {
         const prevRule = db.budgets[editingBudgIdx];
+        if (!sMo) {
+            return alert('To save a new versioned rule, please specify a Start Month (or choose "Overwrite existing rule").');
+        }
         if (prevRule.Start_Month && sMo <= prevRule.Start_Month) {
             return alert(`To preserve history, set Start Month later than the existing rule's Start Month (${prevRule.Start_Month}).`);
         }

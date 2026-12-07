@@ -1,7 +1,25 @@
 // KTBudget — Budget vs Actual (KPIs, Category View, YTD View & 12-Mo Drilldown)
 
+let kpiScopeState = {
+  operating: 'personal', // 'personal' | 'business' | 'all'
+  goals: 'personal'      // 'personal' | 'business' | 'all'
+};
+
+function setKpiScope(section, scope) {
+  kpiScopeState[section] = scope;
+  renderKpis();
+}
+
+function getGroupBucketKey(g) {
+  const isGoal = g.Goal === 'Yes';
+  const isBiz = (g.Impact || 'personal').toLowerCase() === 'business';
+  if (!isGoal && !isBiz) return 'personalOperating';
+  if (!isGoal && isBiz) return 'businessOperating';
+  if (isGoal && !isBiz) return 'personalGoals';
+  return 'businessGoals';
+}
+
 function renderKpis() {
-  let totT = 0, totC = 0, totP = 0, totIncomeC = 0;
   const priorMo = getPriorMonth(appState.selectedMonth);
 
   const isNonExpenseGroup = (grpId) => {
@@ -15,8 +33,21 @@ function renderKpis() {
       return (g && g.Name ? g.Name : '').toLowerCase().includes('income');
   };
 
+  const makeBucket = () => ({ target: 0, actual: 0, prior: 0, totalTargetPool: 0, groupCount: 0 });
+  const buckets = {
+      personalOperating: makeBucket(),
+      businessOperating: makeBucket(),
+      personalGoals: makeBucket(),
+      businessGoals: makeBucket()
+  };
+
+  const incomeByImpact = { personal: 0, business: 0 };
+
   db.groups.forEach(g => {
       if (isNonExpenseGroup(g.Group_ID)) return;
+      const bKey = getGroupBucketKey(g);
+      const bucket = buckets[bKey];
+      bucket.groupCount += 1;
 
       const groupGc = db.group_category.filter(gc => gc.Group_ID === g.Group_ID);
       let childrenTargetsTotal = 0;
@@ -27,35 +58,162 @@ function renderKpis() {
       });
 
       const grpBg = getEffectiveBudgetRule(g.Group_ID, appState.selectedMonth);
+      if (isTotalTargetRule(grpBg)) {
+          bucket.totalTargetPool += Number(grpBg.Amount !== undefined ? grpBg.Amount : grpBg.Target_Value) || 0;
+      }
       const grpTarget = getMonthlyTargetCalculation(grpBg, appState.selectedMonth);
-      totT += Math.max(grpTarget, childrenTargetsTotal);
+      bucket.target += Math.max(grpTarget, childrenTargetsTotal);
   });
 
   db.transactions.forEach(t => {
+    if (t.Include !== '1') return;
     const amt = Number(t.Amount) || 0;
-    if (t.Include === '1') {
-      if (isIncomeGroup(t.Group_ID)) {
-        if (t.Month === appState.selectedMonth) totIncomeC += amt;
-        return;
-      }
-      if (isNonExpenseGroup(t.Group_ID)) return;
+    let resolvedGrpId = t.Group_ID;
+    if (!resolvedGrpId && t.Category_ID) {
+        const gc = db.group_category.find(x => x.Category_ID === t.Category_ID);
+        if (gc) resolvedGrpId = gc.Group_ID;
+    }
+    if (!resolvedGrpId) return;
 
-      if (t.Month === appState.selectedMonth) totC += amt;
-      if (t.Month === priorMo) totP += amt;
+    if (isIncomeGroup(resolvedGrpId)) {
+      if (t.Month === appState.selectedMonth) {
+        const gObj = db.groups.find(x => x.Group_ID === resolvedGrpId);
+        const imp = (gObj && (gObj.Impact || '').toLowerCase() === 'business') ? 'business' : 'personal';
+        incomeByImpact[imp] += amt;
+      }
+      return;
+    }
+    if (isNonExpenseGroup(resolvedGrpId)) return;
+
+    const grpObj = db.groups.find(x => x.Group_ID === resolvedGrpId);
+    if (!grpObj) return;
+    const bucket = buckets[getGroupBucketKey(grpObj)];
+    if (t.Month === appState.selectedMonth) bucket.actual += amt;
+    if (t.Month === priorMo) bucket.prior += amt;
+  });
+
+  const combineScope = (pers, biz, scope) => {
+    if (scope === 'personal') return pers;
+    if (scope === 'business') return biz;
+    return {
+      target: pers.target + biz.target,
+      actual: pers.actual + biz.actual,
+      prior: pers.prior + biz.prior,
+      totalTargetPool: pers.totalTargetPool + biz.totalTargetPool,
+      groupCount: pers.groupCount + biz.groupCount
+    };
+  };
+
+  const scopeLabelMap = { personal: 'Personal', business: 'Business', all: 'All (Personal + Business)' };
+
+  // --- Update Toggle Button Styles ---
+  ['personal', 'business', 'all'].forEach(sc => {
+    const opBtn = document.getElementById(`kpiOpBtn-${sc}`);
+    if (opBtn) {
+      opBtn.className = kpiScopeState.operating === sc
+        ? 'px-2.5 py-1 rounded-md text-[11px] font-bold transition bg-white text-indigo-700 shadow-sm'
+        : 'px-2.5 py-1 rounded-md text-[11px] font-bold transition text-slate-600 hover:text-slate-900';
+    }
+    const gBtn = document.getElementById(`kpiGoalBtn-${sc}`);
+    if (gBtn) {
+      gBtn.className = kpiScopeState.goals === sc
+        ? 'px-2.5 py-1 rounded-md text-[11px] font-bold transition bg-emerald-600 text-white shadow-sm'
+        : 'px-2.5 py-1 rounded-md text-[11px] font-bold transition text-emerald-800 hover:text-emerald-950';
     }
   });
 
-  const varVal = totT - totC;
-  document.getElementById('kpiMonthlyTarget').textContent = fmtCurrency(totT);
-  document.getElementById('kpiCurrentActual').textContent = fmtCurrency(totC);
-  document.getElementById('kpiPriorActualSub').textContent = `Prior (${priorMo}): ${fmtCurrency(totP)} • Income: ${fmtCurrency(totIncomeC)}`;
-  document.getElementById('kpiVariance').textContent = fmtCurrency(varVal, true);
-  document.getElementById('kpiVariance').className = `text-3xl font-extrabold mt-2 font-mono-num ${varVal < 0 ? 'text-rose-600' : 'text-emerald-600'}`;
-  document.getElementById('kpiVarianceSub').textContent = varVal < 0 ? '⚠ Over expense target' : '✓ Within expense target';
+  // --- ROW 1: MONTHLY OPERATING BUDGET ---
+  const opScope = kpiScopeState.operating;
+  const opData = combineScope(buckets.personalOperating, buckets.businessOperating, opScope);
+  const opIncome = opScope === 'personal' ? incomeByImpact.personal : (opScope === 'business' ? incomeByImpact.business : (incomeByImpact.personal + incomeByImpact.business));
+  const opIsEmpty = Math.abs(opData.target) < 0.005 && Math.abs(opData.actual) < 0.005 && Math.abs(opData.prior) < 0.005;
 
-  const util = totT > 0 ? Math.round((totC / totT) * 100) : 0;
-  document.getElementById('kpiUtilization').textContent = util + '%';
-  document.getElementById('kpiUtilizationBar').style.width = Math.min(util, 100) + '%';
+  const opMetaEl = document.getElementById('kpiOpScopeMeta');
+  if (opMetaEl) opMetaEl.textContent = `• ${scopeLabelMap[opScope]} (${opData.groupCount} group${opData.groupCount === 1 ? '' : 's'})`;
+
+  const opGrid = document.getElementById('kpiOpCardsGrid');
+  const opEmpty = document.getElementById('kpiOpEmptyStrip');
+  if (opGrid && opEmpty) {
+    opGrid.classList.toggle('hidden', opIsEmpty);
+    opEmpty.classList.toggle('hidden', !opIsEmpty);
+    if (opIsEmpty) {
+      const emptyTxt = document.getElementById('kpiOpEmptyText');
+      if (emptyTxt) emptyTxt.textContent = `No ${scopeLabelMap[opScope]} Operating targets or actuals for ${appState.selectedMonth}.`;
+    }
+  }
+
+  const opVar = opData.target - opData.actual;
+  document.getElementById('kpiMonthlyTarget').textContent = fmtCurrency(opData.target);
+  document.getElementById('kpiTargetSub').textContent = `${scopeLabelMap[opScope]} Categories & Group Buffers`;
+  document.getElementById('kpiCurrentActual').textContent = fmtCurrency(opData.actual);
+  document.getElementById('kpiPriorActualSub').textContent = `Prior (${priorMo}): ${fmtCurrency(opData.prior)} • Income: ${fmtCurrency(opIncome)}`;
+  document.getElementById('kpiVariance').textContent = fmtCurrency(opVar, true);
+  document.getElementById('kpiVariance').className = `text-3xl font-extrabold mt-2 font-mono-num ${opVar < 0 ? 'text-rose-600' : 'text-emerald-600'}`;
+  document.getElementById('kpiVarianceSub').textContent = opData.target === 0 && opData.actual === 0
+    ? 'No monthly target set'
+    : (opVar < 0 ? '⚠ Over operating target' : '✓ Within operating target');
+  document.getElementById('kpiVarianceSub').className = `text-xs font-medium mt-2 ${opVar < 0 ? 'text-rose-600' : 'text-emerald-600'}`;
+
+  if (opData.target > 0) {
+    const opUtil = Math.round((opData.actual / opData.target) * 100);
+    document.getElementById('kpiUtilization').textContent = opUtil + '%';
+    document.getElementById('kpiUtilizationBar').style.width = Math.max(0, Math.min(opUtil, 100)) + '%';
+  } else {
+    document.getElementById('kpiUtilization').textContent = '—';
+    document.getElementById('kpiUtilizationBar').style.width = '0%';
+  }
+
+  // --- ROW 2: GOALS SUMMARY ---
+  const gScope = kpiScopeState.goals;
+  const gData = combineScope(buckets.personalGoals, buckets.businessGoals, gScope);
+  const gIsEmpty = Math.abs(gData.target) < 0.005 && Math.abs(gData.actual) < 0.005 && Math.abs(gData.prior) < 0.005 && Math.abs(gData.totalTargetPool) < 0.005;
+
+  const gMetaEl = document.getElementById('kpiGoalScopeMeta');
+  if (gMetaEl) gMetaEl.textContent = `• ${scopeLabelMap[gScope]} (${gData.groupCount} goal${gData.groupCount === 1 ? '' : 's'})`;
+
+  const poolPill = document.getElementById('kpiGoalTotalPoolPill');
+  if (poolPill) {
+    if (gData.totalTargetPool > 0) {
+      poolPill.textContent = `Total Target Balances: ${fmtCurrency(gData.totalTargetPool)}`;
+      poolPill.classList.remove('hidden');
+    } else {
+      poolPill.classList.add('hidden');
+    }
+  }
+
+  const gGrid = document.getElementById('kpiGoalCardsGrid');
+  const gEmpty = document.getElementById('kpiGoalEmptyStrip');
+  if (gGrid && gEmpty) {
+    gGrid.classList.toggle('hidden', gIsEmpty);
+    gEmpty.classList.toggle('hidden', !gIsEmpty);
+    if (gIsEmpty) {
+      const emptyTxt = document.getElementById('kpiGoalEmptyText');
+      if (emptyTxt) emptyTxt.textContent = `No ${scopeLabelMap[gScope]} Goal targets or activity for ${appState.selectedMonth}.`;
+    }
+  }
+
+  const gVar = gData.target - gData.actual;
+  document.getElementById('kpiGoalMonthlyTarget').textContent = fmtCurrency(gData.target);
+  document.getElementById('kpiGoalTargetSub').textContent = gData.totalTargetPool > 0
+    ? `Scheduled Goals • Excl. Total Targets`
+    : `${scopeLabelMap[gScope]} Monthly Goal Targets`;
+  document.getElementById('kpiGoalCurrentActual').textContent = fmtCurrency(gData.actual);
+  document.getElementById('kpiGoalPriorActualSub').textContent = `Prior (${priorMo}): ${fmtCurrency(gData.prior)}`;
+  document.getElementById('kpiGoalVariance').textContent = fmtCurrency(gVar, true);
+  document.getElementById('kpiGoalVariance').className = `text-2xl font-extrabold mt-1 font-mono-num ${gData.target === 0 ? 'text-slate-700' : (gVar < 0 ? 'text-rose-600' : 'text-emerald-600')}`;
+  document.getElementById('kpiGoalVarianceSub').textContent = gData.target === 0
+    ? (gData.totalTargetPool > 0 ? 'Tracked via Total Target balance' : 'No monthly goal schedule')
+    : (gVar < 0 ? '⚠ Over monthly goal target' : '✓ Within monthly goal target');
+  document.getElementById('kpiGoalVarianceSub').className = `text-[11px] font-medium mt-1 ${gData.target === 0 ? 'text-slate-500' : (gVar < 0 ? 'text-rose-600' : 'text-emerald-600')}`;
+
+  if (gData.target > 0) {
+    const gUtil = Math.round((gData.actual / gData.target) * 100);
+    document.getElementById('kpiGoalUtilization').textContent = gUtil + '%';
+    document.getElementById('kpiGoalUtilizationBar').style.width = Math.max(0, Math.min(gUtil, 100)) + '%';
+  } else {
+    document.getElementById('kpiGoalUtilization').textContent = '—';
+    document.getElementById('kpiGoalUtilizationBar').style.width = '0%';
+  }
 }
 
 let bvaState = {
@@ -63,6 +221,7 @@ let bvaState = {
   search: '',
   account: '',
   group: '',
+  impact: '',
   category: '',
   catSortCol: '',
   catSortDir: 'asc',
@@ -117,6 +276,8 @@ function updateBvaFilters() {
   bvaState.search = (document.getElementById('bvaFilterSearch').value || '').toLowerCase().trim();
   bvaState.account = document.getElementById('bvaFilterAccount').value;
   bvaState.group = document.getElementById('bvaFilterGroup').value;
+  const impEl = document.getElementById('bvaFilterImpact');
+  bvaState.impact = impEl ? impEl.value : '';
   bvaState.category = document.getElementById('bvaFilterCategory').value;
   renderBudgetTable();
 }
@@ -125,10 +286,13 @@ function clearBvaFilters() {
   document.getElementById('bvaFilterSearch').value = '';
   document.getElementById('bvaFilterAccount').value = '';
   document.getElementById('bvaFilterGroup').value = '';
+  const impEl = document.getElementById('bvaFilterImpact');
+  if (impEl) impEl.value = '';
   document.getElementById('bvaFilterCategory').value = '';
   bvaState.search = '';
   bvaState.account = '';
   bvaState.group = '';
+  bvaState.impact = '';
   bvaState.category = '';
   bvaState.catSortCol = '';
   bvaState.catSortDir = 'asc';
@@ -175,6 +339,7 @@ function renderBudgetTable() {
   const currYear = appState.selectedMonth.split('-')[0];
   const acctFilter = bvaState.account;
   const grpFilter = bvaState.group;
+  const impactFilter = bvaState.impact;
   const catFilter = bvaState.category;
   const searchFilter = bvaState.search;
 
@@ -184,8 +349,10 @@ function renderBudgetTable() {
 
   tbody.innerHTML = sortedGroupsForBva.map(g => {
     if (grpFilter && g.Group_ID !== grpFilter) return '';
+    if (impactFilter && (g.Impact || 'personal').toLowerCase() !== impactFilter) return '';
 
     const isGoalGrp = g.Goal === 'Yes';
+    const isInflowGoal = isGoalGrp && Boolean(g.isInflow);
     const groupGc = db.group_category.filter(gc => gc.Group_ID === g.Group_ID);
     const grpMatchesSearch = !searchFilter || g.Name.toLowerCase().includes(searchFilter);
 
@@ -204,8 +371,10 @@ function renderBudgetTable() {
       }
 
       const bg = getEffectiveBudgetRule(gc.Category_ID, appState.selectedMonth);
+      const isCatTotalTarget = isTotalTargetRule(bg);
+      const catTotalTargetAmt = isCatTotalTarget ? (Number(bg.Amount !== undefined ? bg.Amount : bg.Target_Value) || 0) : 0;
       const target = getMonthlyTargetCalculation(bg, appState.selectedMonth);
-      const rType = bg ? (bg.Rule_Type || bg.Type || 'Each Month') : '-';
+      const rType = bg ? formatRuleTypeLabel(bg.Rule_Type || bg.Type || 'Each Month') : '-';
       const priorityBadge = (bg && bg.Priority_Type) ? `<span class="mr-1.5 px-1.5 py-0.5 rounded bg-slate-100 text-[9px] uppercase tracking-wider text-slate-500 font-bold">${bg.Priority_Type.substring(0,1)}</span>` : '';
       const impactBadge = (catObj && catObj.Impact === 'business') ? `<span class="ml-1.5 text-[9px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-1 py-0.2 rounded">biz</span>` : '';
 
@@ -213,11 +382,28 @@ function renderBudgetTable() {
       const actual = db.transactions.filter(t => matchTxn(t) && t.Month === appState.selectedMonth).reduce((s, t) => s + (Number(t.Amount) || 0), 0);
       const priorActual = db.transactions.filter(t => matchTxn(t) && t.Month === priorMo).reduce((s, t) => s + (Number(t.Amount) || 0), 0);
       const ytdActual = db.transactions.filter(t => matchTxn(t) && t.Month.startsWith(currYear) && t.Month <= appState.selectedMonth).reduce((s, t) => s + (Number(t.Amount) || 0), 0);
+      const cumActual = db.transactions.filter(t => matchTxn(t) && (!bg || !bg.Start_Month || t.Month >= bg.Start_Month) && t.Month <= appState.selectedMonth).reduce((s, t) => s + (Number(t.Amount) || 0), 0);
 
       if (acctFilter && actual === 0 && priorActual === 0 && ytdActual === 0) return;
 
-      const variance = target - actual;
-      const meter = target > 0 ? Math.round((actual / target) * 100) : 0;
+      let variance, meter, varColorClass, varDisplay, meterDisplay, ruleDisplayHtml;
+      if (isCatTotalTarget) {
+        const progressVal = isInflowGoal ? -cumActual : cumActual;
+        variance = catTotalTargetAmt - progressVal;
+        meter = catTotalTargetAmt > 0 ? Math.round((progressVal / catTotalTargetAmt) * 100) : 0;
+        varColorClass = isInflowGoal ? (variance <= 0 ? 'text-emerald-600 font-bold' : 'text-indigo-700') : (variance < 0 ? 'text-rose-600' : 'text-emerald-600');
+        varDisplay = `${fmtCurrency(variance)} <span class="text-[9px] text-slate-400 font-normal">rem</span>`;
+        meterDisplay = `${meter}%`;
+        ruleDisplayHtml = `<span class="px-2 py-0.5 rounded text-[10px] bg-emerald-100 text-emerald-800 font-semibold" title="Total Target Balance: ${fmtCurrency(catTotalTargetAmt)}">Total Target (${fmtCurrency(catTotalTargetAmt)})</span>`;
+      } else {
+        const effectiveMonthActual = isInflowGoal ? -actual : actual;
+        variance = target - effectiveMonthActual;
+        meter = target > 0 ? Math.round((effectiveMonthActual / target) * 100) : 0;
+        varColorClass = isInflowGoal ? (variance <= 0 ? 'text-emerald-600' : 'text-slate-600') : (variance < 0 ? 'text-rose-600' : 'text-emerald-600');
+        varDisplay = fmtCurrency(variance, true);
+        meterDisplay = target > 0 ? `${meter}%` : '—';
+        ruleDisplayHtml = `<span class="px-2 py-0.5 rounded text-[10px] bg-slate-100 text-slate-600">${rType}</span>`;
+      }
 
       sumChildTargets += target; sumChildActuals += actual; sumChildPrior += priorActual; sumChildYtd += ytdActual;
 
@@ -229,13 +415,13 @@ function renderBudgetTable() {
               <td class="py-2 pl-8 pr-3 text-slate-700 font-medium text-[11px]">
                 ${priorityBadge}<span title="${escapedTooltip}" class="cursor-help border-b border-dotted border-slate-400">${catDisplayName}</span>${impactBadge}
               </td>
-              <td class="py-2 px-3"><span class="px-2 py-0.5 rounded text-[10px] bg-slate-100 text-slate-600">${rType}</span></td>
+              <td class="py-2 px-3">${ruleDisplayHtml}</td>
               <td class="py-2 px-3 text-right font-mono-num">${fmtCurrency(target)}</td>
               <td class="py-2 px-3 text-right font-mono-num font-bold text-slate-900">${fmtCurrency(actual)}</td>
-              <td class="py-2 px-3 text-right font-mono-num ${variance < 0 ? 'text-rose-600' : 'text-emerald-600'}">${fmtCurrency(variance, true)}</td>
+              <td class="py-2 px-3 text-right font-mono-num ${varColorClass}">${varDisplay}</td>
               <td class="py-2 px-3 text-right font-mono-num text-slate-500">${fmtCurrency(priorActual)}</td>
               <td class="py-2 px-3 text-right font-mono-num text-indigo-700">${fmtCurrency(ytdActual)}</td>
-              <td class="py-2 px-3 text-center font-mono-num text-slate-500">${meter}%</td>
+              <td class="py-2 px-3 text-center font-mono-num text-slate-500">${meterDisplay}</td>
               <td class="py-2 pl-3 pr-5 text-right">
                 <button onclick="openDrillDown('Category', '${gc.Category_ID}', '${escapedCatName}')" class="px-2 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded text-[10px] font-semibold transition">[12-Mo]</button>
               </td>
@@ -303,15 +489,58 @@ function renderBudgetTable() {
 
     shownGroups++;
     const grpBg = getEffectiveBudgetRule(g.Group_ID, appState.selectedMonth);
+    const isGrpTotalTarget = isTotalTargetRule(grpBg);
+    const grpTotalTargetAmt = isGrpTotalTarget ? (Number(grpBg.Amount !== undefined ? grpBg.Amount : grpBg.Target_Value) || 0) : 0;
     const explicitGroupTarget = getMonthlyTargetCalculation(grpBg, appState.selectedMonth);
     const effectiveGroupTarget = (catFilter || acctFilter) ? sumChildTargets : Math.max(explicitGroupTarget, sumChildTargets);
-    const unallocated = effectiveGroupTarget - sumChildTargets;
-    const grpVariance = effectiveGroupTarget - sumChildActuals;
-    const grpMeter = effectiveGroupTarget > 0 ? Math.round((sumChildActuals / effectiveGroupTarget) * 100) : 0;
-    const grpRuleLabel = grpBg ? (grpBg.Rule_Type || grpBg.Type || g.Type || '') : (g.Type || '');
+    const unallocated = isGrpTotalTarget ? 0 : (effectiveGroupTarget - sumChildTargets);
+
+    // Cumulative actuals for Total Target evaluation (respecting optional Start_Month, Account, Category filters)
+    const grpCatIds = groupGc.map(x => x.Category_ID);
+    const grpCumRaw = isGrpTotalTarget
+      ? db.transactions.filter(t => {
+          if (t.Include !== '1') return false;
+          if (acctFilter && t.Account_ID !== acctFilter) return false;
+          if (catFilter && t.Category_ID !== catFilter) return false;
+          const inGroup = t.Group_ID === g.Group_ID || (t.Category_ID && grpCatIds.includes(t.Category_ID));
+          if (!inGroup) return false;
+          if (grpBg && grpBg.Start_Month && t.Month < grpBg.Start_Month) return false;
+          return t.Month <= appState.selectedMonth;
+        }).reduce((s, t) => s + (Number(t.Amount) || 0), 0)
+      : 0;
+
+    let grpVariance, grpMeter, grpVarColor, grpVarDisplay, grpMeterHtml, grpRuleHtml, grpYtdCellHtml;
+    if (isGrpTotalTarget) {
+      const progressActual = isInflowGoal ? -grpCumRaw : grpCumRaw;
+      grpVariance = grpTotalTargetAmt - progressActual;
+      grpMeter = grpTotalTargetAmt > 0 ? Math.round((progressActual / grpTotalTargetAmt) * 100) : 0;
+      const barPct = Math.max(0, Math.min(grpMeter, 100));
+      grpVarColor = isInflowGoal
+        ? (grpVariance <= 0 ? 'text-emerald-700' : 'text-indigo-800')
+        : (grpVariance < 0 ? 'text-rose-600' : 'text-emerald-700');
+      grpVarDisplay = `${fmtCurrency(grpVariance)}<span class="block text-[9px] font-normal text-slate-500">remaining</span>`;
+      grpMeterHtml = `<div title="${fmtCurrency(progressActual)} of ${fmtCurrency(grpTotalTargetAmt)} (${isInflowGoal ? 'repaid' : 'cumulative'})">
+          <span class="font-bold">${grpMeter}%</span>
+          <div class="w-16 mx-auto bg-emerald-200/80 h-1.5 rounded-full mt-0.5 overflow-hidden"><div class="${(!isInflowGoal && grpMeter > 100) ? 'bg-rose-600' : 'bg-emerald-600'} h-full rounded-full" style="width:${barPct}%"></div></div>
+        </div>`;
+      grpRuleHtml = `<span class="inline-flex items-center px-2 py-0.5 rounded bg-emerald-200/80 text-emerald-950 text-[10px] font-bold">Total Target</span>
+        <span class="block text-[10px] font-mono-num text-emerald-800 mt-0.5">${fmtCurrency(grpTotalTargetAmt)}</span>`;
+      const showCumSub = Math.abs(progressActual - sumChildYtd) > 0.005 || isInflowGoal;
+      grpYtdCellHtml = `${fmtCurrency(sumChildYtd)}${showCumSub ? `<span class="block text-[9px] font-normal text-emerald-800" title="Cumulative progress evaluated against Total Target">${isInflowGoal ? 'Repaid' : 'Cum'}: ${fmtCurrency(progressActual)}</span>` : ''}`;
+    } else {
+      const effectiveGrpActual = isInflowGoal ? -sumChildActuals : sumChildActuals;
+      grpVariance = effectiveGroupTarget - effectiveGrpActual;
+      grpMeter = effectiveGroupTarget > 0 ? Math.round((effectiveGrpActual / effectiveGroupTarget) * 100) : 0;
+      grpVarColor = isInflowGoal ? (grpVariance <= 0 ? 'text-emerald-700' : 'text-slate-600') : (grpVariance < 0 ? 'text-rose-600' : 'text-emerald-700');
+      grpVarDisplay = fmtCurrency(grpVariance, true);
+      grpMeterHtml = effectiveGroupTarget > 0 ? `${grpMeter}%` : '—';
+      const grpRuleLabel = grpBg ? formatRuleTypeLabel(grpBg.Rule_Type || grpBg.Type || g.Type || '') : (g.Type || '');
+      grpRuleHtml = `<span class="text-[10px] font-medium ${isGoalGrp ? 'text-emerald-800' : 'text-slate-500'}">${grpRuleLabel}</span>`;
+      grpYtdCellHtml = fmtCurrency(sumChildYtd);
+    }
 
     let unallocatedRow = '';
-    if (!catFilter && !acctFilter && unallocated > 0.001 && groupGc.length > 0) {
+    if (!isGrpTotalTarget && !catFilter && !acctFilter && unallocated > 0.001 && groupGc.length > 0) {
         unallocatedRow = `
                 <tr class="bg-amber-50/40">
                   <td class="py-2 pl-8 pr-3 text-amber-700 font-semibold text-[11px] italic">⚠ Unallocated ${isGoalGrp ? 'Goal' : 'Group'} Buffer</td>
@@ -335,19 +564,22 @@ function renderBudgetTable() {
     const goalBadge = isGoalGrp
         ? `<span class="inline-flex items-center mr-1.5 px-2 py-0.5 rounded bg-emerald-600 text-white text-[9px] font-extrabold uppercase tracking-wider shadow-sm">🎯 Goal</span>`
         : '';
+    const inflowBadge = isInflowGoal
+        ? `<span class="ml-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 border border-indigo-200" title="Tracks negative/inflow repayments as positive progress">↺ Inflow</span>`
+        : '';
 
     const groupHeader = `
           <tr class="${goalHeaderClass}">
             <td class="py-3 pl-4 uppercase tracking-wide text-xs">
-                ${goalBadge}${g.Name} <span class="ml-2 text-[9px] font-semibold px-1.5 py-0.5 rounded ${grpImpactClass}">${g.Impact || 'personal'}</span>
+                ${goalBadge}${g.Name} <span class="ml-2 text-[9px] font-semibold px-1.5 py-0.5 rounded ${grpImpactClass}">${g.Impact || 'personal'}</span>${inflowBadge}
             </td>
-            <td class="py-3 px-3"><span class="text-[10px] font-medium ${isGoalGrp ? 'text-emerald-800' : 'text-slate-500'}">${grpRuleLabel}</span></td>
+            <td class="py-3 px-3">${grpRuleHtml}</td>
             <td class="py-3 px-3 text-right font-mono-num">${fmtCurrency(effectiveGroupTarget)}</td>
             <td class="py-3 px-3 text-right font-mono-num">${fmtCurrency(sumChildActuals)}</td>
-            <td class="py-3 px-3 text-right font-mono-num ${grpVariance < 0 ? 'text-rose-600' : 'text-emerald-700'}">${fmtCurrency(grpVariance, true)}</td>
+            <td class="py-3 px-3 text-right font-mono-num ${grpVarColor}">${grpVarDisplay}</td>
             <td class="py-3 px-3 text-right font-mono-num text-slate-600">${fmtCurrency(sumChildPrior)}</td>
-            <td class="py-3 px-3 text-right font-mono-num text-indigo-800">${fmtCurrency(sumChildYtd)}</td>
-            <td class="py-3 px-3 text-center font-mono-num ${isGoalGrp ? 'text-emerald-900' : 'text-slate-700'}">${grpMeter}%</td>
+            <td class="py-3 px-3 text-right font-mono-num text-indigo-800">${grpYtdCellHtml}</td>
+            <td class="py-3 px-3 text-center font-mono-num ${isGoalGrp ? 'text-emerald-900' : 'text-slate-700'}">${grpMeterHtml}</td>
             <td class="py-3 pl-3 pr-5 text-right">
               <button onclick="openDrillDown('Group', '${g.Group_ID}', '${isGoalGrp ? '🎯 GOAL: ' : 'GROUP: '}${escapedGrpName}')" class="px-2 py-1 ${isGoalGrp ? 'bg-emerald-200 hover:bg-emerald-300 text-emerald-950' : 'bg-slate-200 hover:bg-slate-300 text-slate-700'} rounded text-[10px] font-semibold transition">[12-Mo]</button>
             </td>
@@ -511,6 +743,9 @@ function renderBvaYtdTable() {
   }
   if (bvaState.group) {
     rows = rows.filter(r => r.Group_ID === bvaState.group);
+  }
+  if (bvaState.impact) {
+    rows = rows.filter(r => (r.Impact || 'personal').toLowerCase() === bvaState.impact);
   }
   if (bvaState.category) {
     rows = rows.filter(r => r.Category_ID === bvaState.category);
@@ -731,6 +966,18 @@ function openDrillDown(scope, refId, displayName) {
     document.getElementById('drillDownBudget').textContent = fmtCurrency(currentMonthBudget);
     const avgActual = monthsWithDataCount > 0 ? (sumForAverage / monthsWithDataCount) : 0;
     document.getElementById('drillDownAvg').textContent = fmtCurrency(avgActual);
+
+    const ddTotWrap = document.getElementById('drillDownTotalTargetWrap');
+    const ddTotEl = document.getElementById('drillDownTotalTarget');
+    const refRule = getEffectiveBudgetRule(refId, appState.selectedMonth);
+    if (ddTotWrap && ddTotEl) {
+        if (isTotalTargetRule(refRule)) {
+            ddTotEl.textContent = fmtCurrency(Number(refRule.Amount !== undefined ? refRule.Amount : refRule.Target_Value) || 0);
+            ddTotWrap.classList.remove('hidden');
+        } else {
+            ddTotWrap.classList.add('hidden');
+        }
+    }
 
     document.getElementById('drillDownTableBody').innerHTML = html;
     document.getElementById('drillDownModal').classList.remove('hidden');

@@ -341,6 +341,7 @@ function normalizeAndMigrateDatabase() {
         if (!g.Impact) g.Impact = 'personal';
         if (!g.Type) g.Type = 'Flexible';
         if (!g.Budget) g.Budget = 'Yes';
+        g.isInflow = Boolean(g.isInflow === true || g.isInflow === 'true' || g.isInflow === 'Yes' || g.isInflow === '1');
     });
 
     if (Array.isArray(db.goals) && db.goals.length > 0) {
@@ -403,7 +404,12 @@ function normalizeAndMigrateDatabase() {
             if (db.groups.some(g => g.Group_ID === b.Target_Ref_ID)) b.Scope_Level = 'Group';
             else b.Scope_Level = 'Category';
         }
-        if (!b.Start_Month) b.Start_Month = appState.selectedMonth;
+        const rawRule = (b.Rule_Type || b.Type || '').trim().toLowerCase();
+        if (rawRule === 'total target' || rawRule === 'total_target') {
+            b.Rule_Type = 'total_target';
+            b.Target_Month = '';
+        }
+        if (!b.Start_Month && b.Rule_Type !== 'total_target') b.Start_Month = appState.selectedMonth;
     });
 
     db.transactions.forEach(t => {

@@ -162,8 +162,22 @@ function getBudgetRuleHistory(refId) {
         .sort((a, b) => (a.Start_Month || '').localeCompare(b.Start_Month || ''));
 }
 
+function isTotalTargetRule(item) {
+    if (!item) return false;
+    const rType = (item.Rule_Type || item.Type || '').toString().trim().toLowerCase();
+    return rType === 'total_target' || rType === 'total target';
+}
+
+function formatRuleTypeLabel(ruleType) {
+    if (!ruleType) return 'Each Month';
+    const norm = ruleType.toString().trim().toLowerCase();
+    if (norm === 'total_target' || norm === 'total target') return 'Total Target';
+    return ruleType;
+}
+
 function getMonthlyTargetCalculation(item, calcMonthStr) {
     if (!item) return 0;
+    if (isTotalTargetRule(item)) return 0;
     if (item.Start_Month && calcMonthStr < item.Start_Month) return 0;
     if (item.Target_Month && calcMonthStr > item.Target_Month) return 0;
 

@@ -1,13 +1,13 @@
 {
   "app": "KTBudget",
-  "version": "5.0.0",
-  "released": "2026-12-05",
+  "version": "5.1.0",
+  "released": "2026-12-06",
   "storage_key": "ktbudget_data_v2",
   "version_touchpoints": [
     "version.json",
     "index.html"
   ],
-  "notes": "Hardened modular v5.0.0 architecture: centralized window.APP_VERSION in index.html (only version.json + index.html change on version bumps), cache-busting query strings, multi-tab storage sync guard, partial-load module check, local sandbox badge, live version.json check, and embedded module manifest for AI handoffs.",
+  "notes": "v5.1.0: Added 'Total Target' (total_target) rule type with $0 monthly allocation, cumulative progress meter, remaining balance variance, child schedule compatibility, and Goal Repayment/Inflow toggle (isInflow). Added segregated KPI Summary Headers splitting Operating vs. Goals and Personal vs. Business with independent scope toggles and empty-state collapse.",
   "files": {
     "version.json": {
       "role": "Release version metadata and codebase manifest (upload on Turn 1 of a new chat to plan edits without guessing files)."
@@ -22,16 +22,16 @@
       "role": "Global state (db, appState, ledgerState, pendingImports), STORAGE_KEY persistence, backup/restore, merchant hints, wipe/reset, demo seeding, schema migration, install shield, multi-tab storage guard, local sandbox badge, diagnostics, version.json check, and initApp."
     },
     "js/ui-core.js": {
-      "role": "Shared dropdown builders (populateDropdowns, updateCategoryDropdown), fmtCurrency, switchTab, month helpers, effective-dated budget math (getEffectiveBudgetRule, getMonthlyTargetCalculation), and renderAll."
+      "role": "Shared dropdown builders (populateDropdowns, updateCategoryDropdown), fmtCurrency, switchTab, month helpers, Total Target helpers (isTotalTargetRule, formatRuleTypeLabel), effective-dated budget math (getEffectiveBudgetRule, getMonthlyTargetCalculation), and renderAll."
     },
     "js/bva-views.js": {
-      "role": "Budget vs Actual tab: KPI cards (renderKpis), Category View (renderBudgetTable), 12-Month YTD View by Account (renderBvaYtdTable), BvA filters/sorting, and 12-Month drill-down modal (openDrillDown, jumpToLedger)."
+      "role": "Budget vs Actual tab: segregated 4-bucket KPIs (Operating vs Goals, Personal vs Business with scope toggles), Category View with Total Target cumulative/repayment progress & Impact filter, 12-Month YTD View by Account, and 12-Month drill-down modal."
     },
     "js/ledger.js": {
       "role": "Transactions Ledger tab: filtering, sorting, rendering (renderLedger), Include toggle, bulk select/edit + single undo (performBulkEdit, undoLastBulkEdit), Transaction CRUD modal, and Split Transaction modal."
     },
     "js/canvas-structure.js": {
-      "role": "Accounts & Todos tab, Budget Canvas & Goals tab (renderBudgetAndGoalSetup, renderUnifiedCanvasRows), Groups & Categories tab (renderStructure), and CRUD modals for Groups, Categories, Accounts, Todos, Budgets, and Goals."
+      "role": "Accounts & Todos tab, Budget Canvas & Goals tab (including Total Target rules and Inflow repayment indicators), Groups & Categories tab, and CRUD modals for Groups (with isInflow toggle), Categories, Accounts, Todos, Budgets (with total_target rule), and Goals."
     },
     "js/importer.js": {
       "role": "Data Importer tab: drag-and-drop bank CSV parser, Weekly AI Sync Packet generator (copyWeeklyAiSyncPacket), JSON staging (stageAiJsonOutput), Rapid-Fire Review table (renderPendingImports, saveAllPendingImports), and Import/AI Prep guide modals."
