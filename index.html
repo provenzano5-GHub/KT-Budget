@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=5.1.0" />
+  <link rel="stylesheet" href="styles.css?v=5.2.0" />
 </head>
 <body class="min-h-screen flex flex-col">
 
@@ -27,7 +27,7 @@
           <div class="flex items-center gap-2.5 flex-wrap">
             <h1 class="text-xl font-extrabold tracking-tight text-white">KTBudget 5.0</h1>
             <span id="appVersionBadge" class="px-2.5 py-0.5 text-[11px] font-semibold rounded-full bg-indigo-950/90 text-indigo-300 border border-indigo-700/60">
-              Unified Relational Engine • v5.1.0
+              Unified Relational Engine • v5.2.0
             </span>
             <span id="localSandboxBadge" class="hidden px-2.5 py-0.5 text-[11px] font-extrabold rounded-full bg-amber-400 text-slate-950 border border-amber-300 shadow-sm" title="Running locally — browser storage here is separate from GitHub Pages">
               🧪 LOCAL SANDBOX
@@ -97,90 +97,100 @@
     </div>
 
     <!-- TAB 1: BUDGET VS ACTUAL -->
-    <section id="tab-bva" class="space-y-6">
-      <!-- ROW 1: MONTHLY OPERATING BUDGET KPIs -->
-      <div class="space-y-2.5">
+    <section id="tab-bva" class="space-y-5">
+      <!-- UNIFIED KPI DASHBOARD HEADER & MASTER SCOPE TOGGLE -->
+      <div class="space-y-3">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div class="flex items-center gap-2 flex-wrap">
-            <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-700">Monthly Operating Budget</h2>
-            <span id="kpiOpScopeMeta" class="text-[11px] text-slate-400 font-medium"></span>
+            <span class="text-xs font-extrabold uppercase tracking-wider text-slate-600">KPI Dashboard</span>
+            <span id="kpiMasterPeriodMeta" class="text-[11px] text-slate-400 font-medium"></span>
           </div>
-          <div class="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-100 self-start sm:self-auto">
-            <button id="kpiOpBtn-personal" onclick="setKpiScope('operating', 'personal')" class="px-2.5 py-1 rounded-md text-[11px] font-bold transition bg-white text-indigo-700 shadow-sm">Personal</button>
-            <button id="kpiOpBtn-business" onclick="setKpiScope('operating', 'business')" class="px-2.5 py-1 rounded-md text-[11px] font-bold transition text-slate-600 hover:text-slate-900">Business</button>
-            <button id="kpiOpBtn-all" onclick="setKpiScope('operating', 'all')" class="px-2.5 py-1 rounded-md text-[11px] font-bold transition text-slate-600 hover:text-slate-900">All</button>
-          </div>
-        </div>
-
-        <div id="kpiOpEmptyStrip" class="hidden bg-white rounded-xl px-4 py-3 border border-dashed border-slate-200 text-xs text-slate-500 flex items-center justify-between">
-          <span id="kpiOpEmptyText">No Operating targets or activity for this scope ($0.00).</span>
-          <span class="font-mono-num font-bold text-slate-400">$0.00</span>
-        </div>
-
-        <div id="kpiOpCardsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div class="bg-white rounded-xl p-5 border border-slate-200 shadow-sm relative overflow-hidden">
-            <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Monthly Target</div>
-            <div id="kpiMonthlyTarget" class="text-3xl font-extrabold text-slate-900 mt-2 font-mono-num">$0.00</div>
-            <div id="kpiTargetSub" class="text-xs text-slate-400 mt-2">Operating Categories &amp; Group Buffers</div>
-          </div>
-          <div class="bg-white rounded-xl p-5 border border-slate-200 shadow-sm relative overflow-hidden">
-            <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Current Actual</div>
-            <div id="kpiCurrentActual" class="text-3xl font-extrabold text-slate-900 mt-2 font-mono-num">$0.00</div>
-            <div id="kpiPriorActualSub" class="text-xs text-slate-400 mt-2">Prior Actual: $0.00</div>
-          </div>
-          <div class="bg-white rounded-xl p-5 border border-slate-200 shadow-sm relative overflow-hidden">
-            <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Variance (Under +)</div>
-            <div id="kpiVariance" class="text-3xl font-extrabold text-emerald-600 mt-2 font-mono-num">$0.00</div>
-            <div id="kpiVarianceSub" class="text-xs font-medium text-emerald-600 mt-2">✓ Within budget</div>
-          </div>
-          <div class="bg-white rounded-xl p-5 border border-slate-200 shadow-sm relative overflow-hidden">
-            <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Target Utilization</div>
-            <div id="kpiUtilization" class="text-3xl font-extrabold text-slate-900 mt-2 font-mono-num">—</div>
-            <div class="w-full bg-slate-100 h-2 rounded-full mt-3 overflow-hidden"><div id="kpiUtilizationBar" class="bg-indigo-600 h-full rounded-full transition-all" style="width: 0%"></div></div>
-          </div>
-        </div>
-      </div>
-
-      <!-- ROW 2: GOALS SUMMARY KPIs (COMPACT STRIP) -->
-      <div class="bg-emerald-50/40 rounded-xl border border-emerald-200/80 p-4 space-y-2.5">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div class="flex items-center gap-2 flex-wrap">
-            <h2 class="text-xs font-extrabold uppercase tracking-wider text-emerald-900">🎯 Goals Summary</h2>
-            <span id="kpiGoalScopeMeta" class="text-[11px] text-emerald-700/80 font-medium"></span>
-            <span id="kpiGoalTotalPoolPill" class="hidden px-2 py-0.5 rounded-full bg-emerald-100 border border-emerald-300 text-emerald-900 text-[10px] font-bold font-mono-num"></span>
-          </div>
-          <div class="inline-flex rounded-lg border border-emerald-200 p-0.5 bg-white/80 self-start sm:self-auto">
-            <button id="kpiGoalBtn-personal" onclick="setKpiScope('goals', 'personal')" class="px-2.5 py-1 rounded-md text-[11px] font-bold transition bg-emerald-600 text-white shadow-sm">Personal</button>
-            <button id="kpiGoalBtn-business" onclick="setKpiScope('goals', 'business')" class="px-2.5 py-1 rounded-md text-[11px] font-bold transition text-emerald-800 hover:text-emerald-950">Business</button>
-            <button id="kpiGoalBtn-all" onclick="setKpiScope('goals', 'all')" class="px-2.5 py-1 rounded-md text-[11px] font-bold transition text-emerald-800 hover:text-emerald-950">All</button>
+          <div class="flex items-center gap-2 self-start sm:self-auto">
+            <span class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Scope:</span>
+            <div class="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-100 shadow-sm">
+              <button id="kpiScopeBtn-personal" onclick="setActiveScope('personal')" class="px-3 py-1 rounded-md text-[11px] font-bold transition bg-white text-indigo-700 shadow-sm">Personal</button>
+              <button id="kpiScopeBtn-business" onclick="setActiveScope('business')" class="px-3 py-1 rounded-md text-[11px] font-bold transition text-slate-600 hover:text-slate-900">Business</button>
+              <button id="kpiScopeBtn-all" onclick="setActiveScope('all')" class="px-3 py-1 rounded-md text-[11px] font-bold transition text-slate-600 hover:text-slate-900">All</button>
+            </div>
           </div>
         </div>
 
-        <div id="kpiGoalEmptyStrip" class="hidden bg-white/80 rounded-lg px-3.5 py-2.5 border border-dashed border-emerald-200 text-xs text-emerald-800/80 flex items-center justify-between">
-          <span id="kpiGoalEmptyText">No Goal targets or activity for this scope ($0.00).</span>
-          <span class="font-mono-num font-bold text-emerald-700/70">$0.00</span>
+        <!-- ROW 1: MONTHLY OPERATING BUDGET KPIs (COMPACT VISUAL PARITY) -->
+        <div class="bg-indigo-50/40 rounded-xl border border-indigo-200/80 p-4 space-y-2.5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
+            <div class="flex items-center gap-2 flex-wrap">
+              <h2 class="text-xs font-extrabold uppercase tracking-wider text-indigo-950">Monthly Operating Budget</h2>
+              <span id="kpiOpScopeMeta" class="text-[11px] text-indigo-700/80 font-medium"></span>
+              <span id="kpiOpAllSplitPill" class="hidden px-2 py-0.5 rounded-full bg-indigo-100 border border-indigo-200 text-indigo-900 text-[10px] font-bold font-mono-num"></span>
+            </div>
+          </div>
+
+          <div id="kpiOpEmptyStrip" class="hidden bg-white/80 rounded-lg px-3.5 py-2.5 border border-dashed border-indigo-200 text-xs text-indigo-900/70 flex items-center justify-between">
+            <span id="kpiOpEmptyText">No Operating targets or activity for this scope ($0.00).</span>
+            <span class="font-mono-num font-bold text-indigo-700/70">$0.00</span>
+          </div>
+
+          <div id="kpiOpCardsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div class="bg-white rounded-lg p-3.5 border border-indigo-200/80 shadow-sm">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-indigo-900/70">Monthly Target</div>
+              <div id="kpiMonthlyTarget" class="text-2xl font-extrabold text-slate-900 mt-1 font-mono-num">$0.00</div>
+              <div id="kpiTargetSub" class="text-[11px] text-slate-400 mt-1 leading-snug">Operating Categories &amp; Group Buffers</div>
+            </div>
+            <div class="bg-white rounded-lg p-3.5 border border-indigo-200/80 shadow-sm">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-indigo-900/70">Current Actual</div>
+              <div id="kpiCurrentActual" class="text-2xl font-extrabold text-slate-900 mt-1 font-mono-num">$0.00</div>
+              <div id="kpiPriorActualSub" class="text-[11px] text-slate-400 mt-1 leading-snug">Prior Actual: $0.00</div>
+            </div>
+            <div class="bg-white rounded-lg p-3.5 border border-indigo-200/80 shadow-sm">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-indigo-900/70">Variance (Under +)</div>
+              <div id="kpiVariance" class="text-2xl font-extrabold text-emerald-600 mt-1 font-mono-num">$0.00</div>
+              <div id="kpiVarianceSub" class="text-[11px] font-medium text-emerald-600 mt-1 leading-snug">✓ Under target (0%)</div>
+            </div>
+            <div class="bg-white rounded-lg p-3.5 border border-indigo-200/80 shadow-sm">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-indigo-900/70">YTD Pace Variance (Under +)</div>
+              <div id="kpiYtdPaceVariance" class="text-2xl font-extrabold text-emerald-600 mt-1 font-mono-num">$0.00</div>
+              <div id="kpiYtdPaceSub" class="text-[11px] text-slate-400 mt-1 leading-snug font-mono-num">YTD: $0.00 / $0.00 pace</div>
+            </div>
+          </div>
         </div>
 
-        <div id="kpiGoalCardsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          <div class="bg-white rounded-lg p-3.5 border border-emerald-200/80 shadow-sm">
-            <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-800/70">Monthly Goal Target</div>
-            <div id="kpiGoalMonthlyTarget" class="text-2xl font-extrabold text-slate-900 mt-1 font-mono-num">$0.00</div>
-            <div id="kpiGoalTargetSub" class="text-[11px] text-slate-400 mt-1">Scheduled Goals (excl. Total Targets)</div>
+        <!-- ROW 2: GOALS SUMMARY KPIs (COMPACT VISUAL PARITY) -->
+        <div class="bg-emerald-50/40 rounded-xl border border-emerald-200/80 p-4 space-y-2.5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
+            <div class="flex items-center gap-2 flex-wrap">
+              <h2 class="text-xs font-extrabold uppercase tracking-wider text-emerald-900">🎯 Goals Summary</h2>
+              <span id="kpiGoalScopeMeta" class="text-[11px] text-emerald-700/80 font-medium"></span>
+              <span id="kpiGoalAllSplitPill" class="hidden px-2 py-0.5 rounded-full bg-emerald-100/90 border border-emerald-300 text-emerald-900 text-[10px] font-bold font-mono-num"></span>
+              <span id="kpiGoalTotalPoolPill" class="hidden px-2 py-0.5 rounded-full bg-emerald-100 border border-emerald-300 text-emerald-900 text-[10px] font-bold font-mono-num"></span>
+            </div>
           </div>
-          <div class="bg-white rounded-lg p-3.5 border border-emerald-200/80 shadow-sm">
-            <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-800/70">Current Goal Actual</div>
-            <div id="kpiGoalCurrentActual" class="text-2xl font-extrabold text-slate-900 mt-1 font-mono-num">$0.00</div>
-            <div id="kpiGoalPriorActualSub" class="text-[11px] text-slate-400 mt-1">Prior Actual: $0.00</div>
+
+          <div id="kpiGoalEmptyStrip" class="hidden bg-white/80 rounded-lg px-3.5 py-2.5 border border-dashed border-emerald-200 text-xs text-emerald-800/80 flex items-center justify-between">
+            <span id="kpiGoalEmptyText">No Goal targets or activity for this scope ($0.00).</span>
+            <span class="font-mono-num font-bold text-emerald-700/70">$0.00</span>
           </div>
-          <div class="bg-white rounded-lg p-3.5 border border-emerald-200/80 shadow-sm">
-            <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-800/70">Goal Variance (Under +)</div>
-            <div id="kpiGoalVariance" class="text-2xl font-extrabold text-emerald-600 mt-1 font-mono-num">$0.00</div>
-            <div id="kpiGoalVarianceSub" class="text-[11px] font-medium text-emerald-600 mt-1">✓ Within monthly target</div>
-          </div>
-          <div class="bg-white rounded-lg p-3.5 border border-emerald-200/80 shadow-sm">
-            <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-800/70">Goal Utilization</div>
-            <div id="kpiGoalUtilization" class="text-2xl font-extrabold text-slate-900 mt-1 font-mono-num">—</div>
-            <div class="w-full bg-emerald-100 h-1.5 rounded-full mt-2 overflow-hidden"><div id="kpiGoalUtilizationBar" class="bg-emerald-600 h-full rounded-full transition-all" style="width: 0%"></div></div>
+
+          <div id="kpiGoalCardsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div class="bg-white rounded-lg p-3.5 border border-emerald-200/80 shadow-sm">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-800/70">Monthly Goal Target</div>
+              <div id="kpiGoalMonthlyTarget" class="text-2xl font-extrabold text-slate-900 mt-1 font-mono-num">$0.00</div>
+              <div id="kpiGoalTargetSub" class="text-[11px] text-slate-400 mt-1 leading-snug">Scheduled Goals (excl. Total Targets)</div>
+            </div>
+            <div class="bg-white rounded-lg p-3.5 border border-emerald-200/80 shadow-sm">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-800/70">Current Goal Actual</div>
+              <div id="kpiGoalCurrentActual" class="text-2xl font-extrabold text-slate-900 mt-1 font-mono-num">$0.00</div>
+              <div id="kpiGoalPriorActualSub" class="text-[11px] text-slate-400 mt-1 leading-snug">Prior Actual: $0.00</div>
+            </div>
+            <div class="bg-white rounded-lg p-3.5 border border-emerald-200/80 shadow-sm">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-800/70">Goal Variance (Under +)</div>
+              <div id="kpiGoalVariance" class="text-2xl font-extrabold text-emerald-600 mt-1 font-mono-num">$0.00</div>
+              <div id="kpiGoalVarianceSub" class="text-[11px] font-medium text-emerald-600 mt-1 leading-snug">✓ Within monthly target</div>
+            </div>
+            <div class="bg-white rounded-lg p-3.5 border border-emerald-200/80 shadow-sm">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-800/70">YTD Goal Actual</div>
+              <div id="kpiGoalYtdActual" class="text-2xl font-extrabold text-slate-900 mt-1 font-mono-num">$0.00</div>
+              <div id="kpiGoalYtdSub" class="text-[11px] text-slate-400 mt-1 leading-snug font-mono-num">Jan–Dec YTD activity</div>
+            </div>
           </div>
         </div>
       </div>
@@ -653,7 +663,7 @@
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
                 <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">App Version</div>
-                <div id="diagAppVersion" class="text-sm font-extrabold font-mono-num text-slate-900 mt-1">v5.1.0</div>
+                <div id="diagAppVersion" class="text-sm font-extrabold font-mono-num text-slate-900 mt-1">v5.2.0</div>
             </div>
             <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
                 <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Environment</div>
@@ -1172,14 +1182,14 @@
   </div>
 
   <!-- SCRIPT ENGINE -->
-  <!-- MODULAR SCRIPT ENGINE v5.1.0 (Classic scripts: GitHub Pages + local file:// compatible) -->
-  <script>window.APP_VERSION = '5.1.0'; window.__ktLoadErrors = []; window.__ktModuleStatus = { ok: false, missing: [], expected: 6, loaded: 0 };</script>
-  <script src="js/state-storage.js?v=5.1.0" onerror="window.__ktLoadErrors.push('js/state-storage.js')"></script>
-  <script src="js/ui-core.js?v=5.1.0" onerror="window.__ktLoadErrors.push('js/ui-core.js')"></script>
-  <script src="js/bva-views.js?v=5.1.0" onerror="window.__ktLoadErrors.push('js/bva-views.js')"></script>
-  <script src="js/ledger.js?v=5.1.0" onerror="window.__ktLoadErrors.push('js/ledger.js')"></script>
-  <script src="js/canvas-structure.js?v=5.1.0" onerror="window.__ktLoadErrors.push('js/canvas-structure.js')"></script>
-  <script src="js/importer.js?v=5.1.0" onerror="window.__ktLoadErrors.push('js/importer.js')"></script>
+  <!-- MODULAR SCRIPT ENGINE v5.2.0 (Classic scripts: GitHub Pages + local file:// compatible) -->
+  <script>window.APP_VERSION = '5.2.0'; window.__ktLoadErrors = []; window.__ktModuleStatus = { ok: false, missing: [], expected: 6, loaded: 0 };</script>
+  <script src="js/state-storage.js?v=5.2.0" onerror="window.__ktLoadErrors.push('js/state-storage.js')"></script>
+  <script src="js/ui-core.js?v=5.2.0" onerror="window.__ktLoadErrors.push('js/ui-core.js')"></script>
+  <script src="js/bva-views.js?v=5.2.0" onerror="window.__ktLoadErrors.push('js/bva-views.js')"></script>
+  <script src="js/ledger.js?v=5.2.0" onerror="window.__ktLoadErrors.push('js/ledger.js')"></script>
+  <script src="js/canvas-structure.js?v=5.2.0" onerror="window.__ktLoadErrors.push('js/canvas-structure.js')"></script>
+  <script src="js/importer.js?v=5.2.0" onerror="window.__ktLoadErrors.push('js/importer.js')"></script>
   <script>
     (function verifyKtModules() {
       var checks = [

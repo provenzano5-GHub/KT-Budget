@@ -1,13 +1,28 @@
 // KTBudget — Budget vs Actual (KPIs, Category View, YTD View & 12-Mo Drilldown)
 
-let kpiScopeState = {
-  operating: 'personal', // 'personal' | 'business' | 'all'
-  goals: 'personal'      // 'personal' | 'business' | 'all'
-};
+const ACTIVE_SCOPE_STORAGE_KEY = 'ktbudget_active_scope';
+let activeScope = (function loadActiveScope() {
+  try {
+    const saved = localStorage.getItem(ACTIVE_SCOPE_STORAGE_KEY);
+    if (saved === 'personal' || saved === 'business' || saved === 'all') return saved;
+  } catch (e) {}
+  return 'personal';
+})();
 
-function setKpiScope(section, scope) {
-  kpiScopeState[section] = scope;
+function setActiveScope(scope) {
+  if (scope !== 'personal' && scope !== 'business' && scope !== 'all') return;
+  activeScope = scope;
+  try {
+    localStorage.setItem(ACTIVE_SCOPE_STORAGE_KEY, activeScope);
+  } catch (e) {}
+
+  // Sync Budget vs Actual table Impact filter with master scope toggle
+  bvaState.impact = activeScope === 'all' ? '' : activeScope;
+  const impEl = document.getElementById('bvaFilterImpact');
+  if (impEl) impEl.value = bvaState.impact;
+
   renderKpis();
+  renderBudgetTable();
 }
 
 function getGroupBucketKey(g) {
@@ -21,6 +36,11 @@ function getGroupBucketKey(g) {
 
 function renderKpis() {
   const priorMo = getPriorMonth(appState.selectedMonth);
+  const [currYear, currMonthStr] = appState.selectedMonth.split('-');
+  const M = parseInt(currMonthStr, 10) || 1;
+  const monthNamesShort = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const monthShort = monthNamesShort[Math.max(0, Math.min(11, M - 1))] || currMonthStr;
+  const moLabel = M === 1 ? '1 mo' : `${M} mos`;
 
   const isNonExpenseGroup = (grpId) => {
       const g = db.groups.find(x => x.Group_ID === grpId);
@@ -33,7 +53,7 @@ function renderKpis() {
       return (g && g.Name ? g.Name : '').toLowerCase().includes('income');
   };
 
-  const makeBucket = () => ({ target: 0, actual: 0, prior: 0, totalTargetPool: 0, groupCount: 0 });
+  const makeBucket = () => ({ target: 0, actual: 0, prior: 0, ytdActual: 0, totalTargetPool: 0, groupCount: 0 });
   const buckets = {
       personalOperating: makeBucket(),
       businessOperating: makeBucket(),
@@ -90,6 +110,9 @@ function renderKpis() {
     const bucket = buckets[getGroupBucketKey(grpObj)];
     if (t.Month === appState.selectedMonth) bucket.actual += amt;
     if (t.Month === priorMo) bucket.prior += amt;
+    if (t.Month && t.Month.startsWith(`${currYear}-`) && t.Month <= appState.selectedMonth) {
+      bucket.ytdActual += amt;
+    }
   });
 
   const combineScope = (pers, biz, scope) => {
@@ -99,6 +122,7 @@ function renderKpis() {
       target: pers.target + biz.target,
       actual: pers.actual + biz.actual,
       prior: pers.prior + biz.prior,
+      ytdActual: pers.ytdActual + biz.ytdActual,
       totalTargetPool: pers.totalTargetPool + biz.totalTargetPool,
       groupCount: pers.groupCount + biz.groupCount
     };
@@ -106,30 +130,43 @@ function renderKpis() {
 
   const scopeLabelMap = { personal: 'Personal', business: 'Business', all: 'All (Personal + Business)' };
 
-  // --- Update Toggle Button Styles ---
+  // --- Master Header Metadata & Segmented Scope Toggle ---
+  const masterMetaEl = document.getElementById('kpiMasterPeriodMeta');
+  if (masterMetaEl) {
+    masterMetaEl.textContent = `• ${monthShort} ${currYear} (YTD: Jan–${monthShort}, ${moLabel})`;
+  }
+
   ['personal', 'business', 'all'].forEach(sc => {
-    const opBtn = document.getElementById(`kpiOpBtn-${sc}`);
-    if (opBtn) {
-      opBtn.className = kpiScopeState.operating === sc
-        ? 'px-2.5 py-1 rounded-md text-[11px] font-bold transition bg-white text-indigo-700 shadow-sm'
-        : 'px-2.5 py-1 rounded-md text-[11px] font-bold transition text-slate-600 hover:text-slate-900';
-    }
-    const gBtn = document.getElementById(`kpiGoalBtn-${sc}`);
-    if (gBtn) {
-      gBtn.className = kpiScopeState.goals === sc
-        ? 'px-2.5 py-1 rounded-md text-[11px] font-bold transition bg-emerald-600 text-white shadow-sm'
-        : 'px-2.5 py-1 rounded-md text-[11px] font-bold transition text-emerald-800 hover:text-emerald-950';
+    const btn = document.getElementById(`kpiScopeBtn-${sc}`);
+    if (btn) {
+      btn.className = activeScope === sc
+        ? 'px-3 py-1 rounded-md text-[11px] font-bold transition bg-white text-indigo-700 shadow-sm'
+        : 'px-3 py-1 rounded-md text-[11px] font-bold transition text-slate-600 hover:text-slate-900';
     }
   });
 
   // --- ROW 1: MONTHLY OPERATING BUDGET ---
-  const opScope = kpiScopeState.operating;
-  const opData = combineScope(buckets.personalOperating, buckets.businessOperating, opScope);
-  const opIncome = opScope === 'personal' ? incomeByImpact.personal : (opScope === 'business' ? incomeByImpact.business : (incomeByImpact.personal + incomeByImpact.business));
-  const opIsEmpty = Math.abs(opData.target) < 0.005 && Math.abs(opData.actual) < 0.005 && Math.abs(opData.prior) < 0.005;
+  const opData = combineScope(buckets.personalOperating, buckets.businessOperating, activeScope);
+  const opIncome = activeScope === 'personal'
+    ? incomeByImpact.personal
+    : (activeScope === 'business' ? incomeByImpact.business : (incomeByImpact.personal + incomeByImpact.business));
+  const opIsEmpty = Math.abs(opData.target) < 0.005
+    && Math.abs(opData.actual) < 0.005
+    && Math.abs(opData.prior) < 0.005
+    && Math.abs(opData.ytdActual) < 0.005;
 
   const opMetaEl = document.getElementById('kpiOpScopeMeta');
-  if (opMetaEl) opMetaEl.textContent = `• ${scopeLabelMap[opScope]} (${opData.groupCount} group${opData.groupCount === 1 ? '' : 's'})`;
+  if (opMetaEl) opMetaEl.textContent = `• ${scopeLabelMap[activeScope]} (${opData.groupCount} group${opData.groupCount === 1 ? '' : 's'})`;
+
+  const opSplitPill = document.getElementById('kpiOpAllSplitPill');
+  if (opSplitPill) {
+    if (activeScope === 'all' && !opIsEmpty) {
+      opSplitPill.textContent = `Personal ${fmtCurrency(buckets.personalOperating.actual)} • Business ${fmtCurrency(buckets.businessOperating.actual)}`;
+      opSplitPill.classList.remove('hidden');
+    } else {
+      opSplitPill.classList.add('hidden');
+    }
+  }
 
   const opGrid = document.getElementById('kpiOpCardsGrid');
   const opEmpty = document.getElementById('kpiOpEmptyStrip');
@@ -138,38 +175,64 @@ function renderKpis() {
     opEmpty.classList.toggle('hidden', !opIsEmpty);
     if (opIsEmpty) {
       const emptyTxt = document.getElementById('kpiOpEmptyText');
-      if (emptyTxt) emptyTxt.textContent = `No ${scopeLabelMap[opScope]} Operating targets or actuals for ${appState.selectedMonth}.`;
+      if (emptyTxt) emptyTxt.textContent = `No ${scopeLabelMap[activeScope]} Operating targets or YTD actuals through ${appState.selectedMonth}.`;
     }
   }
 
   const opVar = opData.target - opData.actual;
   document.getElementById('kpiMonthlyTarget').textContent = fmtCurrency(opData.target);
-  document.getElementById('kpiTargetSub').textContent = `${scopeLabelMap[opScope]} Categories & Group Buffers`;
+  document.getElementById('kpiTargetSub').textContent = `${scopeLabelMap[activeScope]} Categories & Group Buffers`;
   document.getElementById('kpiCurrentActual').textContent = fmtCurrency(opData.actual);
   document.getElementById('kpiPriorActualSub').textContent = `Prior (${priorMo}): ${fmtCurrency(opData.prior)} • Income: ${fmtCurrency(opIncome)}`;
   document.getElementById('kpiVariance').textContent = fmtCurrency(opVar, true);
-  document.getElementById('kpiVariance').className = `text-3xl font-extrabold mt-2 font-mono-num ${opVar < 0 ? 'text-rose-600' : 'text-emerald-600'}`;
-  document.getElementById('kpiVarianceSub').textContent = opData.target === 0 && opData.actual === 0
-    ? 'No monthly target set'
-    : (opVar < 0 ? '⚠ Over operating target' : '✓ Within operating target');
-  document.getElementById('kpiVarianceSub').className = `text-xs font-medium mt-2 ${opVar < 0 ? 'text-rose-600' : 'text-emerald-600'}`;
+  document.getElementById('kpiVariance').className = `text-2xl font-extrabold mt-1 font-mono-num ${opData.target === 0 && Math.abs(opData.actual) < 0.005 ? 'text-slate-700' : (opVar < -0.004 ? 'text-rose-600' : 'text-emerald-600')}`;
 
+  const opVarSubEl = document.getElementById('kpiVarianceSub');
   if (opData.target > 0) {
     const opUtil = Math.round((opData.actual / opData.target) * 100);
-    document.getElementById('kpiUtilization').textContent = opUtil + '%';
-    document.getElementById('kpiUtilizationBar').style.width = Math.max(0, Math.min(opUtil, 100)) + '%';
+    opVarSubEl.textContent = opVar < -0.004
+      ? `⚠ Over operating target (${opUtil}%)`
+      : `✓ Under target (${opUtil}%)`;
+    opVarSubEl.className = `text-[11px] font-medium mt-1 leading-snug ${opVar < -0.004 ? 'text-rose-600' : 'text-emerald-600'}`;
   } else {
-    document.getElementById('kpiUtilization').textContent = '—';
-    document.getElementById('kpiUtilizationBar').style.width = '0%';
+    opVarSubEl.textContent = 'No monthly target set (—)';
+    opVarSubEl.className = 'text-[11px] font-medium mt-1 leading-snug text-slate-500';
   }
 
+  // Operating Card 4: YTD Pace Variance (Under +)
+  const ytdTargetPace = opData.target * M;
+  const ytdPaceVar = ytdTargetPace - opData.ytdActual;
+  const ytdPaceEl = document.getElementById('kpiYtdPaceVariance');
+  const ytdPaceSubEl = document.getElementById('kpiYtdPaceSub');
+  if (opData.target === 0 && Math.abs(opData.ytdActual) < 0.005) {
+    ytdPaceEl.textContent = '$0.00';
+    ytdPaceEl.className = 'text-2xl font-extrabold mt-1 font-mono-num text-slate-700';
+  } else {
+    ytdPaceEl.textContent = fmtCurrency(ytdPaceVar, true);
+    ytdPaceEl.className = `text-2xl font-extrabold mt-1 font-mono-num ${ytdPaceVar < -0.004 ? 'text-rose-600' : 'text-emerald-600'}`;
+  }
+  ytdPaceSubEl.textContent = `YTD: ${fmtCurrency(opData.ytdActual)} / ${fmtCurrency(ytdTargetPace)} pace (${moLabel})`;
+
   // --- ROW 2: GOALS SUMMARY ---
-  const gScope = kpiScopeState.goals;
-  const gData = combineScope(buckets.personalGoals, buckets.businessGoals, gScope);
-  const gIsEmpty = Math.abs(gData.target) < 0.005 && Math.abs(gData.actual) < 0.005 && Math.abs(gData.prior) < 0.005 && Math.abs(gData.totalTargetPool) < 0.005;
+  const gData = combineScope(buckets.personalGoals, buckets.businessGoals, activeScope);
+  const gIsEmpty = Math.abs(gData.target) < 0.005
+    && Math.abs(gData.actual) < 0.005
+    && Math.abs(gData.prior) < 0.005
+    && Math.abs(gData.ytdActual) < 0.005
+    && Math.abs(gData.totalTargetPool) < 0.005;
 
   const gMetaEl = document.getElementById('kpiGoalScopeMeta');
-  if (gMetaEl) gMetaEl.textContent = `• ${scopeLabelMap[gScope]} (${gData.groupCount} goal${gData.groupCount === 1 ? '' : 's'})`;
+  if (gMetaEl) gMetaEl.textContent = `• ${scopeLabelMap[activeScope]} (${gData.groupCount} goal${gData.groupCount === 1 ? '' : 's'})`;
+
+  const gSplitPill = document.getElementById('kpiGoalAllSplitPill');
+  if (gSplitPill) {
+    if (activeScope === 'all' && !gIsEmpty) {
+      gSplitPill.textContent = `Personal ${fmtCurrency(buckets.personalGoals.actual)} • Business ${fmtCurrency(buckets.businessGoals.actual)}`;
+      gSplitPill.classList.remove('hidden');
+    } else {
+      gSplitPill.classList.add('hidden');
+    }
+  }
 
   const poolPill = document.getElementById('kpiGoalTotalPoolPill');
   if (poolPill) {
@@ -188,31 +251,41 @@ function renderKpis() {
     gEmpty.classList.toggle('hidden', !gIsEmpty);
     if (gIsEmpty) {
       const emptyTxt = document.getElementById('kpiGoalEmptyText');
-      if (emptyTxt) emptyTxt.textContent = `No ${scopeLabelMap[gScope]} Goal targets or activity for ${appState.selectedMonth}.`;
+      if (emptyTxt) emptyTxt.textContent = `No ${scopeLabelMap[activeScope]} Goal targets or YTD activity through ${appState.selectedMonth}.`;
     }
   }
 
   const gVar = gData.target - gData.actual;
   document.getElementById('kpiGoalMonthlyTarget').textContent = fmtCurrency(gData.target);
   document.getElementById('kpiGoalTargetSub').textContent = gData.totalTargetPool > 0
-    ? `Scheduled Goals • Excl. Total Targets`
-    : `${scopeLabelMap[gScope]} Monthly Goal Targets`;
+    ? 'Scheduled Goals • Excl. Total Targets'
+    : `${scopeLabelMap[activeScope]} Monthly Goal Targets`;
   document.getElementById('kpiGoalCurrentActual').textContent = fmtCurrency(gData.actual);
   document.getElementById('kpiGoalPriorActualSub').textContent = `Prior (${priorMo}): ${fmtCurrency(gData.prior)}`;
   document.getElementById('kpiGoalVariance').textContent = fmtCurrency(gVar, true);
-  document.getElementById('kpiGoalVariance').className = `text-2xl font-extrabold mt-1 font-mono-num ${gData.target === 0 ? 'text-slate-700' : (gVar < 0 ? 'text-rose-600' : 'text-emerald-600')}`;
-  document.getElementById('kpiGoalVarianceSub').textContent = gData.target === 0
-    ? (gData.totalTargetPool > 0 ? 'Tracked via Total Target balance' : 'No monthly goal schedule')
-    : (gVar < 0 ? '⚠ Over monthly goal target' : '✓ Within monthly goal target');
-  document.getElementById('kpiGoalVarianceSub').className = `text-[11px] font-medium mt-1 ${gData.target === 0 ? 'text-slate-500' : (gVar < 0 ? 'text-rose-600' : 'text-emerald-600')}`;
+  document.getElementById('kpiGoalVariance').className = `text-2xl font-extrabold mt-1 font-mono-num ${gData.target === 0 ? 'text-slate-700' : (gVar < -0.004 ? 'text-rose-600' : 'text-emerald-600')}`;
 
+  const gVarSubEl = document.getElementById('kpiGoalVarianceSub');
   if (gData.target > 0) {
     const gUtil = Math.round((gData.actual / gData.target) * 100);
-    document.getElementById('kpiGoalUtilization').textContent = gUtil + '%';
-    document.getElementById('kpiGoalUtilizationBar').style.width = Math.max(0, Math.min(gUtil, 100)) + '%';
+    gVarSubEl.textContent = gVar < -0.004
+      ? `⚠ Over monthly goal target (${gUtil}%)`
+      : `✓ Within monthly goal target (${gUtil}%)`;
+    gVarSubEl.className = `text-[11px] font-medium mt-1 leading-snug ${gVar < -0.004 ? 'text-rose-600' : 'text-emerald-600'}`;
   } else {
-    document.getElementById('kpiGoalUtilization').textContent = '—';
-    document.getElementById('kpiGoalUtilizationBar').style.width = '0%';
+    gVarSubEl.textContent = gData.totalTargetPool > 0 ? 'Tracked via Total Target balance' : 'No monthly goal schedule';
+    gVarSubEl.className = 'text-[11px] font-medium mt-1 leading-snug text-slate-500';
+  }
+
+  // Goals Card 4: YTD Goal Actual (Option 2A)
+  document.getElementById('kpiGoalYtdActual').textContent = fmtCurrency(gData.ytdActual);
+  const gYtdSubEl = document.getElementById('kpiGoalYtdSub');
+  if (gData.target > 0) {
+    gYtdSubEl.textContent = `vs. ${fmtCurrency(gData.target * M)} scheduled pace (${moLabel})`;
+  } else if (gData.totalTargetPool > 0) {
+    gYtdSubEl.textContent = `Jan–${monthShort} (${moLabel}) • Total Targets: ${fmtCurrency(gData.totalTargetPool)}`;
+  } else {
+    gYtdSubEl.textContent = `Jan–${monthShort} Goal activity (${moLabel})`;
   }
 }
 
@@ -221,7 +294,7 @@ let bvaState = {
   search: '',
   account: '',
   group: '',
-  impact: '',
+  impact: activeScope === 'all' ? '' : activeScope,
   category: '',
   catSortCol: '',
   catSortDir: 'asc',
@@ -270,6 +343,8 @@ function syncBvaFilterDropdowns() {
   accSel.value = curAcc;
   grpSel.value = curGrp;
   catSel.value = curCat;
+  const impSel = document.getElementById('bvaFilterImpact');
+  if (impSel) impSel.value = bvaState.impact;
 }
 
 function updateBvaFilters() {
@@ -286,13 +361,14 @@ function clearBvaFilters() {
   document.getElementById('bvaFilterSearch').value = '';
   document.getElementById('bvaFilterAccount').value = '';
   document.getElementById('bvaFilterGroup').value = '';
+  const syncedImpact = activeScope === 'all' ? '' : activeScope;
   const impEl = document.getElementById('bvaFilterImpact');
-  if (impEl) impEl.value = '';
+  if (impEl) impEl.value = syncedImpact;
   document.getElementById('bvaFilterCategory').value = '';
   bvaState.search = '';
   bvaState.account = '';
   bvaState.group = '';
-  bvaState.impact = '';
+  bvaState.impact = syncedImpact;
   bvaState.category = '';
   bvaState.catSortCol = '';
   bvaState.catSortDir = 'asc';

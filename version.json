@@ -1,13 +1,13 @@
 {
   "app": "KTBudget",
-  "version": "5.1.0",
+  "version": "5.2.0",
   "released": "2026-12-06",
   "storage_key": "ktbudget_data_v2",
   "version_touchpoints": [
     "version.json",
     "index.html"
   ],
-  "notes": "v5.1.0: Added 'Total Target' (total_target) rule type with $0 monthly allocation, cumulative progress meter, remaining balance variance, child schedule compatibility, and Goal Repayment/Inflow toggle (isInflow). Added segregated KPI Summary Headers splitting Operating vs. Goals and Personal vs. Business with independent scope toggles and empty-state collapse.",
+  "notes": "v5.2.0: Unified single master KPI scope toggle (Personal | Business | All) persisted in localStorage (ktbudget_active_scope) with BvA table Impact filter sync; standardized compact visual parity across Operating and Goals KPI strips (with inline Personal/Business breakdown in All mode); replaced Operating Target Utilization card with YTD Pace Variance (Under +) while moving monthly utilization % into Variance subtitles; updated Goals 4th card to YTD Goal Actual with scheduled pace / Total Target context and YTD-aware empty-state collapse.",
   "files": {
     "version.json": {
       "role": "Release version metadata and codebase manifest (upload on Turn 1 of a new chat to plan edits without guessing files)."
@@ -25,7 +25,7 @@
       "role": "Shared dropdown builders (populateDropdowns, updateCategoryDropdown), fmtCurrency, switchTab, month helpers, Total Target helpers (isTotalTargetRule, formatRuleTypeLabel), effective-dated budget math (getEffectiveBudgetRule, getMonthlyTargetCalculation), and renderAll."
     },
     "js/bva-views.js": {
-      "role": "Budget vs Actual tab: segregated 4-bucket KPIs (Operating vs Goals, Personal vs Business with scope toggles), Category View with Total Target cumulative/repayment progress & Impact filter, 12-Month YTD View by Account, and 12-Month drill-down modal."
+      "role": "Budget vs Actual tab: unified master scope toggle (activeScope persisted in ktbudget_active_scope with BvA table Impact sync), compact visual-parity Operating & Goals KPI strips, Operating YTD Pace Variance (Under +), Goals YTD Actual, Category View with Total Target cumulative/repayment progress, 12-Month YTD View by Account, and 12-Month drill-down modal."
     },
     "js/ledger.js": {
       "role": "Transactions Ledger tab: filtering, sorting, rendering (renderLedger), Include toggle, bulk select/edit + single undo (performBulkEdit, undoLastBulkEdit), Transaction CRUD modal, and Split Transaction modal."
