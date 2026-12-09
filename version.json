@@ -1,13 +1,13 @@
 {
   "app": "KTBudget",
-  "version": "5.3.0",
-  "released": "2026-12-07",
+  "version": "5.3.5",
+  "released": "2026-12-09",
   "storage_key": "ktbudget_data_v2",
   "version_touchpoints": [
     "version.json",
     "index.html"
   ],
-  "notes": "v5.3.0: Reordered navigation tabs (Groups & Categories 4th, Accounts & Todos 5th); added standardized in-memory collapsible section cards with inline item counts and smart auto-expand/keep-collapsed controls across Budget vs Actual (KPI open, Summary collapsed), Budget Canvas & Goals (both collapsed), and Groups & Categories (single-column vertical stack, all 3 collapsed); exposed configurable inclusive Backup Warning Thresholds (defaults 6/10/25 changes) with Low < Medium < High validation, Reset to Defaults, live status pill, localStorage + JSON backup persistence, and exit-guard sync on Admin & Backup.",
+  "notes": "v5.3.5: Added persistent split_groups tracking with conservative legacy split migration, dynamic N-row Split Editor (with live Unallocated counter & signed refund math), and 3-path Split Remediation Modal (Absorb into sibling, Open Split Editor, Update Original Total + automatic 2-to-1 singleton collapse); added bounded sticky table headers across all main views plus frozen first column in 12-Month YTD View and numeric cell hover tooltips; added '% of Income' (pct_income) dynamic tax withholding rule type with true Jan-M YTD accrual and Tax Reserve Due readout (BvA & 12-Mo Drill-Down); displayed budget rule Notes in the 12-Month Drill-Down header (plus BvA \ud83d\udcdd hover indicators); added standalone '\u00b1 Flip Sign' bulk pill button in Transactions Ledger with full Undo support and partial-split safety guard.",
   "files": {
     "version.json": {
       "role": "Release version metadata and codebase manifest (upload on Turn 1 of a new chat to plan edits without guessing files)."
@@ -16,22 +16,22 @@
       "role": "HTML shell, header/nav, 7 tab layouts, all modals, window.APP_VERSION definition, ?v= cache-busting links, and partial-load script verifier."
     },
     "styles.css": {
-      "role": "Custom CSS typography, scrollbar hiding, drag-over highlight, and sort-icon classes."
+      "role": "Custom CSS typography, scrollbar hiding, drag-over highlight, sort-icon classes, and sticky table header / YTD frozen-column utilities."
     },
     "js/state-storage.js": {
-      "role": "Global state (db, appState, ledgerState, pendingImports), STORAGE_KEY persistence, backup/restore, configurable Backup Warning Thresholds (defaults 6/10/25 changes, validation, live status pill & exit-guard sync), merchant hints, wipe/reset, demo seeding, schema migration, install shield, multi-tab storage guard, local sandbox badge, diagnostics, version.json check, and initApp."
+      "role": "Global state (db incl. split_groups, appState, ledgerState, pendingImports), STORAGE_KEY persistence, backup/restore, configurable Backup Warning Thresholds, legacy split-group migration & orphan cleanup, pct_income normalization, merchant hints, wipe/reset, demo seeding, install shield, multi-tab storage guard, local sandbox badge, diagnostics, version.json check, and initApp."
     },
     "js/ui-core.js": {
-      "role": "Shared dropdown builders (populateDropdowns, updateCategoryDropdown), collapsible section card state & toggle/expand helpers, fmtCurrency, switchTab, month helpers, Total Target helpers (isTotalTargetRule, formatRuleTypeLabel), effective-dated budget math, and renderAll."
+      "role": "Shared dropdown builders (buildGroupOptionsHtml, populateDropdowns, updateCategoryDropdown), collapsible section card state & toggle/expand helpers, fmtCurrency, switchTab, month helpers, Total Target & % of Income dynamic withholding math (isTotalTargetRule, isPctIncomeRule, getRuleYtdTargetPace, getMonthlyTargetCalculation), and renderAll."
     },
     "js/bva-views.js": {
-      "role": "Budget vs Actual tab: collapsible KPI Dashboard (open by default) with unified master scope toggle (activeScope persisted in ktbudget_active_scope), compact Operating & Goals KPI strips, Operating YTD Pace Variance, Goals YTD Actual; collapsible Summary View (collapsed by default) with inline counts, Category View, 12-Month YTD View by Account, and 12-Month drill-down modal."
+      "role": "Budget vs Actual tab: collapsible KPI Dashboard (open by default) with unified master scope toggle & true % of Income YTD pace; collapsible Summary View (collapsed by default) with inline counts, Category View (Tax Reserve readouts, \ud83d\udcdd note indicators, hover tooltips), 12-Month YTD View with frozen first column, and 12-Month drill-down modal showing Budget Notes & Tax Reserve summary."
     },
     "js/ledger.js": {
-      "role": "Transactions Ledger tab: filtering, sorting, rendering (renderLedger), Include toggle, bulk select/edit + single undo (performBulkEdit, undoLastBulkEdit), Transaction CRUD modal, and Split Transaction modal."
+      "role": "Transactions Ledger tab: filtering, sorting, rendering (with clickable \u2702 split badges), Include toggle, bulk recategorize & \u00b1 Flip Sign pill button with full Undo & partial-split guard, Transaction CRUD modal, dynamic N-row Split Editor, and 3-path Split Remediation modal with automatic singleton collapse."
     },
     "js/canvas-structure.js": {
-      "role": "Accounts & Todos tab, collapsible Budget Canvas & Goals tab (with inline group/category counts, Total Target rules, and Inflow repayment indicators), single-column collapsible Groups & Categories stack (with inline counts), and CRUD modals for Groups, Categories, Accounts, Todos, Budgets, and Goals."
+      "role": "Accounts & Todos tab, collapsible Budget Canvas & Goals tab (supporting Total Target, % of Income withholding rules, and Inflow indicators), single-column collapsible Groups & Categories stack, and CRUD modals for Groups, Categories, Accounts, Todos, Budgets (with % of Income source selector), and Goals."
     },
     "js/importer.js": {
       "role": "Data Importer tab: drag-and-drop bank CSV parser, Weekly AI Sync Packet generator (copyWeeklyAiSyncPacket), JSON staging (stageAiJsonOutput), Rapid-Fire Review table (renderPendingImports, saveAllPendingImports), and Import/AI Prep guide modals."

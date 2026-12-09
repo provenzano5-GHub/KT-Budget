@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=5.3.0" />
+  <link rel="stylesheet" href="styles.css?v=5.3.5" />
 </head>
 <body class="min-h-screen flex flex-col">
 
@@ -27,7 +27,7 @@
           <div class="flex items-center gap-2.5 flex-wrap">
             <h1 class="text-xl font-extrabold tracking-tight text-white">KTBudget 5.0</h1>
             <span id="appVersionBadge" class="px-2.5 py-0.5 text-[11px] font-semibold rounded-full bg-indigo-950/90 text-indigo-300 border border-indigo-700/60">
-              Unified Relational Engine • v5.3.0
+              Unified Relational Engine • v5.3.5
             </span>
             <span id="localSandboxBadge" class="hidden px-2.5 py-0.5 text-[11px] font-extrabold rounded-full bg-amber-400 text-slate-950 border border-amber-300 shadow-sm" title="Running locally — browser storage here is separate from GitHub Pages">
               🧪 LOCAL SANDBOX
@@ -247,8 +247,8 @@
 
         <div id="collapseBody-bva-summary" class="hidden border-t border-slate-100">
           <!-- VIEW 1: CATEGORY VIEW TABLE -->
-          <div id="bvaCategoryViewContainer" class="overflow-x-auto">
-            <table class="w-full text-left border-collapse min-w-[1050px]">
+          <div id="bvaCategoryViewContainer" class="sticky-table-wrap">
+            <table class="sticky-table w-full text-left border-collapse min-w-[1050px]">
               <thead>
                 <tr class="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-400 select-none">
                   <th class="py-3.5 pl-5 pr-3 hover:text-slate-700 transition cursor-pointer" onclick="sortBvaCat('Name')">Group / Category / Goal <span id="bvaCatSort-Name" class="sort-icon">⇕</span></th>
@@ -267,8 +267,8 @@
           </div>
 
           <!-- VIEW 2: YTD VIEW TABLE (ACCOUNT, CATEGORY, MONTHLY TARGET, YTD ACTUAL, JAN-DEC) -->
-          <div id="bvaYtdViewContainer" class="hidden overflow-x-auto">
-            <table class="w-full text-left border-collapse min-w-[1350px]">
+          <div id="bvaYtdViewContainer" class="hidden sticky-table-wrap">
+            <table class="sticky-table ytd-sticky-table w-full text-left border-collapse min-w-[1350px]">
               <thead>
                 <tr id="bvaYtdTableHeadRow" class="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-400 select-none"></tr>
               </thead>
@@ -306,7 +306,7 @@
         <div id="bulkUndoBanner" class="hidden bg-emerald-50 border border-emerald-200 text-emerald-950 px-4 py-3 rounded-lg text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
                 <div id="bulkUndoMessage" class="font-bold text-emerald-900"></div>
-                <div class="text-[11px] text-emerald-700 mt-0.5">Undo restores each edited row's previous Group &amp; Category. Expires if you perform another edit, delete/split a transaction, import data, or reload the app.</div>
+                <div class="text-[11px] text-emerald-700 mt-0.5">Undo restores each edited row's previous Group, Category &amp; Amount. Expires if you perform another edit, delete/split a transaction, import data, or reload the app.</div>
             </div>
             <div class="flex items-center gap-2 shrink-0">
                 <button onclick="undoLastBulkEdit()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 rounded text-[11px] transition shadow-sm">↩ Undo Bulk Edit</button>
@@ -329,6 +329,9 @@
                 <button id="bulkApplyBtn" onclick="performBulkEdit()" disabled class="bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold px-3.5 py-1.5 rounded text-xs transition shadow-sm">
                     Perform bulk edit on all selected rows (0)
                 </button>
+                <button id="bulkFlipSignBtn" onclick="performBulkSignFlip()" disabled class="bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold px-3.5 py-1.5 rounded-full text-xs transition shadow-sm" title="Switch positive/negative sign on all selected rows (keeps rows selected for immediate recategorization)">
+                    ± Flip Sign (0)
+                </button>
             </div>
         </div>
 
@@ -340,8 +343,8 @@
             <select id="filterCategory" class="border border-slate-300 rounded px-3 py-1.5 text-xs shadow-sm" onchange="updateLedgerFilters()"><option value="">All Categories &amp; Goals</option></select>
         </div>
 
-        <div class="overflow-x-auto">
-          <table class="w-full text-left border-collapse min-w-[1000px]">
+        <div class="sticky-table-wrap border border-slate-100 rounded-lg">
+          <table class="sticky-table w-full text-left border-collapse min-w-[1000px]">
             <thead>
               <tr class="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-400 select-none">
                 <th id="ledgerSelectHeader" class="py-3 pl-4 w-12">Inc.</th>
@@ -378,8 +381,8 @@
             </div>
         </div>
         <div id="collapseBody-canvas-std" class="hidden px-5 pb-5 pt-3 border-t border-slate-100">
-          <div class="overflow-x-auto">
-            <table class="w-full text-left border-collapse min-w-[950px]">
+          <div class="sticky-table-wrap">
+            <table class="sticky-table w-full text-left border-collapse min-w-[950px]">
               <thead>
                 <tr class="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-400">
                   <th class="py-3 pl-4">Group (Parent) / Category (Child)</th>
@@ -413,8 +416,8 @@
             </div>
         </div>
         <div id="collapseBody-canvas-goals" class="hidden px-5 pb-5 pt-3 border-t border-emerald-100">
-          <div class="overflow-x-auto">
-            <table class="w-full text-left border-collapse min-w-[950px]">
+          <div class="sticky-table-wrap">
+            <table class="sticky-table-emerald w-full text-left border-collapse min-w-[950px]">
               <thead>
                 <tr class="border-b border-emerald-200 bg-emerald-50/60 text-[11px] font-bold uppercase tracking-wider text-emerald-900">
                   <th class="py-3 pl-4">Goal (Parent) / Category (Child)</th>
@@ -494,8 +497,8 @@
               </div>
           </div>
           <div id="collapseBody-struct-std-groups" class="hidden px-5 pb-5 pt-3 border-t border-slate-100">
-              <div class="overflow-x-auto">
-                  <table class="w-full text-left border-collapse">
+              <div class="sticky-table-wrap">
+                  <table class="sticky-table w-full text-left border-collapse">
                       <thead><tr class="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-400 select-none">
                           <th class="py-2 pl-3 cursor-pointer hover:text-slate-700 transition" onclick="toggleStructureSort('group')">Group Name</th>
                           <th class="py-2">Type</th>
@@ -527,8 +530,8 @@
               </div>
           </div>
           <div id="collapseBody-struct-goal-groups" class="hidden px-5 pb-5 pt-3 border-t border-emerald-100">
-              <div class="overflow-x-auto">
-                  <table class="w-full text-left border-collapse">
+              <div class="sticky-table-wrap">
+                  <table class="sticky-table-emerald w-full text-left border-collapse">
                       <thead><tr class="border-b border-emerald-200 bg-emerald-50/60 text-[10px] font-bold uppercase tracking-wider text-emerald-900 select-none">
                           <th class="py-2 pl-3 cursor-pointer hover:text-emerald-950 transition" onclick="toggleStructureSort('goalGroup')">Goal Name</th>
                           <th class="py-2">Type</th>
@@ -557,8 +560,8 @@
               </div>
           </div>
           <div id="collapseBody-struct-categories" class="hidden px-5 pb-5 pt-3 border-t border-slate-100">
-              <div class="overflow-x-auto">
-                  <table class="w-full text-left border-collapse">
+              <div class="sticky-table-wrap">
+                  <table class="sticky-table w-full text-left border-collapse">
                       <thead><tr class="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-400 select-none">
                           <th class="py-2 pl-3 cursor-pointer hover:text-slate-700 transition" onclick="toggleStructureSort('catName')">
                               Category Name <span id="structSort-catName" class="sort-icon sort-active">▲</span>
@@ -647,8 +650,8 @@
                 </div>
             </div>
             
-            <div class="overflow-x-auto border border-slate-200 rounded-lg">
-                <table class="w-full text-left border-collapse min-w-[850px]">
+            <div class="sticky-table-wrap border border-slate-200 rounded-lg">
+                <table class="sticky-table-slate w-full text-left border-collapse min-w-[850px]">
                     <thead class="bg-slate-100">
                         <tr class="text-[10px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200">
                             <th class="py-3 px-3 w-28">Date</th>
@@ -697,7 +700,7 @@
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
                 <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">App Version</div>
-                <div id="diagAppVersion" class="text-sm font-extrabold font-mono-num text-slate-900 mt-1">v5.3.0</div>
+                <div id="diagAppVersion" class="text-sm font-extrabold font-mono-num text-slate-900 mt-1">v5.3.5</div>
             </div>
             <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
                 <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Environment</div>
@@ -894,13 +897,22 @@
   <div id="drillDownModal" class="fixed inset-0 bg-slate-900/70 hidden items-center justify-center p-4 z-[60]">
     <div class="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl space-y-4 text-xs flex flex-col max-h-[90vh]">
       <div class="flex justify-between items-start border-b border-slate-100 pb-3">
-        <div>
+        <div class="flex-1 pr-3">
           <h3 id="drillDownTitle" class="text-base font-bold text-slate-900 mb-1">12-Month View</h3>
           <div class="flex items-center gap-3 flex-wrap">
             <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Budget: <span id="drillDownBudget" class="text-indigo-600 font-mono-num ml-0.5">$0.00</span></span>
             <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Average: <span id="drillDownAvg" class="text-emerald-600 font-mono-num ml-0.5">$0.00</span></span>
             <span id="drillDownTotalTargetWrap" class="hidden text-[10px] font-bold text-emerald-700 uppercase tracking-wider">Total Target: <span id="drillDownTotalTarget" class="font-mono-num ml-0.5">$0.00</span></span>
-            <button id="drillDownEditBudgetBtn" class="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold px-2.5 py-1 rounded transition ml-2 border border-indigo-100 text-[10px]">✎ Adjust Target</button>
+            <button id="drillDownEditBudgetBtn" class="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold px-2.5 py-1 rounded transition ml-1 border border-indigo-100 text-[10px]">✎ Adjust Target</button>
+          </div>
+          <div id="drillDownTaxReserveWrap" class="hidden mt-2 px-2.5 py-1.5 rounded-lg bg-indigo-50 border border-indigo-200 text-[11px] font-semibold text-indigo-950 flex flex-wrap items-center gap-3 font-mono-num">
+            <span id="drillDownTaxSourceLabel" class="font-sans font-bold text-indigo-700"></span>
+            <span>YTD Accrued: <strong id="drillDownTaxAccrued">$0.00</strong></span>
+            <span>YTD Paid: <strong id="drillDownTaxPaid">$0.00</strong></span>
+            <span id="drillDownTaxReserveStatus">Reserve Due: <strong>$0.00</strong></span>
+          </div>
+          <div id="drillDownNotesBox" class="hidden mt-2 px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] text-slate-700 leading-snug">
+            <span class="font-bold text-slate-500 mr-1">📝 Note:</span><span id="drillDownNotesText"></span>
           </div>
         </div>
         <button onclick="closeDrillDown()" class="text-slate-400 hover:text-rose-600 font-bold text-2xl leading-none">&times;</button>
@@ -1052,36 +1064,87 @@
     </div>
   </div>
 
-  <!-- Split Modal -->
+  <!-- Dynamic N-Row Split Editor Modal -->
   <div id="splitModal" class="fixed inset-0 bg-slate-900/60 hidden items-center justify-center p-4 z-50">
-    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 text-xs">
-      <h3 class="text-base font-bold text-indigo-900 border-b pb-2">✂ Split Transaction (Categories or Goals)</h3>
-      <div class="bg-indigo-50 p-3 rounded-lg border border-indigo-100">
-          <p class="font-bold text-indigo-900" id="splitOrigTitle">Merchant</p>
-          <p class="font-mono-num text-indigo-700">Total: $<span id="splitOrigTotal">0.00</span></p>
+    <div class="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl space-y-4 text-xs flex flex-col max-h-[90vh]">
+      <div class="flex items-center justify-between border-b pb-2.5">
+        <h3 id="splitModalTitle" class="text-base font-bold text-indigo-900">✂ Split Transaction Editor</h3>
+        <button onclick="closeSplitModal()" class="text-slate-400 hover:text-rose-600 font-bold text-2xl leading-none">&times;</button>
       </div>
-      <div class="space-y-2 border border-slate-200 p-3 rounded bg-slate-50">
-          <h4 class="font-bold text-slate-700">Part A (ID-A)</h4>
-          <div class="grid grid-cols-2 gap-2">
-              <select id="splitGrpA" class="w-full border rounded px-3 py-2" onchange="updateCategoryDropdown('splitCatA', this.value)"><option value="" disabled selected>Group A...</option></select>
-              <select id="splitCatA" class="w-full border rounded px-3 py-2"><option value="" disabled selected>Category / Goal A...</option></select>
-          </div>
-          <input id="splitAmtA" type="number" step="0.01" placeholder="Amount A..." class="w-full border rounded px-3 py-2 font-mono-num" oninput="calculateSplitRemainder()" />
+
+      <div class="bg-indigo-50 p-3.5 rounded-xl border border-indigo-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div>
+          <p class="font-bold text-indigo-950 text-xs" id="splitOrigTitle">Merchant</p>
+          <p class="font-mono-num text-indigo-700 text-[11px] mt-0.5">Original Anchor Total: <strong id="splitOrigTotal">$0.00</strong> &nbsp;•&nbsp; Allocated: <strong id="splitAllocatedTotal">$0.00</strong></p>
+        </div>
+        <div id="splitUnallocatedBadge" class="px-3 py-1.5 rounded-lg font-mono-num font-extrabold text-xs bg-amber-100 text-amber-900 border border-amber-300 shrink-0">
+          Unallocated: $0.00
+        </div>
       </div>
-      <div class="space-y-2 border border-slate-200 p-3 rounded bg-slate-50">
-          <h4 class="font-bold text-slate-700">Part B (ID-B)</h4>
-          <div class="grid grid-cols-2 gap-2">
-              <select id="splitGrpB" class="w-full border rounded px-3 py-2" onchange="updateCategoryDropdown('splitCatB', this.value)"><option value="" disabled selected>Group B...</option></select>
-              <select id="splitCatB" class="w-full border rounded px-3 py-2"><option value="" disabled selected>Category / Goal B...</option></select>
-          </div>
-          <div class="flex items-center gap-2 mt-2">
-              <span class="text-slate-500 font-bold flex-1 text-right">Auto-Calculated Remainder:</span>
-              <input id="splitAmtB" type="number" step="0.01" class="w-24 border rounded px-3 py-2 font-mono-num bg-slate-200 text-slate-600 cursor-not-allowed" readonly />
-          </div>
+
+      <div id="splitLinesContainer" class="space-y-2.5 overflow-y-auto pr-1 flex-1"></div>
+
+      <div class="flex items-center justify-between gap-2 pt-2">
+        <button type="button" onclick="addSplitEditorRow()" class="px-3 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-xs transition">+ Add Split Line</button>
+        <span class="text-[11px] text-slate-400">Tip: Click <strong>Fill Rem</strong> on any line to balance to $0.00.</span>
       </div>
-      <div class="flex justify-end gap-2 pt-4 border-t">
-        <button onclick="closeSplitModal()" class="px-3 py-1.5 border rounded hover:bg-slate-50">Cancel</button>
-        <button onclick="processSplitTransaction()" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded font-bold">Process Split</button>
+
+      <div class="flex justify-end gap-2 pt-3 border-t">
+        <button onclick="closeSplitModal()" class="px-3.5 py-2 border rounded-lg hover:bg-slate-50 font-semibold">Cancel</button>
+        <button id="saveSplitBtn" onclick="processSplitTransaction()" disabled class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white rounded-lg font-bold transition shadow-sm">Save Balanced Split</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Split Remediation Modal (Intercepts Split Delete or Amount Edit) -->
+  <div id="splitRemediationModal" class="fixed inset-0 bg-slate-900/70 hidden items-center justify-center p-4 z-[65]">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4 text-xs">
+      <div class="flex items-start justify-between border-b border-slate-100 pb-3">
+        <div>
+          <h3 id="remedTitle" class="text-base font-bold text-rose-900">⚠ Split Balance Remediation Required</h3>
+          <p id="remedSummary" class="text-[11px] text-slate-600 mt-0.5 leading-snug"></p>
+        </div>
+        <button onclick="closeRemediationModal()" class="text-slate-400 hover:text-rose-600 font-bold text-2xl leading-none">&times;</button>
+      </div>
+
+      <div class="bg-amber-50 border border-amber-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2 font-mono-num">
+        <span class="text-slate-700">Original Total: <strong id="remedOrigTotal">$0.00</strong></span>
+        <span class="text-slate-700">Remaining Sum: <strong id="remedNewSum">$0.00</strong></span>
+        <span id="remedDeltaPill" class="px-2.5 py-1 rounded-full bg-rose-100 text-rose-800 border border-rose-300 font-extrabold">Delta: $0.00</span>
+      </div>
+
+      <div class="space-y-2.5">
+        <!-- Path 1: Absorb into remaining sibling -->
+        <div id="remedAbsorbCard" class="border border-indigo-200 bg-indigo-50/40 rounded-xl p-3.5 space-y-2">
+          <div class="font-bold text-indigo-950 text-xs">1. Absorb Delta Into a Remaining Split (Recommended)</div>
+          <select id="remedAbsorbSelect" class="w-full border border-indigo-200 bg-white rounded-lg px-2.5 py-2 text-xs font-medium"></select>
+          <div class="flex items-center justify-between gap-2">
+            <span id="remedCollapseHint" class="text-[10px] text-emerald-700 font-semibold hidden">✓ Will cleanly collapse back into a single transaction.</span>
+            <button id="remedAbsorbBtn" type="button" onclick="remediateAbsorbIntoSibling()" class="ml-auto px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-lg text-xs transition shadow-sm">Apply &amp; Absorb</button>
+          </div>
+        </div>
+
+        <!-- Path 2: Open full Split Editor -->
+        <div class="border border-slate-200 bg-slate-50/70 rounded-xl p-3.5 flex items-center justify-between gap-3">
+          <div>
+            <div class="font-bold text-slate-800 text-xs">2. Open Full Split Editor</div>
+            <p class="text-[11px] text-slate-500 mt-0.5">Re-allocate across multiple lines with a live Unallocated counter.</p>
+          </div>
+          <button type="button" onclick="remediateOpenSplitEditor()" class="px-3.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-lg text-xs transition shrink-0">Open Editor</button>
+        </div>
+
+        <!-- Path 3: Update Original Total (Escape Hatch) -->
+        <div class="border border-amber-200 bg-amber-50/30 rounded-xl p-3.5 flex items-center justify-between gap-3">
+          <div>
+            <div class="font-bold text-amber-950 text-xs">3. Update Original Transaction Total (Escape Hatch)</div>
+            <p id="remedUpdateOrigDesc" class="text-[11px] text-amber-900/80 mt-0.5">Use this if the original charge amount was entered with a typo.</p>
+          </div>
+          <button id="remedUpdateOrigBtn" type="button" onclick="remediateUpdateOriginalTotal()" class="px-3.5 py-1.5 border border-amber-400 bg-white hover:bg-amber-100 text-amber-950 font-bold rounded-lg text-xs transition shrink-0">Update Total</button>
+        </div>
+      </div>
+
+      <div class="flex justify-end pt-2 border-t border-slate-100">
+        <button onclick="closeRemediationModal()" class="px-3.5 py-1.5 border rounded-lg hover:bg-slate-50 font-semibold text-slate-600">Cancel</button>
       </div>
     </div>
   </div>
@@ -1132,13 +1195,14 @@
             <option value="Annual">Annual (divided by 12)</option>
             <option value="Target Month">Target Month (Spread)</option>
             <option value="total_target">Total Target (Balance / Cumulative)</option>
+            <option value="pct_income">% of Income (Tax / Withholding)</option>
           </select>
         </div>
       </div>
 
       <div class="grid grid-cols-2 gap-2">
         <div class="space-y-1">
-          <label class="text-[10px] text-slate-500 font-bold uppercase">Target Value ($)</label>
+          <label id="newBudgAmountLabel" class="text-[10px] text-slate-500 font-bold uppercase">Target Value ($)</label>
           <input id="newBudgAmount" type="number" step="0.01" placeholder="Amount ($)..." class="w-full border rounded px-3 py-2 font-mono-num" />
         </div>
         <div class="space-y-1">
@@ -1158,6 +1222,14 @@
         </div>
       </div>
       <p id="newBudgDateHelp" class="text-[10px] text-slate-400 leading-tight">Leave End Month blank for continuous monthly/annual budgets. Required when spreading a Target Month goal across a date range.</p>
+
+      <div id="budgIncomeSourceBox" class="hidden bg-indigo-50/60 border border-indigo-200 rounded-lg p-3 space-y-1.5">
+        <label class="text-[10px] text-indigo-800 font-bold uppercase">Source Income Group or Category</label>
+        <select id="newBudgSourceScope" class="w-full border border-indigo-200 bg-white rounded px-2.5 py-2 text-xs">
+          <option value="" disabled selected>Select Income Source...</option>
+        </select>
+        <p class="text-[10px] text-indigo-800/80 leading-snug">Calculates monthly target dynamically as <strong>Rate% &times; Monthly Source Income</strong> and tracks <strong>YTD Accrued &minus; YTD Paid = Tax Reserve Due</strong>.</p>
+      </div>
 
       <div id="budgGoalInflowBox" class="hidden bg-emerald-50/60 border border-emerald-200 rounded-lg p-3 space-y-1">
         <label class="flex items-start gap-2 cursor-pointer text-xs font-semibold text-emerald-950 select-none">
@@ -1243,14 +1315,14 @@
   </div>
 
   <!-- SCRIPT ENGINE -->
-  <!-- MODULAR SCRIPT ENGINE v5.3.0 (Classic scripts: GitHub Pages + local file:// compatible) -->
-  <script>window.APP_VERSION = '5.3.0'; window.__ktLoadErrors = []; window.__ktModuleStatus = { ok: false, missing: [], expected: 6, loaded: 0 };</script>
-  <script src="js/state-storage.js?v=5.3.0" onerror="window.__ktLoadErrors.push('js/state-storage.js')"></script>
-  <script src="js/ui-core.js?v=5.3.0" onerror="window.__ktLoadErrors.push('js/ui-core.js')"></script>
-  <script src="js/bva-views.js?v=5.3.0" onerror="window.__ktLoadErrors.push('js/bva-views.js')"></script>
-  <script src="js/ledger.js?v=5.3.0" onerror="window.__ktLoadErrors.push('js/ledger.js')"></script>
-  <script src="js/canvas-structure.js?v=5.3.0" onerror="window.__ktLoadErrors.push('js/canvas-structure.js')"></script>
-  <script src="js/importer.js?v=5.3.0" onerror="window.__ktLoadErrors.push('js/importer.js')"></script>
+  <!-- MODULAR SCRIPT ENGINE v5.3.5 (Classic scripts: GitHub Pages + local file:// compatible) -->
+  <script>window.APP_VERSION = '5.3.5'; window.__ktLoadErrors = []; window.__ktModuleStatus = { ok: false, missing: [], expected: 6, loaded: 0 };</script>
+  <script src="js/state-storage.js?v=5.3.5" onerror="window.__ktLoadErrors.push('js/state-storage.js')"></script>
+  <script src="js/ui-core.js?v=5.3.5" onerror="window.__ktLoadErrors.push('js/ui-core.js')"></script>
+  <script src="js/bva-views.js?v=5.3.5" onerror="window.__ktLoadErrors.push('js/bva-views.js')"></script>
+  <script src="js/ledger.js?v=5.3.5" onerror="window.__ktLoadErrors.push('js/ledger.js')"></script>
+  <script src="js/canvas-structure.js?v=5.3.5" onerror="window.__ktLoadErrors.push('js/canvas-structure.js')"></script>
+  <script src="js/importer.js?v=5.3.5" onerror="window.__ktLoadErrors.push('js/importer.js')"></script>
   <script>
     (function verifyKtModules() {
       var checks = [

@@ -1,6 +1,27 @@
 // KTBudget — Shared Dropdowns, Formatting, Tabs, Budget Math & Master Render
 
 // --- UNIVERSAL ALPHABETICAL DROPDOWN SORTING ---
+function buildGroupOptionsHtml(selectedGroupId = '') {
+    const sortedGroups = [...db.groups].sort((a, b) => {
+        const aGoal = a.Goal === 'Yes' ? 1 : 0;
+        const bGoal = b.Goal === 'Yes' ? 1 : 0;
+        if (aGoal !== bGoal) return aGoal - bGoal;
+        return (a.Name || '').toLowerCase().localeCompare((b.Name || '').toLowerCase());
+    });
+    let stdGrpOpts = '';
+    let goalGrpOpts = '';
+    sortedGroups.forEach(g => {
+        const label = `${g.Goal === 'Yes' ? '🎯 ' : ''}${g.Name} (${g.Impact || 'personal'})`;
+        const sel = g.Group_ID === selectedGroupId ? ' selected' : '';
+        if (g.Goal === 'Yes') goalGrpOpts += `<option value="${g.Group_ID}"${sel}>${label}</option>`;
+        else stdGrpOpts += `<option value="${g.Group_ID}"${sel}>${label}</option>`;
+    });
+    let html = `<option value="" disabled${selectedGroupId ? '' : ' selected'}>Select Group or Goal...</option>`;
+    if (stdGrpOpts) html += `<optgroup label="📁 Standard Budget Groups">${stdGrpOpts}</optgroup>`;
+    if (goalGrpOpts) html += `<optgroup label="🎯 Goal Groups">${goalGrpOpts}</optgroup>`;
+    return html;
+}
+
 function populateDropdowns() {
     const sortedGroups = [...db.groups].sort((a, b) => {
         const aGoal = a.Goal === 'Yes' ? 1 : 0;
@@ -27,21 +48,8 @@ function populateDropdowns() {
     });
     document.getElementById('newBudgCategory').innerHTML = '<option value="" disabled selected>Select Scope (Group or Category)...</option>' + scopeOptions;
 
-    let stdGrpOpts = '';
-    let goalGrpOpts = '';
-    sortedGroups.forEach(g => {
-        const label = `${g.Goal === 'Yes' ? '🎯 ' : ''}${g.Name} (${g.Impact || 'personal'})`;
-        if (g.Goal === 'Yes') goalGrpOpts += `<option value="${g.Group_ID}">${label}</option>`;
-        else stdGrpOpts += `<option value="${g.Group_ID}">${label}</option>`;
-    });
-
-    let grpOptions = '<option value="" disabled selected>Select Group or Goal...</option>';
-    if (stdGrpOpts) grpOptions += `<optgroup label="📁 Standard Budget Groups">${stdGrpOpts}</optgroup>`;
-    if (goalGrpOpts) grpOptions += `<optgroup label="🎯 Goal Groups">${goalGrpOpts}</optgroup>`;
-    
+    const grpOptions = buildGroupOptionsHtml();
     document.getElementById('newTxnGroup').innerHTML = grpOptions;
-    document.getElementById('splitGrpA').innerHTML = grpOptions;
-    document.getElementById('splitGrpB').innerHTML = grpOptions;
     const bulkGrpEl = document.getElementById('bulkEditGroup');
     if (bulkGrpEl) {
         const prevBulkGrp = bulkGrpEl.value;
@@ -210,11 +218,41 @@ function isTotalTargetRule(item) {
     return rType === 'total_target' || rType === 'total target';
 }
 
+function isPctIncomeRule(item) {
+    if (!item) return false;
+    const rType = (item.Rule_Type || item.Type || '').toString().trim().toLowerCase();
+    return rType === 'pct_income' || rType === '% of income';
+}
+
 function formatRuleTypeLabel(ruleType) {
     if (!ruleType) return 'Each Month';
     const norm = ruleType.toString().trim().toLowerCase();
     if (norm === 'total_target' || norm === 'total target') return 'Total Target';
+    if (norm === 'pct_income' || norm === '% of income') return '% of Income';
     return ruleType;
+}
+
+function getPctIncomeSourceLabel(item) {
+    if (!item || !item.Source_Ref_ID) return 'Unlinked Income';
+    if (item.Source_Scope === 'Group') {
+        const g = db.groups.find(x => x.Group_ID === item.Source_Ref_ID);
+        return g ? g.Name : item.Source_Ref_ID;
+    }
+    const c = db.categories.find(x => x.Category_ID === item.Source_Ref_ID);
+    return c ? c.Name : item.Source_Ref_ID;
+}
+
+function getSourceIncomeActual(item, calcMonthStr) {
+    if (!item || !item.Source_Ref_ID || !calcMonthStr) return 0;
+    if (item.Source_Scope === 'Group') {
+        const grpCats = db.group_category.filter(gc => gc.Group_ID === item.Source_Ref_ID).map(gc => gc.Category_ID);
+        return db.transactions
+            .filter(t => t.Include === '1' && t.Month === calcMonthStr && (t.Group_ID === item.Source_Ref_ID || (t.Category_ID && grpCats.includes(t.Category_ID))))
+            .reduce((s, t) => s + (Number(t.Amount) || 0), 0);
+    }
+    return db.transactions
+        .filter(t => t.Include === '1' && t.Month === calcMonthStr && t.Category_ID === item.Source_Ref_ID)
+        .reduce((s, t) => s + (Number(t.Amount) || 0), 0);
 }
 
 function getMonthlyTargetCalculation(item, calcMonthStr) {
@@ -224,8 +262,12 @@ function getMonthlyTargetCalculation(item, calcMonthStr) {
     if (item.Target_Month && calcMonthStr > item.Target_Month) return 0;
 
     const baseAmt = Number(item.Amount !== undefined ? item.Amount : item.Target_Value) || 0;
-    const rType = item.Rule_Type || item.Type || 'Each Month'; 
-    
+    if (isPctIncomeRule(item)) {
+        const srcIncome = Math.max(0, getSourceIncomeActual(item, calcMonthStr));
+        return srcIncome * (baseAmt / 100);
+    }
+
+    const rType = item.Rule_Type || item.Type || 'Each Month';
     if (rType === 'Annual') return baseAmt / 12;
     if (rType === 'Target Month' && item.Start_Month && item.Target_Month) {
         const [sy, sm] = item.Start_Month.split('-').map(Number);
@@ -234,6 +276,22 @@ function getMonthlyTargetCalculation(item, calcMonthStr) {
         return span > 0 ? (baseAmt / span) : 0;
     }
     return baseAmt;
+}
+
+function getRuleYtdTargetPace(item, selectedMonthStr) {
+    if (!item || isTotalTargetRule(item) || !selectedMonthStr) return 0;
+    const [yr, moStr] = selectedMonthStr.split('-');
+    const M = parseInt(moStr, 10) || 1;
+    if (isPctIncomeRule(item)) {
+        let sum = 0;
+        for (let m = 1; m <= M; m++) {
+            const mStr = `${yr}-${String(m).padStart(2, '0')}`;
+            const ruleForMo = getEffectiveBudgetRule(item.Target_Ref_ID, mStr);
+            sum += getMonthlyTargetCalculation(ruleForMo, mStr);
+        }
+        return sum;
+    }
+    return getMonthlyTargetCalculation(item, selectedMonthStr) * M;
 }
 
 function renderAll() {

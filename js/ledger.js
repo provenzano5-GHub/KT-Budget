@@ -40,12 +40,49 @@ function toggleSelectAllVisible(isChecked) {
     renderLedger();
 }
 
+function toCents(val) {
+    return Math.round((parseFloat(val) || 0) * 100);
+}
+
+function fromCents(cents) {
+    return Number((cents / 100).toFixed(2));
+}
+
+function getSplitGroup(splitGroupId) {
+    if (!splitGroupId || !Array.isArray(db.split_groups)) return null;
+    return db.split_groups.find(sg => sg.Split_Group_ID === splitGroupId) || null;
+}
+
+function getSplitSiblings(splitGroupId) {
+    if (!splitGroupId) return [];
+    return db.transactions
+        .map((t, idx) => ({ txn: t, idx }))
+        .filter(item => item.txn.Split_Group_ID === splitGroupId);
+}
+
+function cleanupSplitGroupIfSingleton(splitGroupId) {
+    if (!splitGroupId) return false;
+    const members = getSplitSiblings(splitGroupId);
+    if (members.length <= 1) {
+        members.forEach(m => { delete m.txn.Split_Group_ID; });
+        db.split_groups = (db.split_groups || []).filter(sg => sg.Split_Group_ID !== splitGroupId);
+        return true;
+    }
+    return false;
+}
+
 function updateBulkEditButton() {
-    const btn = document.getElementById('bulkApplyBtn');
-    if (!btn) return;
     const count = bulkSelectedIds.size;
-    btn.textContent = `Perform bulk edit on all selected rows (${count})`;
-    btn.disabled = count === 0;
+    const btn = document.getElementById('bulkApplyBtn');
+    if (btn) {
+        btn.textContent = `Perform bulk edit on all selected rows (${count})`;
+        btn.disabled = count === 0;
+    }
+    const flipBtn = document.getElementById('bulkFlipSignBtn');
+    if (flipBtn) {
+        flipBtn.textContent = `± Flip Sign (${count})`;
+        flipBtn.disabled = count === 0;
+    }
 }
 
 function renderBulkUndoBanner() {
@@ -53,7 +90,11 @@ function renderBulkUndoBanner() {
     const msg = document.getElementById('bulkUndoMessage');
     if (!banner || !msg) return;
     if (lastBulkEditUndo && lastBulkEditUndo.changes.length > 0) {
-        msg.textContent = `✓ Updated ${lastBulkEditUndo.count} transaction${lastBulkEditUndo.count === 1 ? '' : 's'} to [${lastBulkEditUndo.targetLabel}].`;
+        if (lastBulkEditUndo.type === 'sign_flip') {
+            msg.textContent = `✓ Flipped sign (±) on ${lastBulkEditUndo.count} transaction${lastBulkEditUndo.count === 1 ? '' : 's'}. Rows remain selected so you can immediately recategorize them.`;
+        } else {
+            msg.textContent = `✓ Updated ${lastBulkEditUndo.count} transaction${lastBulkEditUndo.count === 1 ? '' : 's'} to [${lastBulkEditUndo.targetLabel}].`;
+        }
         banner.classList.remove('hidden');
     } else {
         banner.classList.add('hidden');
@@ -95,11 +136,69 @@ function performBulkEdit() {
         }
     });
 
-    lastBulkEditUndo = { count: changes.length, targetLabel, changes };
+    lastBulkEditUndo = { type: 'category', count: changes.length, targetLabel, changes, splitGroupChanges: [] };
     bulkSelectedIds.clear();
     document.getElementById('bulkEditGroup').value = '';
     document.getElementById('bulkEditCategory').innerHTML = '<option value="" disabled selected>Select Category / Goal...</option>';
 
+    saveDataToLocal();
+    renderAll();
+    renderBulkUndoBanner();
+}
+
+function performBulkSignFlip() {
+    if (bulkSelectedIds.size === 0) return;
+
+    // Cross-feature safety guard: prevent flipping only a partial subset of a split group
+    const selectedBySplitGroup = new Map();
+    db.transactions.forEach(t => {
+        if (bulkSelectedIds.has(t.Txn_ID) && t.Split_Group_ID) {
+            if (!selectedBySplitGroup.has(t.Split_Group_ID)) selectedBySplitGroup.set(t.Split_Group_ID, []);
+            selectedBySplitGroup.get(t.Split_Group_ID).push(t);
+        }
+    });
+
+    const partialSplitAlerts = [];
+    selectedBySplitGroup.forEach((selectedRows, sgId) => {
+        const allMembers = getSplitSiblings(sgId);
+        if (selectedRows.length !== allMembers.length) {
+            const sg = getSplitGroup(sgId);
+            partialSplitAlerts.push(`${sg ? sg.Merchant : sgId} (${selectedRows.length} of ${allMembers.length} splits selected)`);
+        }
+    });
+
+    if (partialSplitAlerts.length > 0) {
+        return alert(
+            '⚠ Cannot flip sign on partial split transactions without breaking their Original Total anchor:\n\n• ' +
+            partialSplitAlerts.join('\n• ') +
+            '\n\nSelect all siblings in those split group(s) together, or uncheck them before flipping signs.'
+        );
+    }
+
+    if (!confirm(`Flip the sign (+ / -) on ${bulkSelectedIds.size} selected transaction(s)?\n\nRows will remain checked afterward so you can immediately recategorize them.`)) return;
+
+    const changes = [];
+    const splitGroupChanges = [];
+    db.transactions.forEach(t => {
+        if (bulkSelectedIds.has(t.Txn_ID)) {
+            const oldAmt = parseFloat(t.Amount) || 0;
+            const flipped = fromCents(-toCents(oldAmt));
+            changes.push({ Txn_ID: t.Txn_ID, oldAmount: oldAmt });
+            t.Amount = flipped;
+        }
+    });
+
+    selectedBySplitGroup.forEach((_, sgId) => {
+        const sg = getSplitGroup(sgId);
+        if (sg) {
+            const oldOrig = parseFloat(sg.Original_Total) || 0;
+            splitGroupChanges.push({ Split_Group_ID: sgId, oldOriginalTotal: oldOrig });
+            sg.Original_Total = fromCents(-toCents(oldOrig));
+        }
+    });
+
+    lastBulkEditUndo = { type: 'sign_flip', count: changes.length, targetLabel: 'Sign Flip (±)', changes, splitGroupChanges };
+    // Intentionally keep bulkSelectedIds intact for immediate follow-up recategorization
     saveDataToLocal();
     renderAll();
     renderBulkUndoBanner();
@@ -110,10 +209,17 @@ function undoLastBulkEdit() {
     lastBulkEditUndo.changes.forEach(item => {
         const txn = db.transactions.find(t => t.Txn_ID === item.Txn_ID);
         if (txn) {
-            txn.Group_ID = item.oldGroupId;
-            txn.Category_ID = item.oldCategoryId;
+            if (item.oldGroupId !== undefined) txn.Group_ID = item.oldGroupId;
+            if (item.oldCategoryId !== undefined) txn.Category_ID = item.oldCategoryId;
+            if (item.oldAmount !== undefined) txn.Amount = item.oldAmount;
         }
     });
+    if (Array.isArray(lastBulkEditUndo.splitGroupChanges)) {
+        lastBulkEditUndo.splitGroupChanges.forEach(sgc => {
+            const sg = getSplitGroup(sgc.Split_Group_ID);
+            if (sg) sg.Original_Total = sgc.oldOriginalTotal;
+        });
+    }
     clearBulkUndo();
     saveDataToLocal();
     renderAll();
@@ -158,7 +264,15 @@ function renderLedger() {
           GroupName: groupName,
           GroupID: t.Group_ID || '',
           TargetName: targetName,
-          CategoryID: t.Category_ID || ''
+          CategoryID: t.Category_ID || '',
+          SplitBadgeHtml: (() => {
+              if (!t.Split_Group_ID) return '';
+              const siblings = getSplitSiblings(t.Split_Group_ID);
+              const sg = getSplitGroup(t.Split_Group_ID);
+              const pos = siblings.findIndex(s => s.idx === originalIndex) + 1;
+              const origTip = sg ? `Original Total: ${fmtCurrency(sg.Original_Total)} — click to open Split Editor` : 'Click to open Split Editor';
+              return ` <button type="button" onclick="openSplitModal(${originalIndex})" class="ml-1.5 px-1.5 py-0.5 rounded bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[9px] font-bold font-mono-num align-middle transition" title="${origTip}">✂ ${pos}/${siblings.length}</button>`;
+          })()
       };
   });
 
@@ -251,13 +365,15 @@ function renderLedger() {
             <span class="block text-[9px] text-slate-400 mt-0.5">ID: ${t.Txn_ID}</span>
           </td>
           <td class="py-3 font-semibold text-slate-700">${t.AccountName}</td>
-          <td class="py-3 text-slate-800">${t.Merchant}</td>
+          <td class="py-3 text-slate-800">
+            ${t.Merchant}${t.SplitBadgeHtml || ''}
+          </td>
           <td class="py-3">${groupBadge}</td>
           <td class="py-3 text-slate-600 font-medium">${t.TargetName}</td>
-          <td class="py-3 text-right font-mono-num font-bold ${amountColor}">${fmtCurrency(t.Amount)}</td>
+          <td class="py-3 text-right font-mono-num font-bold ${amountColor}" title="Amount: ${fmtCurrency(t.Amount)}">${fmtCurrency(t.Amount)}</td>
           <td class="py-3 pl-2 pr-4 text-right whitespace-nowrap">
              <button onclick="openTransactionModal(${t.originalIndex})" class="text-indigo-600 hover:text-indigo-800 font-bold text-sm mr-2" title="Edit">✎</button>
-             <button onclick="openSplitModal(${t.originalIndex})" class="text-slate-500 hover:text-slate-700 font-bold text-sm mr-2" title="Split">✂</button>
+             <button onclick="openSplitModal(${t.originalIndex})" class="text-slate-500 hover:text-indigo-700 font-bold text-sm mr-2" title="${t.Split_Group_ID ? 'Edit Full Split Group' : 'Split Transaction'}">✂</button>
              <button onclick="deleteTransaction(${t.originalIndex})" class="text-slate-400 hover:text-rose-600 font-bold text-lg leading-none align-middle" title="Delete">&times;</button>
           </td>
         </tr>
@@ -350,14 +466,42 @@ function saveNewTransaction() {
     if (!catId && validGcs.length > 0 && !isGoalGrp) return alert('Please select a Category for this Group.');
 
     if (editingTxnIdx >= 0) {
-        db.transactions[editingTxnIdx].Date = txnDate;
-        db.transactions[editingTxnIdx].Month = txnMonth;
-        db.transactions[editingTxnIdx].Account_ID = acc;
-        db.transactions[editingTxnIdx].Group_ID = grp;
-        db.transactions[editingTxnIdx].Category_ID = catId;
-        db.transactions[editingTxnIdx].Merchant = merchant;
-        db.transactions[editingTxnIdx].Amount = amount;
-        db.transactions[editingTxnIdx].Include = includeVal;
+        const existing = db.transactions[editingTxnIdx];
+        const amountChanged = toCents(existing.Amount) !== toCents(amount);
+
+        // Intercept amount edits on linked split transactions when delta != 0
+        if (existing.Split_Group_ID && amountChanged) {
+            const sg = getSplitGroup(existing.Split_Group_ID);
+            const siblings = getSplitSiblings(existing.Split_Group_ID);
+            if (sg && siblings.length >= 2) {
+                const origCents = toCents(sg.Original_Total);
+                const newSumCents = siblings.reduce((s, item) => s + (item.idx === editingTxnIdx ? toCents(amount) : toCents(item.txn.Amount)), 0);
+                const deltaCents = origCents - newSumCents;
+                if (deltaCents !== 0) {
+                    const pendingEdit = { Date: txnDate, Month: txnMonth, Account_ID: acc, Group_ID: grp, Category_ID: catId, Merchant: merchant, Amount: amount, Include: includeVal };
+                    closeTransactionModal();
+                    openSplitRemediationModal({
+                        mode: 'edit',
+                        splitGroupId: existing.Split_Group_ID,
+                        targetTxnIdx: editingTxnIdx,
+                        pendingEdit,
+                        origCents,
+                        newSumCents,
+                        deltaCents
+                    });
+                    return;
+                }
+            }
+        }
+
+        existing.Date = txnDate;
+        existing.Month = txnMonth;
+        existing.Account_ID = acc;
+        existing.Group_ID = grp;
+        existing.Category_ID = catId;
+        existing.Merchant = merchant;
+        existing.Amount = amount;
+        existing.Include = includeVal;
     } else {
         db.transactions.push({
             Txn_ID: 'T' + Math.floor(Math.random()*10000),
@@ -370,7 +514,43 @@ function saveNewTransaction() {
 }
 
 function deleteTransaction(idx) {
-    if(confirm('Delete transaction?')) {
+    const t = db.transactions[idx];
+    if (!t) return;
+
+    // Intercept deleting a split child that has remaining siblings
+    if (t.Split_Group_ID) {
+        const sg = getSplitGroup(t.Split_Group_ID);
+        const siblings = getSplitSiblings(t.Split_Group_ID);
+        if (sg && siblings.length >= 2) {
+            const origCents = toCents(sg.Original_Total);
+            const remainingCents = siblings
+                .filter(s => s.idx !== idx)
+                .reduce((sum, s) => sum + toCents(s.txn.Amount), 0);
+            const deltaCents = origCents - remainingCents;
+            if (deltaCents !== 0) {
+                openSplitRemediationModal({
+                    mode: 'delete',
+                    splitGroupId: t.Split_Group_ID,
+                    targetTxnIdx: idx,
+                    pendingEdit: null,
+                    origCents,
+                    newSumCents: remainingCents,
+                    deltaCents
+                });
+                return;
+            }
+            if (confirm(`Delete split line (${t.Merchant}, ${fmtCurrency(t.Amount)})?`)) {
+                db.transactions.splice(idx, 1);
+                cleanupSplitGroupIfSingleton(t.Split_Group_ID);
+                bulkSelectedIds.clear();
+                clearBulkUndo();
+                saveDataToLocal(); renderAll();
+            }
+            return;
+        }
+    }
+
+    if (confirm('Delete transaction?')) {
         db.transactions.splice(idx, 1);
         bulkSelectedIds.clear();
         clearBulkUndo();
@@ -378,55 +558,436 @@ function deleteTransaction(idx) {
     }
 }
 
-let splittingTxnIdx = -1;
-function openSplitModal(idx) {
-    splittingTxnIdx = idx;
-    const t = db.transactions[idx];
-    document.getElementById('splitOrigTitle').textContent = t.Merchant + ' (' + t.Date + ', ' + t.Account_ID + ')';
-    document.getElementById('splitOrigTotal').textContent = parseFloat(t.Amount).toFixed(2);
-    
-    document.getElementById('splitGrpA').value = t.Group_ID || '';
-    updateCategoryDropdown('splitCatA', t.Group_ID, t.Category_ID || '');
-    document.getElementById('splitAmtA').value = '';
-    
-    document.getElementById('splitGrpB').value = t.Group_ID || '';
-    updateCategoryDropdown('splitCatB', t.Group_ID, '');
-    document.getElementById('splitAmtB').value = '';
-    
-    document.getElementById('splitModal').classList.remove('hidden'); document.getElementById('splitModal').classList.add('flex');
+// --- SPLIT REMEDIATION MODAL (3-PATH INTERCEPT FLOW) ---
+let pendingRemediation = null;
+
+function describeSplitTarget(txn) {
+    const grp = db.groups.find(g => g.Group_ID === txn.Group_ID);
+    const cat = txn.Category_ID ? db.categories.find(c => c.Category_ID === txn.Category_ID) : null;
+    const gName = grp ? grp.Name : (txn.Group_ID || 'Uncategorized');
+    const cName = cat ? cat.Name : (grp && grp.Goal === 'Yes' ? 'Direct to Goal' : 'Direct');
+    return `${gName} :: ${cName}`;
 }
 
-function calculateSplitRemainder() {
-    if(splittingTxnIdx < 0) return;
-    const origTotal = parseFloat(db.transactions[splittingTxnIdx].Amount) || 0;
-    const partA = parseFloat(document.getElementById('splitAmtA').value) || 0;
-    document.getElementById('splitAmtB').value = Math.max(0, origTotal - partA).toFixed(2);
+function openSplitRemediationModal(ctx) {
+    pendingRemediation = ctx;
+    const sg = getSplitGroup(ctx.splitGroupId);
+    const targetTxn = db.transactions[ctx.targetTxnIdx];
+    const siblings = getSplitSiblings(ctx.splitGroupId);
+    const otherSiblings = siblings.filter(s => s.idx !== ctx.targetTxnIdx);
+
+    const isDelete = ctx.mode === 'delete';
+    document.getElementById('remedTitle').textContent = isDelete
+        ? '⚠ Split Deletion Requires Remediation'
+        : '⚠ Split Amount Change Requires Remediation';
+
+    const targetDesc = describeSplitTarget(targetTxn);
+    document.getElementById('remedSummary').textContent = isDelete
+        ? `Deleting "${targetDesc}" (${fmtCurrency(targetTxn.Amount)}) from ${sg.Merchant} leaves ${fmtCurrency(fromCents(ctx.deltaCents), true)} unallocated against the original ${fmtCurrency(fromCents(ctx.origCents))} charge.`
+        : `Changing "${targetDesc}" from ${fmtCurrency(targetTxn.Amount)} to ${fmtCurrency(ctx.pendingEdit.Amount)} leaves ${fmtCurrency(fromCents(ctx.deltaCents), true)} unallocated against the original ${fmtCurrency(fromCents(ctx.origCents))} charge.`;
+
+    document.getElementById('remedOrigTotal').textContent = fmtCurrency(fromCents(ctx.origCents));
+    document.getElementById('remedNewSum').textContent = fmtCurrency(fromCents(ctx.newSumCents));
+    document.getElementById('remedDeltaPill').textContent = `Unallocated: ${fmtCurrency(fromCents(ctx.deltaCents), true)}`;
+
+    const absorbSel = document.getElementById('remedAbsorbSelect');
+    const actionWord = ctx.deltaCents >= 0 ? 'Add' : 'Subtract';
+    const absDeltaStr = fmtCurrency(Math.abs(fromCents(ctx.deltaCents)));
+    absorbSel.innerHTML = otherSiblings.map(s => {
+        const curCents = toCents(s.txn.Amount);
+        const nextCents = curCents + ctx.deltaCents;
+        const label = describeSplitTarget(s.txn);
+        return `<option value="${s.txn.Txn_ID}">${actionWord} ${absDeltaStr} to ${label} (${fmtCurrency(fromCents(curCents))} → ${fmtCurrency(fromCents(nextCents))})</option>`;
+    }).join('');
+
+    const willCollapse = isDelete && otherSiblings.length === 1;
+    document.getElementById('remedCollapseHint').classList.toggle('hidden', !willCollapse);
+
+    document.getElementById('remedUpdateOrigDesc').textContent =
+        `Update original transaction total from ${fmtCurrency(fromCents(ctx.origCents))} to ${fmtCurrency(fromCents(ctx.newSumCents))}${willCollapse ? ' (reverts remaining item to a standard single transaction).' : '.'}`;
+    document.getElementById('remedUpdateOrigBtn').textContent = `Set Total to ${fmtCurrency(fromCents(ctx.newSumCents))}`;
+
+    document.getElementById('splitRemediationModal').classList.remove('hidden');
+    document.getElementById('splitRemediationModal').classList.add('flex');
 }
 
-function closeSplitModal() { document.getElementById('splitModal').classList.add('hidden'); document.getElementById('splitModal').classList.remove('flex'); }
+function closeRemediationModal() {
+    pendingRemediation = null;
+    document.getElementById('splitRemediationModal').classList.add('hidden');
+    document.getElementById('splitRemediationModal').classList.remove('flex');
+}
 
-function processSplitTransaction() {
-    const orig = db.transactions[splittingTxnIdx];
-    const grpA = document.getElementById('splitGrpA').value;
-    const catA = document.getElementById('splitCatA').value || '';
-    const amtA = parseFloat(document.getElementById('splitAmtA').value);
-    
-    const grpB = document.getElementById('splitGrpB').value;
-    const catB = document.getElementById('splitCatB').value || '';
-    const amtB = parseFloat(document.getElementById('splitAmtB').value);
+function remediateAbsorbIntoSibling() {
+    if (!pendingRemediation) return;
+    const ctx = pendingRemediation;
+    const absorbTxnId = document.getElementById('remedAbsorbSelect').value;
+    const absorbTxn = db.transactions.find(t => t.Txn_ID === absorbTxnId);
+    if (!absorbTxn) return alert('Select a remaining split to absorb the delta.');
 
-    if (!grpA || !grpB || isNaN(amtA) || isNaN(amtB) || (amtA + amtB).toFixed(2) !== parseFloat(orig.Amount).toFixed(2)) {
-        return alert('Please select a Group (or Goal Group) for both parts and ensure amounts equal the original total.');
+    absorbTxn.Amount = fromCents(toCents(absorbTxn.Amount) + ctx.deltaCents);
+
+    if (ctx.mode === 'delete') {
+        db.transactions.splice(ctx.targetTxnIdx, 1);
+        cleanupSplitGroupIfSingleton(ctx.splitGroupId);
+    } else if (ctx.mode === 'edit' && ctx.pendingEdit) {
+        const target = db.transactions[ctx.targetTxnIdx];
+        Object.assign(target, ctx.pendingEdit);
     }
 
-    const txnA = {
-        ...orig, Txn_ID: orig.Txn_ID + '-A', Amount: amtA, Group_ID: grpA, Category_ID: catA
-    };
-    const txnB = {
-        ...orig, Txn_ID: orig.Txn_ID + '-B', Amount: amtB, Group_ID: grpB, Category_ID: catB
-    };
-    
-    db.transactions.splice(splittingTxnIdx, 1, txnA, txnB);
+    bulkSelectedIds.clear();
+    clearBulkUndo();
+    closeRemediationModal();
+    saveDataToLocal();
+    renderAll();
+}
+
+function remediateOpenSplitEditor() {
+    if (!pendingRemediation) return;
+    const ctx = pendingRemediation;
+    const sg = getSplitGroup(ctx.splitGroupId);
+    const siblings = getSplitSiblings(ctx.splitGroupId);
+    if (!sg) return closeRemediationModal();
+
+    const proposedLines = [];
+    siblings.forEach(s => {
+        if (ctx.mode === 'delete' && s.idx === ctx.targetTxnIdx) return;
+        if (ctx.mode === 'edit' && s.idx === ctx.targetTxnIdx && ctx.pendingEdit) {
+            proposedLines.push({
+                Txn_ID: s.txn.Txn_ID,
+                Group_ID: ctx.pendingEdit.Group_ID,
+                Category_ID: ctx.pendingEdit.Category_ID,
+                Amount: ctx.pendingEdit.Amount,
+                Merchant: ctx.pendingEdit.Merchant,
+                Include: ctx.pendingEdit.Include
+            });
+        } else {
+            proposedLines.push({
+                Txn_ID: s.txn.Txn_ID,
+                Group_ID: s.txn.Group_ID || '',
+                Category_ID: s.txn.Category_ID || '',
+                Amount: parseFloat(s.txn.Amount) || 0,
+                Merchant: s.txn.Merchant || sg.Merchant,
+                Include: s.txn.Include || '1'
+            });
+        }
+    });
+
+    closeRemediationModal();
+    openSplitGroupEditor({
+        mode: 'group',
+        splitGroupId: ctx.splitGroupId,
+        sourceTxnIdx: -1,
+        baseTxn: siblings[0].txn,
+        origTotalCents: ctx.origCents,
+        lines: proposedLines
+    });
+}
+
+function remediateUpdateOriginalTotal() {
+    if (!pendingRemediation) return;
+    const ctx = pendingRemediation;
+    const sg = getSplitGroup(ctx.splitGroupId);
+    if (!sg) return closeRemediationModal();
+
+    sg.Original_Total = fromCents(ctx.newSumCents);
+
+    if (ctx.mode === 'delete') {
+        db.transactions.splice(ctx.targetTxnIdx, 1);
+        cleanupSplitGroupIfSingleton(ctx.splitGroupId);
+    } else if (ctx.mode === 'edit' && ctx.pendingEdit) {
+        const target = db.transactions[ctx.targetTxnIdx];
+        Object.assign(target, ctx.pendingEdit);
+    }
+
+    bulkSelectedIds.clear();
+    clearBulkUndo();
+    closeRemediationModal();
+    saveDataToLocal();
+    renderAll();
+}
+
+// --- DYNAMIC N-ROW SPLIT EDITOR ---
+let splitEditorState = null;
+
+function openSplitModal(idx) {
+    const t = db.transactions[idx];
+    if (!t) return;
+
+    if (t.Split_Group_ID) {
+        const sg = getSplitGroup(t.Split_Group_ID);
+        const siblings = getSplitSiblings(t.Split_Group_ID);
+        if (sg && siblings.length >= 2) {
+            openSplitGroupEditor({
+                mode: 'group',
+                splitGroupId: t.Split_Group_ID,
+                sourceTxnIdx: -1,
+                baseTxn: siblings[0].txn,
+                origTotalCents: toCents(sg.Original_Total),
+                lines: siblings.map(s => ({
+                    Txn_ID: s.txn.Txn_ID,
+                    Group_ID: s.txn.Group_ID || '',
+                    Category_ID: s.txn.Category_ID || '',
+                    Amount: parseFloat(s.txn.Amount) || 0,
+                    Merchant: s.txn.Merchant || sg.Merchant,
+                    Include: s.txn.Include || '1'
+                }))
+            });
+            return;
+        }
+    }
+
+    const origCents = toCents(t.Amount);
+    openSplitGroupEditor({
+        mode: 'new',
+        splitGroupId: null,
+        sourceTxnIdx: idx,
+        baseTxn: { ...t },
+        origTotalCents: origCents,
+        lines: [
+            { Txn_ID: '', Group_ID: t.Group_ID || '', Category_ID: t.Category_ID || '', Amount: '', Merchant: t.Merchant, Include: t.Include || '1' },
+            { Txn_ID: '', Group_ID: t.Group_ID || '', Category_ID: '', Amount: '', Merchant: t.Merchant, Include: t.Include || '1' }
+        ]
+    });
+}
+
+function openSplitGroupEditor(stateObj) {
+    splitEditorState = stateObj;
+    const base = stateObj.baseTxn;
+    document.getElementById('splitModalTitle').textContent = stateObj.mode === 'group'
+        ? `✂ Edit Split Group (${stateObj.lines.length} lines)`
+        : '✂ Split Transaction (2 or More Lines)';
+    document.getElementById('splitOrigTitle').textContent = `${base.Merchant} (${base.Date}, ${base.Account_ID})`;
+    document.getElementById('splitOrigTotal').textContent = fmtCurrency(fromCents(stateObj.origTotalCents));
+
+    renderSplitEditorRows();
+    document.getElementById('splitModal').classList.remove('hidden');
+    document.getElementById('splitModal').classList.add('flex');
+}
+
+function closeSplitModal() {
+    splitEditorState = null;
+    document.getElementById('splitModal').classList.add('hidden');
+    document.getElementById('splitModal').classList.remove('flex');
+}
+
+function renderSplitEditorRows() {
+    if (!splitEditorState) return;
+    const container = document.getElementById('splitLinesContainer');
+    const lines = splitEditorState.lines;
+
+    container.innerHTML = lines.map((line, i) => {
+        const letter = String.fromCharCode(65 + (i % 26)) + (i >= 26 ? Math.floor(i / 26) : '');
+        const grpOpts = buildGroupOptionsHtml(line.Group_ID);
+        const amtVal = (line.Amount === '' || line.Amount === null || line.Amount === undefined) ? '' : Number(line.Amount).toFixed(2);
+        const canRemove = lines.length > 1;
+        return `
+          <div class="border border-slate-200 rounded-xl p-3 bg-slate-50/70 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-bold text-slate-700 text-[11px]">Split Line ${letter} ${line.Txn_ID ? `<span class="font-mono-num text-[9px] text-slate-400 font-normal">(${line.Txn_ID})</span>` : ''}</span>
+              <div class="flex items-center gap-2">
+                <button type="button" onclick="fillSplitRowRemainder(${i})" class="px-2 py-0.5 rounded bg-indigo-100 hover:bg-indigo-200 text-indigo-800 font-bold text-[10px] transition" title="Fill remaining unallocated balance into this line">Fill Rem</button>
+                ${canRemove ? `<button type="button" onclick="removeSplitEditorRow(${i})" class="text-slate-400 hover:text-rose-600 font-bold text-base leading-none" title="Remove this line">&times;</button>` : ''}
+              </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+              <select id="splitLineGrp_${i}" class="sm:col-span-4 border border-slate-300 bg-white rounded px-2.5 py-1.5 text-xs" onchange="handleSplitLineGroupChange(${i}, this.value)">${grpOpts}</select>
+              <select id="splitLineCat_${i}" class="sm:col-span-4 border border-slate-300 bg-white rounded px-2.5 py-1.5 text-xs" onchange="handleSplitLineCatChange(${i}, this.value)"></select>
+              <input id="splitLineAmt_${i}" type="number" step="0.01" value="${amtVal}" placeholder="Amount..." class="sm:col-span-4 border border-slate-300 bg-white rounded px-2.5 py-1.5 text-xs font-mono-num text-right font-bold" oninput="handleSplitLineAmtInput(${i}, this.value)" />
+            </div>
+          </div>
+        `;
+    }).join('');
+
+    lines.forEach((line, i) => {
+        updateCategoryDropdown(`splitLineCat_${i}`, line.Group_ID, line.Category_ID || '');
+        const catSel = document.getElementById(`splitLineCat_${i}`);
+        if (catSel && !line.Category_ID && catSel.value) {
+            line.Category_ID = catSel.value;
+        }
+    });
+
+    updateSplitEditorSummary();
+}
+
+function handleSplitLineGroupChange(i, grpId) {
+    if (!splitEditorState || !splitEditorState.lines[i]) return;
+    splitEditorState.lines[i].Group_ID = grpId;
+    splitEditorState.lines[i].Category_ID = '';
+    updateCategoryDropdown(`splitLineCat_${i}`, grpId, '');
+    const catSel = document.getElementById(`splitLineCat_${i}`);
+    if (catSel && catSel.value) splitEditorState.lines[i].Category_ID = catSel.value;
+    updateSplitEditorSummary();
+}
+
+function handleSplitLineCatChange(i, catId) {
+    if (!splitEditorState || !splitEditorState.lines[i]) return;
+    splitEditorState.lines[i].Category_ID = catId || '';
+    updateSplitEditorSummary();
+}
+
+function handleSplitLineAmtInput(i, rawVal) {
+    if (!splitEditorState || !splitEditorState.lines[i]) return;
+    splitEditorState.lines[i].Amount = rawVal === '' ? '' : parseFloat(rawVal);
+    if (splitEditorState.mode === 'new' && splitEditorState.lines.length === 2 && i === 0 && rawVal !== '' && !isNaN(parseFloat(rawVal))) {
+        const remCents = splitEditorState.origTotalCents - toCents(rawVal);
+        splitEditorState.lines[1].Amount = fromCents(remCents);
+        const el2 = document.getElementById(`splitLineAmt_${1}`);
+        if (el2) el2.value = fromCents(remCents).toFixed(2);
+    }
+    updateSplitEditorSummary();
+}
+
+function fillSplitRowRemainder(i) {
+    if (!splitEditorState || !splitEditorState.lines[i]) return;
+    const otherCents = splitEditorState.lines.reduce((sum, l, idx) => idx === i ? sum : sum + toCents(l.Amount), 0);
+    const remCents = splitEditorState.origTotalCents - otherCents;
+    splitEditorState.lines[i].Amount = fromCents(remCents);
+    const el = document.getElementById(`splitLineAmt_${i}`);
+    if (el) el.value = fromCents(remCents).toFixed(2);
+    updateSplitEditorSummary();
+}
+
+function addSplitEditorRow() {
+    if (!splitEditorState) return;
+    const base = splitEditorState.baseTxn;
+    const lastGrp = splitEditorState.lines.length ? splitEditorState.lines[splitEditorState.lines.length - 1].Group_ID : (base.Group_ID || '');
+    splitEditorState.lines.push({
+        Txn_ID: '',
+        Group_ID: lastGrp,
+        Category_ID: '',
+        Amount: '',
+        Merchant: base.Merchant,
+        Include: base.Include || '1'
+    });
+    renderSplitEditorRows();
+}
+
+function removeSplitEditorRow(i) {
+    if (!splitEditorState || splitEditorState.lines.length <= 1) return;
+    splitEditorState.lines.splice(i, 1);
+    renderSplitEditorRows();
+}
+
+function updateSplitEditorSummary() {
+    if (!splitEditorState) return;
+    const lines = splitEditorState.lines;
+    const allocatedCents = lines.reduce((sum, l) => sum + toCents(l.Amount), 0);
+    const unallocCents = splitEditorState.origTotalCents - allocatedCents;
+
+    document.getElementById('splitAllocatedTotal').textContent = fmtCurrency(fromCents(allocatedCents));
+    const badge = document.getElementById('splitUnallocatedBadge');
+    const isBalanced = unallocCents === 0;
+    badge.textContent = isBalanced ? 'Unallocated: $0.00 ✓' : `Unallocated: ${fmtCurrency(fromCents(unallocCents), true)}`;
+    badge.className = isBalanced
+        ? 'px-3 py-1.5 rounded-lg font-mono-num font-extrabold text-xs bg-emerald-100 text-emerald-900 border border-emerald-300 shrink-0'
+        : 'px-3 py-1.5 rounded-lg font-mono-num font-extrabold text-xs bg-rose-100 text-rose-800 border border-rose-300 shrink-0';
+
+    const minLinesOk = splitEditorState.mode === 'group' ? lines.length >= 1 : lines.length >= 2;
+    const allLinesValid = minLinesOk && lines.every(l => {
+        if (!l.Group_ID) return false;
+        const cents = toCents(l.Amount);
+        if (cents === 0) return false;
+        const grp = db.groups.find(g => g.Group_ID === l.Group_ID);
+        const validGcs = db.group_category.filter(gc => gc.Group_ID === l.Group_ID);
+        if (!l.Category_ID && validGcs.length > 0 && !(grp && grp.Goal === 'Yes')) return false;
+        return true;
+    });
+
+    const saveBtn = document.getElementById('saveSplitBtn');
+    if (saveBtn) {
+        saveBtn.disabled = !(isBalanced && allLinesValid);
+        saveBtn.textContent = (splitEditorState.mode === 'group' && lines.length === 1)
+            ? 'Save & Collapse to Single Transaction'
+            : `Save Split (${lines.length} Lines)`;
+    }
+}
+
+function processSplitTransaction() {
+    if (!splitEditorState) return;
+    const state = splitEditorState;
+    const lines = state.lines;
+
+    const allocatedCents = lines.reduce((sum, l) => sum + toCents(l.Amount), 0);
+    if (allocatedCents !== state.origTotalCents) {
+        return alert('Split lines must add up to the exact Original Anchor Total (Unallocated must be $0.00).');
+    }
+
+    const base = state.baseTxn;
+    const baseIdClean = String(base.Txn_ID || ('T' + Math.floor(Math.random() * 10000))).replace(/(?:-[A-Z])+$/, '');
+
+    // Case 1: Editing an existing split group and reduced cleanly to 1 balanced line -> collapse to standard single transaction
+    if (state.mode === 'group' && lines.length === 1) {
+        const firstIdx = db.transactions.findIndex(t => t.Split_Group_ID === state.splitGroupId);
+        const single = lines[0];
+        const collapsedTxn = {
+            ...base,
+            Txn_ID: baseIdClean,
+            Amount: fromCents(toCents(single.Amount)),
+            Group_ID: single.Group_ID,
+            Category_ID: single.Category_ID || '',
+            Merchant: single.Merchant || base.Merchant,
+            Include: single.Include || '1'
+        };
+        delete collapsedTxn.Split_Group_ID;
+
+        db.transactions = db.transactions.filter(t => t.Split_Group_ID !== state.splitGroupId);
+        const insertAt = firstIdx >= 0 ? Math.min(firstIdx, db.transactions.length) : db.transactions.length;
+        db.transactions.splice(insertAt, 0, collapsedTxn);
+        db.split_groups = (db.split_groups || []).filter(sg => sg.Split_Group_ID !== state.splitGroupId);
+
+        bulkSelectedIds.clear();
+        clearBulkUndo();
+        saveDataToLocal(); closeSplitModal(); renderAll(); switchTab('ledger');
+        return;
+    }
+
+    if (lines.length < 2) {
+        return alert('A split transaction requires at least 2 lines.');
+    }
+
+    let sgId = state.splitGroupId;
+    if (!sgId) {
+        sgId = 'SG_' + Math.random().toString(36).substr(2, 7).toUpperCase();
+        if (!Array.isArray(db.split_groups)) db.split_groups = [];
+        db.split_groups.push({
+            Split_Group_ID: sgId,
+            Original_Total: fromCents(state.origTotalCents),
+            Date: base.Date || '',
+            Account_ID: base.Account_ID || '',
+            Merchant: base.Merchant || ''
+        });
+    } else {
+        const sg = getSplitGroup(sgId);
+        if (sg) sg.Original_Total = fromCents(state.origTotalCents);
+    }
+
+    const usedIds = new Set();
+    const newTxns = lines.map((line, i) => {
+        const suffix = String.fromCharCode(65 + (i % 26)) + (i >= 26 ? Math.floor(i / 26) : '');
+        let txnId = line.Txn_ID && !usedIds.has(line.Txn_ID) ? line.Txn_ID : `${baseIdClean}-${suffix}`;
+        while (usedIds.has(txnId)) txnId += 'X';
+        usedIds.add(txnId);
+        return {
+            ...base,
+            Txn_ID: txnId,
+            Amount: fromCents(toCents(line.Amount)),
+            Group_ID: line.Group_ID,
+            Category_ID: line.Category_ID || '',
+            Merchant: line.Merchant || base.Merchant,
+            Include: line.Include || '1',
+            Split_Group_ID: sgId
+        };
+    });
+
+    if (state.mode === 'new') {
+        db.transactions.splice(state.sourceTxnIdx, 1, ...newTxns);
+    } else {
+        const firstIdx = db.transactions.findIndex(t => t.Split_Group_ID === sgId);
+        db.transactions = db.transactions.filter(t => t.Split_Group_ID !== sgId);
+        const insertAt = firstIdx >= 0 ? Math.min(firstIdx, db.transactions.length) : db.transactions.length;
+        db.transactions.splice(insertAt, 0, ...newTxns);
+    }
+
     bulkSelectedIds.clear();
     clearBulkUndo();
     saveDataToLocal(); closeSplitModal(); renderAll(); switchTab('ledger');

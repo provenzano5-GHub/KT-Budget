@@ -6,3 +6,9 @@ body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; back
 .drag-over { border-color: #6c5ce7; background-color: #f5f3ff; }
 .sort-icon { display: inline-block; width: 14px; margin-left: 4px; font-size: 10px; color: #94a3b8; }
 .sort-active { color: #6c5ce7; font-weight: 900; }
+.sticky-table-wrap { max-height: 70vh; overflow: auto; position: relative; }
+.sticky-table thead th { position: sticky; top: 0; z-index: 20; background-color: #f8fafc; box-shadow: inset 0 -1px 0 #e2e8f0; }
+.sticky-table-emerald thead th { position: sticky; top: 0; z-index: 20; background-color: #ecfdf5; box-shadow: inset 0 -1px 0 #a7f3d0; }
+.sticky-table-slate thead th { position: sticky; top: 0; z-index: 20; background-color: #f1f5f9; box-shadow: inset 0 -1px 0 #e2e8f0; }
+.ytd-sticky-table thead th:first-child { position: sticky; left: 0; top: 0; z-index: 30; background-color: #f8fafc; box-shadow: inset -1px -1px 0 #e2e8f0; }
+.ytd-sticky-table tbody td:first-child, .ytd-sticky-table tfoot td:first-child { position: sticky; left: 0; z-index: 10; box-shadow: inset -1px 0 0 #e2e8f0; }

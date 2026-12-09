@@ -53,7 +53,7 @@ function renderKpis() {
       return (g && g.Name ? g.Name : '').toLowerCase().includes('income');
   };
 
-  const makeBucket = () => ({ target: 0, actual: 0, prior: 0, ytdActual: 0, totalTargetPool: 0, groupCount: 0 });
+  const makeBucket = () => ({ target: 0, ytdTargetPace: 0, actual: 0, prior: 0, ytdActual: 0, totalTargetPool: 0, groupCount: 0 });
   const buckets = {
       personalOperating: makeBucket(),
       businessOperating: makeBucket(),
@@ -71,10 +71,12 @@ function renderKpis() {
 
       const groupGc = db.group_category.filter(gc => gc.Group_ID === g.Group_ID);
       let childrenTargetsTotal = 0;
+      let childrenYtdPaceTotal = 0;
 
       groupGc.forEach(gc => {
           const bg = getEffectiveBudgetRule(gc.Category_ID, appState.selectedMonth);
           childrenTargetsTotal += getMonthlyTargetCalculation(bg, appState.selectedMonth);
+          childrenYtdPaceTotal += getRuleYtdTargetPace(bg, appState.selectedMonth);
       });
 
       const grpBg = getEffectiveBudgetRule(g.Group_ID, appState.selectedMonth);
@@ -82,7 +84,9 @@ function renderKpis() {
           bucket.totalTargetPool += Number(grpBg.Amount !== undefined ? grpBg.Amount : grpBg.Target_Value) || 0;
       }
       const grpTarget = getMonthlyTargetCalculation(grpBg, appState.selectedMonth);
+      const grpYtdPace = getRuleYtdTargetPace(grpBg, appState.selectedMonth);
       bucket.target += Math.max(grpTarget, childrenTargetsTotal);
+      bucket.ytdTargetPace += Math.max(grpYtdPace, childrenYtdPaceTotal);
   });
 
   db.transactions.forEach(t => {
@@ -120,6 +124,7 @@ function renderKpis() {
     if (scope === 'business') return biz;
     return {
       target: pers.target + biz.target,
+      ytdTargetPace: pers.ytdTargetPace + biz.ytdTargetPace,
       actual: pers.actual + biz.actual,
       prior: pers.prior + biz.prior,
       ytdActual: pers.ytdActual + biz.ytdActual,
@@ -200,7 +205,7 @@ function renderKpis() {
   }
 
   // Operating Card 4: YTD Pace Variance (Under +)
-  const ytdTargetPace = opData.target * M;
+  const ytdTargetPace = opData.ytdTargetPace;
   const ytdPaceVar = ytdTargetPace - opData.ytdActual;
   const ytdPaceEl = document.getElementById('kpiYtdPaceVariance');
   const ytdPaceSubEl = document.getElementById('kpiYtdPaceSub');
@@ -280,8 +285,8 @@ function renderKpis() {
   // Goals Card 4: YTD Goal Actual (Option 2A)
   document.getElementById('kpiGoalYtdActual').textContent = fmtCurrency(gData.ytdActual);
   const gYtdSubEl = document.getElementById('kpiGoalYtdSub');
-  if (gData.target > 0) {
-    gYtdSubEl.textContent = `vs. ${fmtCurrency(gData.target * M)} scheduled pace (${moLabel})`;
+  if (gData.target > 0 || gData.ytdTargetPace > 0) {
+    gYtdSubEl.textContent = `vs. ${fmtCurrency(gData.ytdTargetPace)} scheduled pace (${moLabel})`;
   } else if (gData.totalTargetPool > 0) {
     gYtdSubEl.textContent = `Jan–${monthShort} (${moLabel}) • Total Targets: ${fmtCurrency(gData.totalTargetPool)}`;
   } else {
@@ -448,11 +453,14 @@ function renderBudgetTable() {
 
       const bg = getEffectiveBudgetRule(gc.Category_ID, appState.selectedMonth);
       const isCatTotalTarget = isTotalTargetRule(bg);
+      const isCatPctIncome = isPctIncomeRule(bg);
       const catTotalTargetAmt = isCatTotalTarget ? (Number(bg.Amount !== undefined ? bg.Amount : bg.Target_Value) || 0) : 0;
       const target = getMonthlyTargetCalculation(bg, appState.selectedMonth);
       const rType = bg ? formatRuleTypeLabel(bg.Rule_Type || bg.Type || 'Each Month') : '-';
       const priorityBadge = (bg && bg.Priority_Type) ? `<span class="mr-1.5 px-1.5 py-0.5 rounded bg-slate-100 text-[9px] uppercase tracking-wider text-slate-500 font-bold">${bg.Priority_Type.substring(0,1)}</span>` : '';
       const impactBadge = (catObj && catObj.Impact === 'business') ? `<span class="ml-1.5 text-[9px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-1 py-0.2 rounded">biz</span>` : '';
+      const catNoteText = (bg && bg.Notes) ? bg.Notes.trim() : '';
+      const catNoteBadge = catNoteText ? `<span class="ml-1.5 cursor-help text-[11px]" title="Note: ${catNoteText.replace(/"/g, '&quot;')}">📝</span>` : '';
 
       const matchTxn = (t) => t.Include === '1' && t.Category_ID === gc.Category_ID && (!acctFilter || t.Account_ID === acctFilter);
       const actual = db.transactions.filter(t => matchTxn(t) && t.Month === appState.selectedMonth).reduce((s, t) => s + (Number(t.Amount) || 0), 0);
@@ -462,7 +470,9 @@ function renderBudgetTable() {
 
       if (acctFilter && actual === 0 && priorActual === 0 && ytdActual === 0) return;
 
-      let variance, meter, varColorClass, varDisplay, meterDisplay, ruleDisplayHtml;
+      let variance, meter, varColorClass, varDisplay, meterDisplay, ruleDisplayHtml, ytdCellHtml;
+      ytdCellHtml = fmtCurrency(ytdActual);
+
       if (isCatTotalTarget) {
         const progressVal = isInflowGoal ? -cumActual : cumActual;
         variance = catTotalTargetAmt - progressVal;
@@ -471,6 +481,21 @@ function renderBudgetTable() {
         varDisplay = `${fmtCurrency(variance)} <span class="text-[9px] text-slate-400 font-normal">rem</span>`;
         meterDisplay = `${meter}%`;
         ruleDisplayHtml = `<span class="px-2 py-0.5 rounded text-[10px] bg-emerald-100 text-emerald-800 font-semibold" title="Total Target Balance: ${fmtCurrency(catTotalTargetAmt)}">Total Target (${fmtCurrency(catTotalTargetAmt)})</span>`;
+      } else if (isCatPctIncome) {
+        const rate = Number(bg.Amount) || 0;
+        const srcLabel = getPctIncomeSourceLabel(bg);
+        const srcIncomeCur = Math.max(0, getSourceIncomeActual(bg, appState.selectedMonth));
+        const ytdAccrued = getRuleYtdTargetPace(bg, appState.selectedMonth);
+        const reserveDue = ytdAccrued - ytdActual;
+        variance = target - actual;
+        meter = ytdAccrued > 0 ? Math.round((ytdActual / ytdAccrued) * 100) : 0;
+        varColorClass = variance < 0 ? 'text-rose-600' : 'text-emerald-600';
+        varDisplay = fmtCurrency(variance, true);
+        meterDisplay = ytdAccrued > 0 ? `<span title="YTD Paid (${fmtCurrency(ytdActual)}) vs YTD Accrued (${fmtCurrency(ytdAccrued)})">${meter}%</span>` : '—';
+        ruleDisplayHtml = `<span class="px-2 py-0.5 rounded text-[10px] bg-indigo-100 text-indigo-800 font-semibold" title="${rate}% of ${srcLabel.replace(/"/g, '&quot;')} (${fmtCurrency(srcIncomeCur)} this mo)">${rate}% of ${srcLabel}</span>`;
+        const reserveColor = reserveDue > 0.004 ? 'text-amber-700' : 'text-emerald-700';
+        const reserveText = reserveDue > 0.004 ? `Res due: ${fmtCurrency(reserveDue)}` : `Paid ahead: ${fmtCurrency(Math.abs(reserveDue))}`;
+        ytdCellHtml = `${fmtCurrency(ytdActual)}<span class="block text-[9px] font-semibold ${reserveColor}" title="YTD Accrued (${fmtCurrency(ytdAccrued)}) minus YTD Paid (${fmtCurrency(ytdActual)})">${reserveText}</span>`;
       } else {
         const effectiveMonthActual = isInflowGoal ? -actual : actual;
         variance = target - effectiveMonthActual;
@@ -489,15 +514,15 @@ function renderBudgetTable() {
       const rowHtml = `
             <tr class="${rowBgClass}">
               <td class="py-2 pl-8 pr-3 text-slate-700 font-medium text-[11px]">
-                ${priorityBadge}<span title="${escapedTooltip}" class="cursor-help border-b border-dotted border-slate-400">${catDisplayName}</span>${impactBadge}
+                ${priorityBadge}<span title="${escapedTooltip}" class="cursor-help border-b border-dotted border-slate-400">${catDisplayName}</span>${impactBadge}${catNoteBadge}
               </td>
               <td class="py-2 px-3">${ruleDisplayHtml}</td>
-              <td class="py-2 px-3 text-right font-mono-num">${fmtCurrency(target)}</td>
-              <td class="py-2 px-3 text-right font-mono-num font-bold text-slate-900">${fmtCurrency(actual)}</td>
-              <td class="py-2 px-3 text-right font-mono-num ${varColorClass}">${varDisplay}</td>
-              <td class="py-2 px-3 text-right font-mono-num text-slate-500">${fmtCurrency(priorActual)}</td>
-              <td class="py-2 px-3 text-right font-mono-num text-indigo-700">${fmtCurrency(ytdActual)}</td>
-              <td class="py-2 px-3 text-center font-mono-num text-slate-500">${meterDisplay}</td>
+              <td class="py-2 px-3 text-right font-mono-num" title="Monthly Target: ${fmtCurrency(target)}">${fmtCurrency(target)}</td>
+              <td class="py-2 px-3 text-right font-mono-num font-bold text-slate-900" title="Current Actual (${appState.selectedMonth}): ${fmtCurrency(actual)}">${fmtCurrency(actual)}</td>
+              <td class="py-2 px-3 text-right font-mono-num ${varColorClass}" title="Variance: ${fmtCurrency(variance, true)}">${varDisplay}</td>
+              <td class="py-2 px-3 text-right font-mono-num text-slate-500" title="Prior Actual (${priorMo}): ${fmtCurrency(priorActual)}">${fmtCurrency(priorActual)}</td>
+              <td class="py-2 px-3 text-right font-mono-num text-indigo-700" title="YTD Actual (${currYear}): ${fmtCurrency(ytdActual)}">${ytdCellHtml}</td>
+              <td class="py-2 px-3 text-center font-mono-num text-slate-500" title="Meter / Progress">${meterDisplay}</td>
               <td class="py-2 pl-3 pr-5 text-right">
                 <button onclick="openDrillDown('Category', '${gc.Category_ID}', '${escapedCatName}')" class="px-2 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded text-[10px] font-semibold transition">[12-Mo]</button>
               </td>
@@ -603,6 +628,20 @@ function renderBudgetTable() {
         <span class="block text-[10px] font-mono-num text-emerald-800 mt-0.5">${fmtCurrency(grpTotalTargetAmt)}</span>`;
       const showCumSub = Math.abs(progressActual - sumChildYtd) > 0.005 || isInflowGoal;
       grpYtdCellHtml = `${fmtCurrency(sumChildYtd)}${showCumSub ? `<span class="block text-[9px] font-normal text-emerald-800" title="Cumulative progress evaluated against Total Target">${isInflowGoal ? 'Repaid' : 'Cum'}: ${fmtCurrency(progressActual)}</span>` : ''}`;
+    } else if (isPctIncomeRule(grpBg)) {
+      const rate = Number(grpBg.Amount) || 0;
+      const srcLabel = getPctIncomeSourceLabel(grpBg);
+      const ytdAccrued = getRuleYtdTargetPace(grpBg, appState.selectedMonth);
+      const reserveDue = ytdAccrued - sumChildYtd;
+      grpVariance = effectiveGroupTarget - sumChildActuals;
+      grpMeter = ytdAccrued > 0 ? Math.round((sumChildYtd / ytdAccrued) * 100) : 0;
+      grpVarColor = grpVariance < 0 ? 'text-rose-600' : 'text-emerald-700';
+      grpVarDisplay = fmtCurrency(grpVariance, true);
+      grpMeterHtml = ytdAccrued > 0 ? `<span title="YTD Paid (${fmtCurrency(sumChildYtd)}) vs YTD Accrued (${fmtCurrency(ytdAccrued)})">${grpMeter}%</span>` : '—';
+      grpRuleHtml = `<span class="inline-flex items-center px-2 py-0.5 rounded bg-indigo-100 text-indigo-900 text-[10px] font-bold">${rate}% of ${srcLabel}</span>`;
+      const reserveColor = reserveDue > 0.004 ? 'text-amber-700' : 'text-emerald-700';
+      const reserveText = reserveDue > 0.004 ? `Res due: ${fmtCurrency(reserveDue)}` : `Paid ahead: ${fmtCurrency(Math.abs(reserveDue))}`;
+      grpYtdCellHtml = `${fmtCurrency(sumChildYtd)}<span class="block text-[9px] font-semibold ${reserveColor}" title="YTD Accrued (${fmtCurrency(ytdAccrued)}) minus YTD Paid (${fmtCurrency(sumChildYtd)})">${reserveText}</span>`;
     } else {
       const effectiveGrpActual = isInflowGoal ? -sumChildActuals : sumChildActuals;
       grpVariance = effectiveGroupTarget - effectiveGrpActual;
@@ -643,19 +682,21 @@ function renderBudgetTable() {
     const inflowBadge = isInflowGoal
         ? `<span class="ml-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 border border-indigo-200" title="Tracks negative/inflow repayments as positive progress">↺ Inflow</span>`
         : '';
+    const grpNoteText = ((grpBg && grpBg.Notes) || g.Description || '').trim();
+    const grpNoteBadge = grpNoteText ? `<span class="ml-1.5 cursor-help text-[11px]" title="Note: ${grpNoteText.replace(/"/g, '&quot;')}">📝</span>` : '';
 
     const groupHeader = `
           <tr class="${goalHeaderClass}">
             <td class="py-3 pl-4 uppercase tracking-wide text-xs">
-                ${goalBadge}${g.Name} <span class="ml-2 text-[9px] font-semibold px-1.5 py-0.5 rounded ${grpImpactClass}">${g.Impact || 'personal'}</span>${inflowBadge}
+                ${goalBadge}${g.Name} <span class="ml-2 text-[9px] font-semibold px-1.5 py-0.5 rounded ${grpImpactClass}">${g.Impact || 'personal'}</span>${inflowBadge}${grpNoteBadge}
             </td>
             <td class="py-3 px-3">${grpRuleHtml}</td>
-            <td class="py-3 px-3 text-right font-mono-num">${fmtCurrency(effectiveGroupTarget)}</td>
-            <td class="py-3 px-3 text-right font-mono-num">${fmtCurrency(sumChildActuals)}</td>
-            <td class="py-3 px-3 text-right font-mono-num ${grpVarColor}">${grpVarDisplay}</td>
-            <td class="py-3 px-3 text-right font-mono-num text-slate-600">${fmtCurrency(sumChildPrior)}</td>
-            <td class="py-3 px-3 text-right font-mono-num text-indigo-800">${grpYtdCellHtml}</td>
-            <td class="py-3 px-3 text-center font-mono-num ${isGoalGrp ? 'text-emerald-900' : 'text-slate-700'}">${grpMeterHtml}</td>
+            <td class="py-3 px-3 text-right font-mono-num" title="Group Monthly Target: ${fmtCurrency(effectiveGroupTarget)}">${fmtCurrency(effectiveGroupTarget)}</td>
+            <td class="py-3 px-3 text-right font-mono-num" title="Group Current Actual (${appState.selectedMonth}): ${fmtCurrency(sumChildActuals)}">${fmtCurrency(sumChildActuals)}</td>
+            <td class="py-3 px-3 text-right font-mono-num ${grpVarColor}" title="Group Variance: ${fmtCurrency(grpVariance, true)}">${grpVarDisplay}</td>
+            <td class="py-3 px-3 text-right font-mono-num text-slate-600" title="Group Prior Actual (${priorMo}): ${fmtCurrency(sumChildPrior)}">${fmtCurrency(sumChildPrior)}</td>
+            <td class="py-3 px-3 text-right font-mono-num text-indigo-800" title="Group YTD Actual (${currYear}): ${fmtCurrency(sumChildYtd)}">${grpYtdCellHtml}</td>
+            <td class="py-3 px-3 text-center font-mono-num ${isGoalGrp ? 'text-emerald-900' : 'text-slate-700'}" title="Group Progress">${grpMeterHtml}</td>
             <td class="py-3 pl-3 pr-5 text-right">
               <button onclick="openDrillDown('Group', '${g.Group_ID}', '${isGoalGrp ? '🎯 GOAL: ' : 'GROUP: '}${escapedGrpName}')" class="px-2 py-1 ${isGoalGrp ? 'bg-emerald-200 hover:bg-emerald-300 text-emerald-950' : 'bg-slate-200 hover:bg-slate-300 text-slate-700'} rounded text-[10px] font-semibold transition">[12-Mo]</button>
             </td>
@@ -910,17 +951,18 @@ function renderBvaYtdTable() {
         const monthStr = `${currYear}-${String(m).padStart(2, '0')}`;
         const isSel = monthStr === appState.selectedMonth;
         const cellColor = mVal === 0 ? 'text-slate-300' : (mVal < 0 ? 'text-emerald-600 font-semibold' : 'text-slate-800');
-        monthCells += `<td class="py-2 px-2.5 text-right font-mono-num ${cellColor} ${isSel ? 'bg-indigo-50/40 font-bold' : ''}">${mVal === 0 ? '-' : fmtCurrency(mVal)}</td>`;
+        monthCells += `<td class="py-2 px-2.5 text-right font-mono-num ${cellColor} ${isSel ? 'bg-indigo-50/40 font-bold' : ''}" title="${r.CategoryName.replace(/"/g, '&quot;')} • ${monthNames[m - 1]} ${currYear}: ${fmtCurrency(mVal)}">${mVal === 0 ? '-' : fmtCurrency(mVal)}</td>`;
       }
 
       const rowBgClass = r.IsGoalGroup ? 'bg-emerald-50/20 hover:bg-emerald-50/60' : 'hover:bg-slate-50';
+      const stickyFirstBg = r.IsGoalGroup ? 'bg-emerald-50' : 'bg-white';
       return `
             <tr class="${rowBgClass}">
-              <td class="py-2 pl-8 pr-3 text-slate-700 font-medium text-[11px] whitespace-nowrap">
+              <td class="py-2 pl-8 pr-3 text-slate-700 font-medium text-[11px] whitespace-nowrap ${stickyFirstBg}">
                 ${priorityBadge}${goalBadge}<span title="${escapedHover}" class="cursor-help border-b border-dotted border-slate-400 hover:text-indigo-700">${r.CategoryName}</span>${impactBadge}
               </td>
-              <td class="py-2 px-3 text-right font-mono-num text-slate-600">${fmtCurrency(r.MonthlyTarget)}</td>
-              <td class="py-2 px-3 text-right font-mono-num font-bold text-indigo-700 bg-slate-50/60">${fmtCurrency(r.YtdActual)}</td>
+              <td class="py-2 px-3 text-right font-mono-num text-slate-600" title="Monthly Target: ${fmtCurrency(r.MonthlyTarget)}">${fmtCurrency(r.MonthlyTarget)}</td>
+              <td class="py-2 px-3 text-right font-mono-num font-bold text-indigo-700 bg-slate-50/60" title="YTD Actual (${currYear}): ${fmtCurrency(r.YtdActual)}">${fmtCurrency(r.YtdActual)}</td>
               ${monthCells}
             </tr>
           `;
@@ -931,7 +973,7 @@ function renderBvaYtdTable() {
       const mSum = acctMonthSums[m];
       const monthStr = `${currYear}-${String(m).padStart(2, '0')}`;
       const isSel = monthStr === appState.selectedMonth;
-      acctMonthCells += `<td class="py-3 px-2.5 text-right font-mono-num ${mSum === 0 ? 'text-slate-400' : 'text-slate-900'} ${isSel ? 'bg-indigo-100/50 text-indigo-950' : ''}">${fmtCurrency(mSum)}</td>`;
+      acctMonthCells += `<td class="py-3 px-2.5 text-right font-mono-num ${mSum === 0 ? 'text-slate-400' : 'text-slate-900'} ${isSel ? 'bg-indigo-100/50 text-indigo-950' : ''}" title="${grp.AccountName.replace(/"/g, '&quot;')} • ${monthNames[m - 1]} ${currYear}: ${fmtCurrency(mSum)}">${fmtCurrency(mSum)}</td>`;
     }
 
     const typeBadge = grp.AccountType
@@ -940,11 +982,11 @@ function renderBvaYtdTable() {
 
     const acctHeaderHtml = `
           <tr class="bg-slate-100 font-bold text-slate-900 border-t-2 border-slate-300">
-            <td class="py-3 pl-4 pr-3 uppercase tracking-wide text-xs whitespace-nowrap">
+            <td class="py-3 pl-4 pr-3 uppercase tracking-wide text-xs whitespace-nowrap bg-slate-100">
               ${grp.AccountName}${typeBadge}
             </td>
-            <td class="py-3 px-3 text-right font-mono-num">${fmtCurrency(acctTargetSum)}</td>
-            <td class="py-3 px-3 text-right font-mono-num text-indigo-900 bg-slate-200/50">${fmtCurrency(acctYtdSum)}</td>
+            <td class="py-3 px-3 text-right font-mono-num" title="Account Monthly Target Sum: ${fmtCurrency(acctTargetSum)}">${fmtCurrency(acctTargetSum)}</td>
+            <td class="py-3 px-3 text-right font-mono-num text-indigo-900 bg-slate-200/50" title="Account YTD Actual: ${fmtCurrency(acctYtdSum)}">${fmtCurrency(acctYtdSum)}</td>
             ${acctMonthCells}
           </tr>
         `;
@@ -963,7 +1005,7 @@ function renderBvaYtdTable() {
 
   tfoot.innerHTML = `
         <tr>
-          <td class="py-3 pl-4 pr-3 uppercase text-[10px] tracking-wider text-slate-500">Grand Totals (Unique Category Targets)</td>
+          <td class="py-3 pl-4 pr-3 uppercase text-[10px] tracking-wider text-slate-500 bg-slate-100">Grand Totals (Unique Category Targets)</td>
           <td class="py-3 px-3 text-right font-mono-num text-slate-900">${fmtCurrency(totTarget)}</td>
           <td class="py-3 px-3 text-right font-mono-num text-indigo-900 bg-slate-200/60">${fmtCurrency(totYtd)}</td>
           ${footMonthCells}
@@ -1052,6 +1094,51 @@ function openDrillDown(scope, refId, displayName) {
             ddTotWrap.classList.remove('hidden');
         } else {
             ddTotWrap.classList.add('hidden');
+        }
+    }
+
+    // Show active budget note / comment in 12-Month Drill-Down header
+    const ddNotesBox = document.getElementById('drillDownNotesBox');
+    const ddNotesText = document.getElementById('drillDownNotesText');
+    if (ddNotesBox && ddNotesText) {
+        const grpObj = scope === 'Group' ? db.groups.find(g => g.Group_ID === refId) : null;
+        const noteStr = ((refRule && refRule.Notes) || (grpObj && grpObj.Description) || '').trim();
+        if (noteStr) {
+            ddNotesText.textContent = noteStr;
+            ddNotesBox.classList.remove('hidden');
+        } else {
+            ddNotesText.textContent = '';
+            ddNotesBox.classList.add('hidden');
+        }
+    }
+
+    // Show Tax Reserve / Escrow readout when rule is % of Income
+    const ddTaxWrap = document.getElementById('drillDownTaxReserveWrap');
+    if (ddTaxWrap) {
+        if (isPctIncomeRule(refRule)) {
+            const rate = Number(refRule.Amount) || 0;
+            const srcLabel = getPctIncomeSourceLabel(refRule);
+            const ytdAccrued = getRuleYtdTargetPace(refRule, appState.selectedMonth);
+            const ytdPaid = scope === 'Group'
+                ? (() => {
+                    const catIds = db.group_category.filter(x => x.Group_ID === refId).map(x => x.Category_ID);
+                    return db.transactions.filter(t => t.Include === '1' && t.Month && t.Month.startsWith(currYear) && t.Month <= appState.selectedMonth && (t.Group_ID === refId || (t.Category_ID && catIds.includes(t.Category_ID)))).reduce((s, t) => s + (Number(t.Amount) || 0), 0);
+                })()
+                : db.transactions.filter(t => t.Include === '1' && t.Category_ID === refId && t.Month && t.Month.startsWith(currYear) && t.Month <= appState.selectedMonth).reduce((s, t) => s + (Number(t.Amount) || 0), 0);
+            const reserveDue = ytdAccrued - ytdPaid;
+
+            document.getElementById('drillDownTaxSourceLabel').textContent = `💰 ${rate}% of ${srcLabel}`;
+            document.getElementById('drillDownTaxAccrued').textContent = fmtCurrency(ytdAccrued);
+            document.getElementById('drillDownTaxPaid').textContent = fmtCurrency(ytdPaid);
+            const resEl = document.getElementById('drillDownTaxReserveStatus');
+            if (reserveDue > 0.004) {
+                resEl.innerHTML = `Reserve Due: <strong class="text-amber-700">${fmtCurrency(reserveDue)}</strong>`;
+            } else {
+                resEl.innerHTML = `Paid Ahead: <strong class="text-emerald-700">+${fmtCurrency(Math.abs(reserveDue))}</strong>`;
+            }
+            ddTaxWrap.classList.remove('hidden');
+        } else {
+            ddTaxWrap.classList.add('hidden');
         }
     }
 

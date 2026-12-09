@@ -3,7 +3,7 @@
 const APP_VERSION = window.APP_VERSION || '0.0.0';
 const STORAGE_KEY = 'ktbudget_data_v2';
 const DEFAULT_BACKUP_THRESHOLDS = { low: 6, medium: 10, high: 25 };
-let db = { groups: [], categories: [], group_category: [], accounts: [], budgets: [], goals: [], todos: [], transactions: [], lastModified: 0, lastBackup: 0, backupThresholds: { ...DEFAULT_BACKUP_THRESHOLDS } };
+let db = { groups: [], categories: [], group_category: [], accounts: [], budgets: [], goals: [], todos: [], transactions: [], split_groups: [], lastModified: 0, lastBackup: 0, backupThresholds: { ...DEFAULT_BACKUP_THRESHOLDS } };
 let appState = { selectedMonth: '2026-10', customMonths: ['2026-10', '2026-09'], show12Mo: false };
 
 let ledgerState = { search: '', month: '', account: '', group: '', category: '', sortCol: 'Date', sortDir: 'desc' };
@@ -364,6 +364,7 @@ function wipeTransactionsOnly() {
 
     if (confirm(`🧹 SMART TRANSACTION WIPE:\n\nThis will remove all ${txnCount} transaction(s) from your ledger so you can load a fresh transaction set.\n\n✓ Preserves all Accounts, Groups, Goal Groups, Categories, Budgets, and Todos.\n✓ Preserves ${ruleCount} unique Merchant -> (Account, Group, Category) mapping hint(s) to assist AI Sync and CSV imports.\n\nProceed with wiping transactions only?`)) {
         db.transactions = [];
+        db.split_groups = [];
         pendingImports = [];
         bulkSelectedIds.clear();
         clearBulkUndo();
@@ -520,6 +521,8 @@ function normalizeAndMigrateDatabase() {
         if (rawRule === 'total target' || rawRule === 'total_target') {
             b.Rule_Type = 'total_target';
             b.Target_Month = '';
+        } else if (rawRule === '% of income' || rawRule === 'pct_income') {
+            b.Rule_Type = 'pct_income';
         }
         if (!b.Start_Month && b.Rule_Type !== 'total_target') b.Start_Month = appState.selectedMonth;
     });
@@ -549,6 +552,50 @@ function normalizeAndMigrateDatabase() {
     db.todos.forEach((td, i) => {
         if (!td.Todo_ID) td.Todo_ID = 'TD_' + (i + 1);
         if (td.Completed === undefined) td.Completed = '0';
+    });
+
+    if (!Array.isArray(db.split_groups)) db.split_groups = [];
+
+    // Conservative one-time migration for legacy -A/-B split rows without Split_Group_ID
+    const legacyClusters = new Map();
+    db.transactions.forEach(t => {
+        if (t.Split_Group_ID || !t.Txn_ID) return;
+        const m = String(t.Txn_ID).match(/^(.+?)(?:-[A-Z])+$/);
+        if (!m) return;
+        const clusterKey = `${m[1]}||${t.Date || ''}||${t.Account_ID || ''}`;
+        if (!legacyClusters.has(clusterKey)) legacyClusters.set(clusterKey, []);
+        legacyClusters.get(clusterKey).push(t);
+    });
+    legacyClusters.forEach((rows) => {
+        if (rows.length < 2) return;
+        const sumCents = rows.reduce((s, r) => s + Math.round((parseFloat(r.Amount) || 0) * 100), 0);
+        const sgId = 'SG_' + Math.random().toString(36).substr(2, 7).toUpperCase();
+        db.split_groups.push({
+            Split_Group_ID: sgId,
+            Original_Total: Number((sumCents / 100).toFixed(2)),
+            Date: rows[0].Date || '',
+            Account_ID: rows[0].Account_ID || '',
+            Merchant: rows[0].Merchant || ''
+        });
+        rows.forEach(r => { r.Split_Group_ID = sgId; });
+    });
+
+    // Clean up any orphaned split_groups with < 2 remaining child transactions
+    const validSplitGroupIds = new Set();
+    db.split_groups = db.split_groups.filter(sg => {
+        if (!sg || !sg.Split_Group_ID) return false;
+        const members = db.transactions.filter(t => t.Split_Group_ID === sg.Split_Group_ID);
+        if (members.length < 2) {
+            members.forEach(t => { delete t.Split_Group_ID; });
+            return false;
+        }
+        validSplitGroupIds.add(sg.Split_Group_ID);
+        return true;
+    });
+    db.transactions.forEach(t => {
+        if (t.Split_Group_ID && !validSplitGroupIds.has(t.Split_Group_ID)) {
+            delete t.Split_Group_ID;
+        }
     });
 
     db.backupThresholds = getBackupThresholds();
@@ -658,7 +705,7 @@ function reloadDataFromStorage() {
         const parsedDb = JSON.parse(localData);
         db = {
             groups: [], categories: [], group_category: [], accounts: [],
-            budgets: [], goals: [], todos: [], transactions: [],
+            budgets: [], goals: [], todos: [], transactions: [], split_groups: [],
             ...parsedDb
         };
         normalizeAndMigrateDatabase();
@@ -729,7 +776,7 @@ async function initApp() {
           const parsedDb = JSON.parse(localData); 
           db = { 
               groups: [], categories: [], group_category: [], accounts: [], 
-              budgets: [], goals: [], todos: [], transactions: [], 
+              budgets: [], goals: [], todos: [], transactions: [], split_groups: [], 
               ...parsedDb 
           };
           normalizeAndMigrateDatabase();

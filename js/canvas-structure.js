@@ -101,13 +101,22 @@ function renderUnifiedCanvasRows(isGoalSection) {
         ? `<button onclick="openBudgetModal(${catBgIdx}, ${isGoalSection})" class="ml-1.5 px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[9px] font-bold hover:bg-indigo-100" title="View all ${catHist.length} effective-dated rules">🕒 ${catHist.length} rules</button>`
         : '';
 
-      const cAmt = catBg ? (Number(catBg.Amount) || 0) : 0;
-      sumChildBaseAmounts += cAmt;
-
       const cIsTotal = isTotalTargetRule(catBg);
+      const cIsPct = isPctIncomeRule(catBg);
+      const cAmt = catBg ? (Number(catBg.Amount) || 0) : 0;
+      const cCalcCurMo = cIsPct ? getMonthlyTargetCalculation(catBg, appState.selectedMonth) : cAmt;
+      sumChildBaseAmounts += cCalcCurMo;
+
       const cRule = catBg
-        ? (cIsTotal ? '<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-[10px]">Total Target</span>' : formatRuleTypeLabel(catBg.Rule_Type || catBg.Type || 'Each Month'))
+        ? (cIsTotal
+            ? '<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-[10px]">Total Target</span>'
+            : (cIsPct
+                ? `<span class="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 font-bold text-[10px]">${cAmt}% of ${getPctIncomeSourceLabel(catBg)}</span>`
+                : formatRuleTypeLabel(catBg.Rule_Type || catBg.Type || 'Each Month')))
         : '<span class="text-slate-300 italic">No Rule</span>';
+      const cAmtDisplayHtml = cIsPct
+        ? `${cAmt}%<span class="block text-[9px] text-indigo-600 font-normal">(${fmtCurrency(cCalcCurMo)}/mo)</span>`
+        : fmtCurrency(cAmt);
       const cPrio = catBg && catBg.Priority_Type ? catBg.Priority_Type : '-';
       const cImpact = catObj.Impact || g.Impact || 'personal';
       const cImpBadge = cImpact === 'business' ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-600';
@@ -137,7 +146,7 @@ function renderUnifiedCanvasRows(isGoalSection) {
                 ${cPrio !== '-' ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-bold">${cPrio}</span>` : ''}
               </td>
               <td class="py-2.5 text-slate-600 font-medium">${cRule}${catHistBadge}</td>
-              <td class="py-2.5 text-right font-mono-num font-semibold ${cAmt > 0 ? 'text-slate-900' : 'text-slate-400'}">${fmtCurrency(cAmt)}</td>
+              <td class="py-2.5 text-right font-mono-num font-semibold ${cAmt > 0 ? 'text-slate-900' : 'text-slate-400'}">${cAmtDisplayHtml}</td>
               <td class="py-2.5 text-center text-xs text-slate-500 font-mono-num">${cStartEnd}</td>
               <td class="py-2.5 text-slate-500 text-[11px]">${accBadge}${cNotes}</td>
               <td class="py-2.5 pl-2 pr-4 text-right whitespace-nowrap">${editBtnHtml}</td>
@@ -147,13 +156,21 @@ function renderUnifiedCanvasRows(isGoalSection) {
 
     // Parent (Group or Goal) Header Row
     const gIsTotal = isTotalTargetRule(grpBg);
+    const gIsPct = isPctIncomeRule(grpBg);
     const gAmt = grpBg ? (Number(grpBg.Amount) || 0) : 0;
-    const effectiveDisplayAmt = gAmt > 0 ? gAmt : sumChildBaseAmounts;
+    const gCalcCurMo = gIsPct ? getMonthlyTargetCalculation(grpBg, appState.selectedMonth) : gAmt;
+    const effectiveDisplayAmt = gAmt > 0 ? gCalcCurMo : sumChildBaseAmounts;
     const amtSubLabel = gIsTotal
       ? '<span class="block text-[9px] text-emerald-700 font-normal">(Total balance • $0/mo)</span>'
-      : ((gAmt === 0 && sumChildBaseAmounts > 0) ? '<span class="block text-[9px] text-slate-400 font-normal">(Sum of children)</span>' : '');
+      : (gIsPct
+          ? `<span class="block text-[9px] text-indigo-700 font-normal">(${gAmt}% this mo)</span>`
+          : ((gAmt === 0 && sumChildBaseAmounts > 0) ? '<span class="block text-[9px] text-slate-400 font-normal">(Sum of children)</span>' : ''));
     const gRule = grpBg
-      ? (gIsTotal ? '<span class="px-2 py-0.5 rounded bg-emerald-200/80 text-emerald-950 font-bold text-[10px]">Total Target</span>' : formatRuleTypeLabel(grpBg.Rule_Type || grpBg.Type || 'Each Month'))
+      ? (gIsTotal
+          ? '<span class="px-2 py-0.5 rounded bg-emerald-200/80 text-emerald-950 font-bold text-[10px]">Total Target</span>'
+          : (gIsPct
+              ? `<span class="px-2 py-0.5 rounded bg-indigo-100 text-indigo-800 font-bold text-[10px]">${gAmt}% of ${getPctIncomeSourceLabel(grpBg)}</span>`
+              : formatRuleTypeLabel(grpBg.Rule_Type || grpBg.Type || 'Each Month')))
       : `<span class="text-slate-400 font-normal">${g.Type || 'Group Container'}</span>`;
     const gPrio = grpBg && grpBg.Priority_Type ? grpBg.Priority_Type : '';
     const gImpact = g.Impact || 'personal';
@@ -618,14 +635,52 @@ function handleBudgetScopeChange() {
     }
 }
 
+function buildIncomeSourceDropdown(selectedVal = '') {
+    const sel = document.getElementById('newBudgSourceScope');
+    if (!sel) return;
+    const sortedGroups = [...db.groups].sort((a, b) => (a.Name || '').toLowerCase().localeCompare((b.Name || '').toLowerCase()));
+    const incomeGroups = sortedGroups.filter(g => (g.Name || '').toLowerCase().includes('income'));
+    const otherGroups = sortedGroups.filter(g => !(g.Name || '').toLowerCase().includes('income'));
+
+    const renderGroupOpts = (grps) => {
+        let out = '';
+        grps.forEach(g => {
+            out += `<option value="Group|${g.Group_ID}" class="font-bold">📁 GROUP: ${g.Name}</option>`;
+            const cats = db.group_category
+                .filter(gc => gc.Group_ID === g.Group_ID)
+                .map(gc => db.categories.find(c => c.Category_ID === gc.Category_ID))
+                .filter(Boolean)
+                .sort((a, b) => (a.Name || '').toLowerCase().localeCompare((b.Name || '').toLowerCase()));
+            cats.forEach(c => {
+                out += `<option value="Category|${c.Category_ID}">&nbsp;&nbsp;&nbsp;↳ ${c.Name} (${g.Name})</option>`;
+            });
+        });
+        return out;
+    };
+
+    let html = '<option value="" disabled selected>Select Income Group or Category...</option>';
+    if (incomeGroups.length) html += `<optgroup label="💰 Income Groups & Categories">${renderGroupOpts(incomeGroups)}</optgroup>`;
+    if (otherGroups.length) html += `<optgroup label="📁 Other Groups & Categories">${renderGroupOpts(otherGroups)}</optgroup>`;
+    sel.innerHTML = html;
+    if (selectedVal) sel.value = selectedVal;
+}
+
 function toggleBudgetTargetDate() {
     const type = document.getElementById('newBudgType').value;
     const isTotal = type === 'total_target';
+    const isPct = type === 'pct_income';
     const startInput = document.getElementById('newBudgStartMonth');
     const endInput = document.getElementById('newBudgDate');
     const startLabel = document.getElementById('newBudgStartLabel');
     const endLabel = document.getElementById('newBudgEndLabel');
     const helpEl = document.getElementById('newBudgDateHelp');
+    const amtLabel = document.getElementById('newBudgAmountLabel');
+    const amtInput = document.getElementById('newBudgAmount');
+    const srcBox = document.getElementById('budgIncomeSourceBox');
+
+    if (srcBox) srcBox.classList.toggle('hidden', !isPct);
+    if (amtLabel) amtLabel.textContent = isPct ? 'Withholding Rate (%)' : 'Target Value ($)';
+    if (amtInput) amtInput.placeholder = isPct ? 'e.g. 22 for 22%...' : 'Amount ($)...';
 
     if (isTotal) {
         endInput.value = '';
@@ -638,6 +693,14 @@ function toggleBudgetTargetDate() {
         if (startLabel) startLabel.textContent = 'Start Month (Optional)';
         if (endLabel) endLabel.textContent = 'End Month (Not Used)';
         if (helpEl) helpEl.textContent = 'Total Target stores a cumulative goal balance with $0.00/mo schedule. End Month is disabled; leave Start Month blank to track all-time activity.';
+    } else if (isPct) {
+        endInput.disabled = false;
+        endInput.classList.remove('bg-slate-100', 'cursor-not-allowed', 'opacity-60');
+        startInput.required = true;
+        if (!startInput.value) startInput.value = appState.selectedMonth;
+        if (startLabel) startLabel.textContent = 'Start Month';
+        if (endLabel) endLabel.textContent = 'End Month (Optional)';
+        if (helpEl) helpEl.textContent = 'Set Start Month to Jan (e.g. 2026-01) for full-year YTD tax accrual. Log quarterly IRS/State payments to this category; keep savings moves as Transfers.';
     } else {
         endInput.disabled = false;
         endInput.classList.remove('bg-slate-100', 'cursor-not-allowed', 'opacity-60');
@@ -685,6 +748,7 @@ function openBudgetModal(idx = -1, isGoalContext = null, preselectScopeVal = '')
         ? (isGoalContext ? 'Edit Goal Target Rule' : 'Edit Budget Target Rule')
         : (isGoalContext ? 'Add Goal Target Rule' : 'Add Budget Target Rule');
 
+    buildIncomeSourceDropdown('');
     if (idx >= 0 && db.budgets[idx]) {
         const b = db.budgets[idx];
         const scopeVal = `${b.Scope_Level}|${b.Target_Ref_ID}`;
@@ -693,10 +757,13 @@ function openBudgetModal(idx = -1, isGoalContext = null, preselectScopeVal = '')
         }
         document.getElementById('newBudgCategory').value = scopeVal;
         document.getElementById('newBudgPriority').value = b.Priority_Type || 'Want';
-        document.getElementById('newBudgType').value = isTotalTargetRule(b) ? 'total_target' : (b.Rule_Type || b.Type || 'Each Month');
+        document.getElementById('newBudgType').value = isTotalTargetRule(b) ? 'total_target' : (isPctIncomeRule(b) ? 'pct_income' : (b.Rule_Type || b.Type || 'Each Month'));
         document.getElementById('newBudgAmount').value = b.Amount;
         document.getElementById('newBudgStartMonth').value = isTotalTargetRule(b) ? (b.Start_Month || '') : (b.Start_Month || appState.selectedMonth);
         document.getElementById('newBudgDate').value = isTotalTargetRule(b) ? '' : (b.Target_Month || '');
+        if (isPctIncomeRule(b) && b.Source_Scope && b.Source_Ref_ID) {
+            buildIncomeSourceDropdown(`${b.Source_Scope}|${b.Source_Ref_ID}`);
+        }
 
         const grp = b.Scope_Level === 'Group' ? db.groups.find(g => g.Group_ID === b.Target_Ref_ID) : null;
         document.getElementById('newBudgAccount').value = b.Linked_Account || (grp && grp.Linked_Account ? grp.Linked_Account : '');
@@ -752,7 +819,7 @@ function renderBudgetModalHistory(refId, currentIdx, isGoalContext) {
         const range = `${h.Start_Month || '?'} → ${h.Target_Month || 'Continuous'}`;
         return `
               <div class="flex items-center justify-between gap-2 px-2 py-1 rounded ${isCurrent ? 'bg-indigo-100/80 font-bold text-indigo-950' : 'bg-white border border-slate-200 text-slate-700'}">
-                <span class="font-mono-num text-[11px]">${range}: <strong>${fmtCurrency(h.Amount)}</strong> (${formatRuleTypeLabel(h.Rule_Type || 'Each Month')})</span>
+                <span class="font-mono-num text-[11px]">${range}: <strong>${isPctIncomeRule(h) ? `${h.Amount}%` : fmtCurrency(h.Amount)}</strong> (${isPctIncomeRule(h) ? `% of ${getPctIncomeSourceLabel(h)}` : formatRuleTypeLabel(h.Rule_Type || 'Each Month')})</span>
                 <span class="shrink-0 flex items-center gap-2">
                   ${isCurrent ? '<span class="text-[9px] uppercase text-indigo-700">Editing</span>' : `<button type="button" onclick="openBudgetModal(${h.origIdx}, ${Boolean(isGoalContext)})" class="text-indigo-600 hover:underline font-bold text-[10px]">Edit</button>`}
                   <button type="button" onclick="deleteBudgetFromModal(${h.origIdx}, '${refId}', ${Boolean(isGoalContext)})" class="text-slate-400 hover:text-rose-600 font-bold text-sm leading-none">&times;</button>
@@ -788,10 +855,17 @@ function saveBudget() {
     const notes = document.getElementById('newBudgNotes').value.trim();
     
     const isTotal = bType === 'total_target';
+    const isPct = bType === 'pct_income';
+    const srcVal = isPct ? (document.getElementById('newBudgSourceScope')?.value || '') : '';
     if (!scopeVal || !prio || !bType || isNaN(amt) || (!isTotal && !sMo)) return alert('Fill all required target fields.');
     if (bType === 'Target Month' && !tMo) return alert('Please select an End/Target Month when using the "Target Month (Spread)" rule.');
+    if (isPct) {
+        if (amt <= 0 || amt > 100) return alert('Enter a withholding rate percentage between 0.01 and 100.');
+        if (!srcVal) return alert('Please select the Source Income Group or Category for this % of Income rule.');
+    }
 
     const [scopeLevel, targetRef] = scopeVal.split('|');
+    const [srcScope, srcRef] = srcVal ? srcVal.split('|') : ['', ''];
 
     if (scopeLevel === 'Group') {
         const grp = db.groups.find(g => g.Group_ID === targetRef);
@@ -813,6 +887,8 @@ function saveBudget() {
         Amount: amt,
         Start_Month: isTotal ? (sMo || '') : sMo,
         Target_Month: isTotal ? '' : tMo,
+        Source_Scope: isPct ? srcScope : '',
+        Source_Ref_ID: isPct ? srcRef : '',
         Linked_Account: acc,
         Notes: notes
     };
