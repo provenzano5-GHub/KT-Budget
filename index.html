@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=5.4.0" />
+  <link rel="stylesheet" href="styles.css?v=5.5.0" />
 </head>
 <body class="min-h-screen flex flex-col">
 
@@ -27,7 +27,7 @@
           <div class="flex items-center gap-2.5 flex-wrap">
             <h1 class="text-xl font-extrabold tracking-tight text-white">KTBudget 5.0</h1>
             <span id="appVersionBadge" class="px-2.5 py-0.5 text-[11px] font-semibold rounded-full bg-indigo-950/90 text-indigo-300 border border-indigo-700/60">
-              Unified Relational Engine • v5.4.0
+              Unified Relational Engine • v5.5.0
             </span>
             <span id="localSandboxBadge" class="hidden px-2.5 py-0.5 text-[11px] font-extrabold rounded-full bg-amber-400 text-slate-950 border border-amber-300 shadow-sm" title="Running locally — browser storage here is separate from GitHub Pages">
               🧪 LOCAL SANDBOX
@@ -546,9 +546,10 @@
           <div id="collapseHeader-struct-std-groups" onclick="toggleCollapsibleSection('struct-std-groups')" aria-expanded="false" class="px-5 py-4 flex items-center justify-between flex-wrap gap-3 cursor-pointer hover:bg-slate-50/70 transition select-none">
               <div>
                   <h2 class="text-base font-bold text-slate-900">📁 Standard Budget Groups <span id="count-struct-std-groups" class="text-xs text-slate-400 font-semibold font-mono-num ml-1">(0)</span></h2>
-                  <p class="text-[11px] text-slate-500 mt-0.5">Ongoing expense &amp; income group containers (alpha-sorted).</p>
+                  <p class="text-[11px] text-slate-500 mt-0.5">Ongoing Expense, Income, and Transfer group containers (child Categories inherit their Group's Class).</p>
               </div>
-              <div class="flex items-center gap-2 shrink-0">
+              <div class="flex items-center gap-2 shrink-0 flex-wrap">
+                  <button type="button" onclick="event.stopPropagation(); openClassGuideModal()" class="px-2.5 py-1.5 border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded text-[11px] font-bold transition" title="How to organize Expense, Income, Transfer classes & Goal modes">? Class &amp; Goals Guide</button>
                   <button onclick="event.stopPropagation(); expandCollapsibleSection('struct-std-groups'); toggleStructureSort('group')" class="px-2.5 py-1.5 border border-slate-200 bg-slate-50 hover:bg-slate-100 rounded text-[11px] font-bold text-slate-700 transition">
                       Sort <span id="structSort-group" class="text-indigo-600 font-extrabold">▲</span>
                   </button>
@@ -563,6 +564,7 @@
                   <table class="sticky-table w-full text-left border-collapse">
                       <thead><tr class="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-400 select-none">
                           <th class="py-2 pl-3 cursor-pointer hover:text-slate-700 transition" onclick="toggleStructureSort('group')">Group Name</th>
+                          <th class="py-2">Class</th>
                           <th class="py-2">Type</th>
                           <th class="py-2">Impact</th>
                           <th class="py-2">Budgeted</th>
@@ -596,6 +598,7 @@
                   <table class="sticky-table-emerald w-full text-left border-collapse">
                       <thead><tr class="border-b border-emerald-200 bg-emerald-50/60 text-[10px] font-bold uppercase tracking-wider text-emerald-900 select-none">
                           <th class="py-2 pl-3 cursor-pointer hover:text-emerald-950 transition" onclick="toggleStructureSort('goalGroup')">Goal Name</th>
+                          <th class="py-2">Goal Mode</th>
                           <th class="py-2">Type</th>
                           <th class="py-2">Impact</th>
                           <th class="py-2">Budgeted</th>
@@ -762,7 +765,7 @@
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
                 <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">App Version</div>
-                <div id="diagAppVersion" class="text-sm font-extrabold font-mono-num text-slate-900 mt-1">v5.4.0</div>
+                <div id="diagAppVersion" class="text-sm font-extrabold font-mono-num text-slate-900 mt-1">v5.5.0</div>
             </div>
             <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
                 <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Environment</div>
@@ -956,6 +959,80 @@
     </div>
   </div>
 
+  <!-- Group Class & Goal Modes Guide Modal -->
+  <div id="classGuideModal" class="fixed inset-0 bg-slate-900/70 hidden items-center justify-center p-4 z-[70]">
+    <div class="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl space-y-4 text-xs max-h-[90vh] overflow-y-auto relative">
+      <div class="flex items-start justify-between border-b border-slate-100 pb-3">
+        <div>
+          <h3 class="text-lg font-extrabold text-slate-900">How to Organize Your Group Classes &amp; Goals</h3>
+          <p class="text-[11px] text-slate-500 mt-0.5">Every child Category inherits its Parent Group's <strong>Class</strong>, so you can rename groups freely without breaking KTBudget's math.</p>
+        </div>
+        <button onclick="closeClassGuideModal()" class="text-slate-400 hover:text-rose-600 font-bold text-2xl leading-none">&times;</button>
+      </div>
+
+      <div class="space-y-2.5">
+        <h4 class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">1. The 3 Group Classes</h4>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div class="border border-indigo-200 bg-indigo-50/40 rounded-xl p-3 space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="font-extrabold text-indigo-950 text-xs">Expense</span>
+              <span class="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[9px] font-bold">Default</span>
+            </div>
+            <p class="text-[11px] text-slate-700 leading-snug">Everyday bills, groceries, discretionary spending, estimated taxes, and all <strong>🎯 Goal Groups</strong>.</p>
+            <p class="text-[10px] text-indigo-900/80"><strong>Variance:</strong> Target &minus; Actual (under = green). Feeds Operating KPIs (or Goals Summary if <code>Goal = Yes</code>).</p>
+          </div>
+          <div class="border border-emerald-200 bg-emerald-50/40 rounded-xl p-3 space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="font-extrabold text-emerald-950 text-xs">Income</span>
+              <span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[9px] font-bold">Inflows</span>
+            </div>
+            <p class="text-[11px] text-slate-700 leading-snug">Paychecks, pensions, Social Security, retirement withdrawals, and business revenue.</p>
+            <p class="text-[10px] text-emerald-900/80"><strong>Variance:</strong> Actual &minus; Target (earning more = green). Unlocks optional <strong>Tax Withheld ($)</strong> and feeds <strong>🧾 YTD Tax Summary</strong>.</p>
+          </div>
+          <div class="border border-slate-200 bg-slate-50 rounded-xl p-3 space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="font-extrabold text-slate-800 text-xs">Transfer</span>
+              <span class="px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 text-[9px] font-bold">Neutral</span>
+            </div>
+            <p class="text-[11px] text-slate-700 leading-snug">Credit card payments, checking-to-savings moves, and internal transfers between your own accounts.</p>
+            <p class="text-[10px] text-slate-600"><strong>Variance:</strong> Neutral (<code>—</code>). Excluded from Operating expenses and Income so moving cash never double-counts.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="space-y-2.5">
+        <h4 class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">2. The 3 Goal Tracking Modes (For <code class="font-mono-num">Class = Expense</code>, <code class="font-mono-num">Goal = Yes</code>)</h4>
+        <div class="space-y-2">
+          <div class="border border-slate-200 rounded-lg p-3 bg-white">
+            <div class="font-bold text-slate-900 text-xs">Spending Cap / Project <span class="text-[10px] font-normal text-slate-500">(e.g., New House Projects, Salon Remodel)</span></div>
+            <p class="text-[11px] text-slate-600 mt-0.5">Positive project outlays against a budget cap. Staying under target shows <strong>green</strong>; exceeding the cap shows <strong>red</strong>.</p>
+          </div>
+          <div class="border border-emerald-200 rounded-lg p-3 bg-emerald-50/30">
+            <div class="font-bold text-emerald-950 text-xs">💰 Save-Up / Savings Goal <span class="text-[10px] font-normal text-emerald-800/80">(e.g., Vacation Fund, Car Replacement, Emergency Reserve)</span></div>
+            <p class="text-[11px] text-slate-700 mt-0.5">Tracks positive savings contributions without polluting Income or Tax totals. Meeting or exceeding your monthly or Total Target shows <strong>green</strong>; falling short shows <strong>amber</strong>.</p>
+          </div>
+          <div class="border border-indigo-200 rounded-lg p-3 bg-indigo-50/30">
+            <div class="font-bold text-indigo-950 text-xs">↺ Repayment / Inflow <span class="text-[10px] font-normal text-indigo-800/80">(e.g., Family Loan Pay-Backs, Collected Pass-Through Rent)</span></div>
+            <p class="text-[11px] text-slate-700 mt-0.5">Treats negative/inflow pay-backs as positive forward progress toward a Total Target or monthly repayment schedule.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-amber-50/70 border border-amber-200 rounded-xl p-3.5 space-y-1.5">
+        <h4 class="text-[11px] font-extrabold uppercase tracking-wider text-amber-900">3. Three Golden Sign Rules</h4>
+        <ul class="list-disc pl-4 space-y-1 text-[11px] text-amber-950/90 leading-snug">
+          <li><strong>Retail refunds &amp; peer splits are NOT Income:</strong> Log them as <strong>negative</strong> amounts inside their original <strong>Expense</strong> category so they offset spending.</li>
+          <li><strong>Keep Income equal to your Net bank deposit:</strong> Enter positive numbers matching your bank statement, and use the optional <strong>Tax Withheld ($)</strong> field for custodian withholding (LPL, Social Security, Vanguard) so Gross Income &amp; AI Sync stay exact.</li>
+          <li><strong>Never double-count tax savings:</strong> Moving cash to a Tax Savings account is a <strong>Transfer</strong>; only actual quarterly IRS/State payments belong in your Operating <strong>Estimated Taxes</strong> category.</li>
+        </ul>
+      </div>
+
+      <div class="flex justify-end pt-2 border-t border-slate-100">
+        <button onclick="closeClassGuideModal()" class="px-5 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-lg font-bold transition">Got It</button>
+      </div>
+    </div>
+  </div>
+
   <div id="drillDownModal" class="fixed inset-0 bg-slate-900/70 hidden items-center justify-center p-4 z-[60]">
     <div class="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl space-y-4 text-xs flex flex-col max-h-[90vh]">
       <div class="flex justify-between items-start border-b border-slate-100 pb-3">
@@ -1001,11 +1078,23 @@
   <!-- CRUD MODALS -->
   <!-- Group Modal -->
   <div id="groupModal" class="fixed inset-0 bg-slate-900/60 hidden items-center justify-center p-4 z-50">
-    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4 text-xs">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 text-xs">
       <h3 id="groupModalTitle" class="text-base font-bold">Add Group</h3>
       <div class="space-y-1">
         <label class="text-[10px] text-slate-500 font-bold uppercase">Group Name</label>
         <input id="newGrpName" type="text" placeholder="e.g. Personal Necessities" class="w-full border rounded px-3 py-2" />
+      </div>
+      <div class="space-y-1">
+        <div class="flex items-center justify-between gap-2">
+          <label class="text-[10px] text-indigo-700 font-bold uppercase">Group Class (Inherited by Categories)</label>
+          <button type="button" onclick="openClassGuideModal()" class="text-[10px] text-indigo-600 hover:text-indigo-800 font-bold underline">? Which class should I pick?</button>
+        </div>
+        <select id="newGrpClass" onchange="toggleGroupGoalOptions()" class="w-full border border-indigo-200 bg-indigo-50/30 rounded px-2.5 py-2 font-semibold text-slate-900">
+          <option value="Expense">Expense (Spending &amp; Goals)</option>
+          <option value="Income">Income (Paychecks, Pensions, Revenue)</option>
+          <option value="Transfer">Transfer (Savings Moves, CC Payments)</option>
+        </select>
+        <p id="grpClassHint" class="text-[10px] text-slate-500 leading-snug">Controls variance direction, KPI inclusion, and Tax Withheld eligibility regardless of group name.</p>
       </div>
       <div class="grid grid-cols-2 gap-2">
         <div class="space-y-1">
@@ -1025,12 +1114,14 @@
           <select id="newGrpGoal" onchange="toggleGroupGoalOptions()" class="w-full border border-emerald-300 bg-emerald-50/40 rounded px-2 py-2 font-semibold text-emerald-900"><option value="No">No (Standard)</option><option value="Yes">Yes (🎯 Goal)</option></select>
         </div>
       </div>
-      <div id="grpInflowWrapper" class="hidden bg-emerald-50/60 border border-emerald-200 rounded-lg p-3 space-y-1">
-        <label class="flex items-start gap-2 cursor-pointer text-xs font-semibold text-emerald-950 select-none">
-          <input id="newGrpIsInflow" type="checkbox" class="mt-0.5 rounded border-emerald-400 text-emerald-600 focus:ring-emerald-500 cursor-pointer accent-emerald-600" />
-          <span>Track as Repayment (Inflow)</span>
-        </label>
-        <p class="text-[10px] text-emerald-800/80 pl-5 leading-snug">Treats negative/inflow transactions (such as loan pay-backs or collected rent) as positive progress toward this Goal's Total Target.</p>
+      <div id="grpGoalModeWrapper" class="hidden bg-emerald-50/60 border border-emerald-200 rounded-lg p-3 space-y-1.5">
+        <label class="text-[10px] text-emerald-800 font-bold uppercase">Goal Tracking Mode</label>
+        <select id="newGrpGoalMode" onchange="updateGroupGoalModeHelp()" class="w-full border border-emerald-300 bg-white rounded px-2.5 py-1.5 text-xs font-semibold text-emerald-950">
+          <option value="cap">Spending Cap / Project (Under target = Green)</option>
+          <option value="save_up">💰 Save-Up / Savings Goal (Meeting target = Green)</option>
+          <option value="repayment">↺ Repayment / Inflow (Negative inflows = Progress)</option>
+        </select>
+        <p id="grpGoalModeHelp" class="text-[10px] text-emerald-800/80 leading-snug">Tracks outlays against a project cap; staying under budget shows green.</p>
       </div>
       <div class="flex justify-end gap-2 pt-2">
         <button onclick="closeGroupModal()" class="px-3 py-1.5 border rounded hover:bg-slate-50">Cancel</button>
@@ -1304,12 +1395,14 @@
         <strong class="text-amber-900">⚠ Check Target Scope:</strong> <span id="budgPctWarningText"></span>
       </div>
 
-      <div id="budgGoalInflowBox" class="hidden bg-emerald-50/60 border border-emerald-200 rounded-lg p-3 space-y-1">
-        <label class="flex items-start gap-2 cursor-pointer text-xs font-semibold text-emerald-950 select-none">
-          <input id="newBudgIsInflow" type="checkbox" class="mt-0.5 rounded border-emerald-400 text-emerald-600 focus:ring-emerald-500 cursor-pointer accent-emerald-600" />
-          <span>Track Goal as Repayment (Inflow)</span>
-        </label>
-        <p class="text-[10px] text-emerald-800/80 pl-5 leading-snug">Counts negative/inflow repayments as positive progress toward this Goal's Total Target balance.</p>
+      <div id="budgGoalModeBox" class="hidden bg-emerald-50/60 border border-emerald-200 rounded-lg p-3 space-y-1.5">
+        <label class="text-[10px] text-emerald-800 font-bold uppercase">Goal Tracking Mode</label>
+        <select id="newBudgGoalMode" class="w-full border border-emerald-300 bg-white rounded px-2.5 py-1.5 text-xs font-semibold text-emerald-950">
+          <option value="cap">Spending Cap / Project (Under target = Green)</option>
+          <option value="save_up">💰 Save-Up / Savings Goal (Meeting target = Green)</option>
+          <option value="repayment">↺ Repayment / Inflow (Negative inflows = Progress)</option>
+        </select>
+        <p class="text-[10px] text-emerald-800/80 leading-snug"><strong>Spending Cap</strong> rewards staying under budget; <strong>Save-Up</strong> rewards meeting/exceeding contributions; <strong>Repayment</strong> counts negative inflows as forward progress.</p>
       </div>
 
       <div class="space-y-1">
@@ -1388,14 +1481,14 @@
   </div>
 
   <!-- SCRIPT ENGINE -->
-  <!-- MODULAR SCRIPT ENGINE v5.4.0 (Classic scripts: GitHub Pages + local file:// compatible) -->
-  <script>window.APP_VERSION = '5.4.0'; window.__ktLoadErrors = []; window.__ktModuleStatus = { ok: false, missing: [], expected: 6, loaded: 0 };</script>
-  <script src="js/state-storage.js?v=5.4.0" onerror="window.__ktLoadErrors.push('js/state-storage.js')"></script>
-  <script src="js/ui-core.js?v=5.4.0" onerror="window.__ktLoadErrors.push('js/ui-core.js')"></script>
-  <script src="js/bva-views.js?v=5.4.0" onerror="window.__ktLoadErrors.push('js/bva-views.js')"></script>
-  <script src="js/ledger.js?v=5.4.0" onerror="window.__ktLoadErrors.push('js/ledger.js')"></script>
-  <script src="js/canvas-structure.js?v=5.4.0" onerror="window.__ktLoadErrors.push('js/canvas-structure.js')"></script>
-  <script src="js/importer.js?v=5.4.0" onerror="window.__ktLoadErrors.push('js/importer.js')"></script>
+  <!-- MODULAR SCRIPT ENGINE v5.5.0 (Classic scripts: GitHub Pages + local file:// compatible) -->
+  <script>window.APP_VERSION = '5.5.0'; window.__ktLoadErrors = []; window.__ktModuleStatus = { ok: false, missing: [], expected: 6, loaded: 0 };</script>
+  <script src="js/state-storage.js?v=5.5.0" onerror="window.__ktLoadErrors.push('js/state-storage.js')"></script>
+  <script src="js/ui-core.js?v=5.5.0" onerror="window.__ktLoadErrors.push('js/ui-core.js')"></script>
+  <script src="js/bva-views.js?v=5.5.0" onerror="window.__ktLoadErrors.push('js/bva-views.js')"></script>
+  <script src="js/ledger.js?v=5.5.0" onerror="window.__ktLoadErrors.push('js/ledger.js')"></script>
+  <script src="js/canvas-structure.js?v=5.5.0" onerror="window.__ktLoadErrors.push('js/canvas-structure.js')"></script>
+  <script src="js/importer.js?v=5.5.0" onerror="window.__ktLoadErrors.push('js/importer.js')"></script>
   <script>
     (function verifyKtModules() {
       var checks = [

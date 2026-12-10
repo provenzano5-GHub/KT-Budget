@@ -387,9 +387,9 @@ function wipeAllData() {
 function getDemoData(table) {
     const demo = {
         groups: [
-            { Group_ID: 'G_WANTS', Name: 'Wants', Type: 'Flexible', Impact: 'personal', Budget: 'Yes', Goal: 'No' },
-            { Group_ID: 'G_NEC', Name: 'Personal necessities', Type: 'Fixed', Impact: 'personal', Budget: 'Yes', Goal: 'No' },
-            { Group_ID: 'G_GOAL_VET', Name: 'Vet Emergency Fund', Type: 'Flexible', Impact: 'personal', Budget: 'Yes', Goal: 'Yes', Description: 'Buffer for unexpected pet costs', Linked_Account: 'Savings_1' }
+            { Group_ID: 'G_WANTS', Name: 'Wants', Class: 'Expense', Type: 'Flexible', Impact: 'personal', Budget: 'Yes', Goal: 'No', Goal_Mode: '', isInflow: false },
+            { Group_ID: 'G_NEC', Name: 'Personal necessities', Class: 'Expense', Type: 'Fixed', Impact: 'personal', Budget: 'Yes', Goal: 'No', Goal_Mode: '', isInflow: false },
+            { Group_ID: 'G_GOAL_VET', Name: 'Vet Emergency Fund', Class: 'Expense', Type: 'Flexible', Impact: 'personal', Budget: 'Yes', Goal: 'Yes', Goal_Mode: 'save_up', isInflow: false, Description: 'Buffer for unexpected pet costs', Linked_Account: 'Savings_1' }
         ],
         categories: [
             { Category_ID: 'C_CLOTH', Name: 'Clothing & online shopping', Type: 'Flexible', Impact: 'personal', Budget: 'Yes' },
@@ -448,13 +448,45 @@ function parseCsv(text) {
 
 function normalizeAndMigrateDatabase() {
     db.groups.forEach(g => {
+        // Explicit Group Class (Expense | Income | Transfer) with conservative one-time legacy name migration
+        const rawClass = (g.Class || '').toString().trim().toLowerCase();
+        if (rawClass === 'income') {
+            g.Class = 'Income';
+        } else if (rawClass === 'transfer') {
+            g.Class = 'Transfer';
+        } else if (rawClass === 'expense') {
+            g.Class = 'Expense';
+        } else {
+            const nameLow = (g.Name || '').toLowerCase();
+            if (nameLow.includes('income')) g.Class = 'Income';
+            else if (nameLow.includes('transfer')) g.Class = 'Transfer';
+            else g.Class = 'Expense';
+        }
+
         if (!g.Goal) g.Goal = 'No';
-        else if (g.Goal.toLowerCase() === 'yes' || g.Goal === '1' || g.Goal === true) g.Goal = 'Yes';
+        else if (String(g.Goal).toLowerCase() === 'yes' || g.Goal === '1' || g.Goal === true) g.Goal = 'Yes';
         else g.Goal = 'No';
+
+        // Goals belong exclusively to Class = Expense (Income groups track revenue targets natively)
+        if (g.Class !== 'Expense') g.Goal = 'No';
+
         if (!g.Impact) g.Impact = 'personal';
         if (!g.Type) g.Type = 'Flexible';
         if (!g.Budget) g.Budget = 'Yes';
-        g.isInflow = Boolean(g.isInflow === true || g.isInflow === 'true' || g.isInflow === 'Yes' || g.isInflow === '1');
+
+        const legacyInflow = Boolean(g.isInflow === true || g.isInflow === 'true' || g.isInflow === 'Yes' || g.isInflow === '1');
+        if (g.Goal === 'Yes') {
+            const rawMode = (g.Goal_Mode || '').toString().trim().toLowerCase();
+            if (rawMode === 'save_up' || rawMode === 'repayment' || rawMode === 'cap') {
+                g.Goal_Mode = rawMode;
+            } else {
+                g.Goal_Mode = legacyInflow ? 'repayment' : 'cap';
+            }
+            g.isInflow = g.Goal_Mode === 'repayment';
+        } else {
+            g.Goal_Mode = '';
+            g.isInflow = false;
+        }
     });
 
     if (Array.isArray(db.goals) && db.goals.length > 0) {
@@ -469,10 +501,13 @@ function normalizeAndMigrateDatabase() {
                 existingGrp = {
                     Group_ID: newGrpId,
                     Name: legacyGoal.Name,
+                    Class: 'Expense',
                     Type: 'Flexible',
                     Impact: legacyGoal.Impact || 'personal',
                     Budget: 'Yes',
                     Goal: 'Yes',
+                    Goal_Mode: 'cap',
+                    isInflow: false,
                     Description: legacyGoal.Description || '',
                     Linked_Account: legacyGoal.Linked_Account || ''
                 };

@@ -243,10 +243,69 @@ function getPctIncomeSourceLabel(item) {
     return c ? c.Name : item.Source_Ref_ID;
 }
 
+function getGroupClass(grpOrId) {
+    const g = (grpOrId && typeof grpOrId === 'object')
+        ? grpOrId
+        : (grpOrId ? db.groups.find(x => x.Group_ID === grpOrId) : null);
+    if (!g) return 'Expense';
+    const raw = (g.Class || '').toString().trim().toLowerCase();
+    if (raw === 'income') return 'Income';
+    if (raw === 'transfer') return 'Transfer';
+    if (raw === 'expense') return 'Expense';
+    return 'Expense';
+}
+
 function isIncomeGroupId(grpId) {
-    if (!grpId) return false;
-    const g = db.groups.find(x => x.Group_ID === grpId);
-    return Boolean(g && g.Name && g.Name.toLowerCase().includes('income'));
+    return getGroupClass(grpId) === 'Income';
+}
+
+function isTransferGroupId(grpId) {
+    return getGroupClass(grpId) === 'Transfer';
+}
+
+function isExpenseGroupId(grpId) {
+    return getGroupClass(grpId) === 'Expense';
+}
+
+function isNonExpenseGroupId(grpId) {
+    return getGroupClass(grpId) !== 'Expense';
+}
+
+function getGroupGoalMode(grpOrId) {
+    const g = (grpOrId && typeof grpOrId === 'object')
+        ? grpOrId
+        : (grpOrId ? db.groups.find(x => x.Group_ID === grpOrId) : null);
+    if (!g || g.Goal !== 'Yes') return '';
+    const raw = (g.Goal_Mode || '').toString().trim().toLowerCase();
+    if (raw === 'save_up' || raw === 'repayment' || raw === 'cap') return raw;
+    return g.isInflow ? 'repayment' : 'cap';
+}
+
+function getClassBadgeHtml(grpClass) {
+    if (grpClass === 'Income') {
+        return '<span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">Income</span>';
+    }
+    if (grpClass === 'Transfer') {
+        return '<span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-200 text-slate-600 border border-slate-300">Transfer</span>';
+    }
+    return '<span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">Expense</span>';
+}
+
+function getGoalModeBadgeHtml(g) {
+    const mode = getGroupGoalMode(g);
+    if (mode === 'save_up') {
+        return '<span class="ml-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900 border border-emerald-300" title="Save-Up Goal: meeting or exceeding target shows green">💰 Save-Up</span>';
+    }
+    if (mode === 'repayment') {
+        return '<span class="ml-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 border border-indigo-200" title="Repayment Goal: negative inflows count as positive progress">↺ Inflow</span>';
+    }
+    return '';
+}
+
+function formatGoalModeLabel(mode) {
+    if (mode === 'save_up') return '💰 Save-Up';
+    if (mode === 'repayment') return '↺ Repayment (Inflow)';
+    return 'Spending Cap';
 }
 
 function getSourceIncomeBreakdown(item, calcMonthStr) {

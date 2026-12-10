@@ -43,16 +43,8 @@ function renderKpis() {
   const monthShort = monthNamesShort[Math.max(0, Math.min(11, M - 1))] || currMonthStr;
   const moLabel = M === 1 ? '1 mo' : `${M} mos`;
 
-  const isNonExpenseGroup = (grpId) => {
-      const g = db.groups.find(x => x.Group_ID === grpId);
-      const name = (g && g.Name ? g.Name : '').toLowerCase();
-      return name.includes('income') || name.includes('transfer');
-  };
-
-  const isIncomeGroup = (grpId) => {
-      const g = db.groups.find(x => x.Group_ID === grpId);
-      return (g && g.Name ? g.Name : '').toLowerCase().includes('income');
-  };
+  const isNonExpenseGroup = (grpId) => isNonExpenseGroupId(grpId);
+  const isIncomeGroup = (grpId) => isIncomeGroupId(grpId);
 
   const makeBucket = () => ({ target: 0, ytdTargetPace: 0, actual: 0, prior: 0, ytdActual: 0, totalTargetPool: 0, groupCount: 0 });
   const buckets = {
@@ -636,8 +628,14 @@ function renderBudgetTable() {
     if (grpFilter && g.Group_ID !== grpFilter) return '';
     if (impactFilter && (g.Impact || 'personal').toLowerCase() !== impactFilter) return '';
 
+    const grpClass = getGroupClass(g);
+    const isIncomeGrp = grpClass === 'Income';
+    const isTransferGrp = grpClass === 'Transfer';
     const isGoalGrp = g.Goal === 'Yes';
-    const isInflowGoal = isGoalGrp && Boolean(g.isInflow);
+    const goalMode = isGoalGrp ? getGroupGoalMode(g) : '';
+    const isSaveUpGoal = goalMode === 'save_up';
+    const isInflowGoal = goalMode === 'repayment';
+    const isPositiveGoal = isInflowGoal || isSaveUpGoal || isIncomeGrp;
     const groupGc = db.group_category.filter(gc => gc.Group_ID === g.Group_ID);
     const grpMatchesSearch = !searchFilter || g.Name.toLowerCase().includes(searchFilter);
 
@@ -677,11 +675,18 @@ function renderBudgetTable() {
       let variance, meter, varColorClass, varDisplay, meterDisplay, ruleDisplayHtml, ytdCellHtml;
       ytdCellHtml = fmtCurrency(ytdActual);
 
-      if (isCatTotalTarget) {
+      if (isTransferGrp) {
+        variance = 0;
+        meter = 0;
+        varColorClass = 'text-slate-400';
+        varDisplay = '—';
+        meterDisplay = '—';
+        ruleDisplayHtml = `<span class="px-2 py-0.5 rounded text-[10px] bg-slate-100 text-slate-500">${rType}</span>`;
+      } else if (isCatTotalTarget) {
         const progressVal = isInflowGoal ? -cumActual : cumActual;
         variance = catTotalTargetAmt - progressVal;
         meter = catTotalTargetAmt > 0 ? Math.round((progressVal / catTotalTargetAmt) * 100) : 0;
-        varColorClass = isInflowGoal ? (variance <= 0 ? 'text-emerald-600 font-bold' : 'text-indigo-700') : (variance < 0 ? 'text-rose-600' : 'text-emerald-600');
+        varColorClass = isPositiveGoal ? (variance <= 0.004 ? 'text-emerald-600 font-bold' : 'text-indigo-700') : (variance < -0.004 ? 'text-rose-600' : 'text-emerald-600');
         varDisplay = `${fmtCurrency(variance)} <span class="text-[9px] text-slate-400 font-normal">rem</span>`;
         meterDisplay = `${meter}%`;
         ruleDisplayHtml = `<span class="px-2 py-0.5 rounded text-[10px] bg-emerald-100 text-emerald-800 font-semibold" title="Total Target Balance: ${fmtCurrency(catTotalTargetAmt)}">Total Target (${fmtCurrency(catTotalTargetAmt)})</span>`;
@@ -695,7 +700,7 @@ function renderBudgetTable() {
         const reserveDue = ytdAccrued - ytdActual;
         variance = target - actual;
         meter = ytdAccrued > 0 ? Math.round((ytdActual / ytdAccrued) * 100) : 0;
-        varColorClass = variance < 0 ? 'text-rose-600' : 'text-emerald-600';
+        varColorClass = variance < -0.004 ? 'text-rose-600' : 'text-emerald-600';
         varDisplay = fmtCurrency(variance, true);
         meterDisplay = ytdAccrued > 0 ? `<span title="YTD Paid (${fmtCurrency(ytdActual)}) vs YTD Accrued (${fmtCurrency(ytdAccrued)})">${meter}%</span>` : '—';
         const exclNote = curBreakdown.taxedCount > 0 ? ` • ${curBreakdown.taxedCount} already-withheld row(s) excluded` : '';
@@ -704,11 +709,25 @@ function renderBudgetTable() {
         const reserveColor = reserveDue > 0.004 ? 'text-amber-700' : 'text-emerald-700';
         const reserveText = reserveDue > 0.004 ? `Res due: ${fmtCurrency(reserveDue)}` : `Paid ahead: ${fmtCurrency(Math.abs(reserveDue))}`;
         ytdCellHtml = `${fmtCurrency(ytdActual)}<span class="block text-[9px] font-semibold ${reserveColor}" title="YTD Accrued (${fmtCurrency(ytdAccrued)}) minus YTD Paid (${fmtCurrency(ytdActual)})">${reserveText}</span>`;
-      } else {
+      } else if (isIncomeGrp) {
+        variance = actual - target;
+        meter = target > 0 ? Math.round((actual / target) * 100) : 0;
+        varColorClass = variance < -0.004 ? 'text-rose-600' : 'text-emerald-600';
+        varDisplay = fmtCurrency(variance, true);
+        meterDisplay = target > 0 ? `${meter}%` : '—';
+        ruleDisplayHtml = `<span class="px-2 py-0.5 rounded text-[10px] bg-emerald-50 text-emerald-700 border border-emerald-200">${rType}</span>`;
+      } else if (isSaveUpGoal || isInflowGoal) {
         const effectiveMonthActual = isInflowGoal ? -actual : actual;
-        variance = target - effectiveMonthActual;
+        variance = effectiveMonthActual - target;
         meter = target > 0 ? Math.round((effectiveMonthActual / target) * 100) : 0;
-        varColorClass = isInflowGoal ? (variance <= 0 ? 'text-emerald-600' : 'text-slate-600') : (variance < 0 ? 'text-rose-600' : 'text-emerald-600');
+        varColorClass = variance < -0.004 ? 'text-amber-600' : 'text-emerald-600';
+        varDisplay = fmtCurrency(variance, true);
+        meterDisplay = target > 0 ? `${meter}%` : '—';
+        ruleDisplayHtml = `<span class="px-2 py-0.5 rounded text-[10px] bg-slate-100 text-slate-600">${rType}</span>`;
+      } else {
+        variance = target - actual;
+        meter = target > 0 ? Math.round((actual / target) * 100) : 0;
+        varColorClass = variance < -0.004 ? 'text-rose-600' : 'text-emerald-600';
         varDisplay = fmtCurrency(variance, true);
         meterDisplay = target > 0 ? `${meter}%` : '—';
         ruleDisplayHtml = `<span class="px-2 py-0.5 rounded text-[10px] bg-slate-100 text-slate-600">${rType}</span>`;
@@ -783,7 +802,7 @@ function renderBudgetTable() {
               <td class="py-2 px-3"><span class="px-2 py-0.5 rounded text-[10px] bg-slate-100 text-slate-500">Direct</span></td>
               <td class="py-2 px-3 text-right font-mono-num text-slate-400">$0.00</td>
               <td class="py-2 px-3 text-right font-mono-num font-bold text-slate-800">${fmtCurrency(directActual)}</td>
-              <td class="py-2 px-3 text-right font-mono-num text-slate-500">${fmtCurrency(-directActual, true)}</td>
+              <td class="py-2 px-3 text-right font-mono-num text-slate-500">${isTransferGrp ? '—' : fmtCurrency((isIncomeGrp || isSaveUpGoal) ? directActual : -directActual, true)}</td>
               <td class="py-2 px-3 text-right font-mono-num text-slate-500">${fmtCurrency(directPrior)}</td>
               <td class="py-2 px-3 text-right font-mono-num text-indigo-700">${fmtCurrency(directYtd)}</td>
               <td class="py-2 px-3 text-center font-mono-num text-slate-400">-</td>
@@ -819,23 +838,34 @@ function renderBudgetTable() {
       : 0;
 
     let grpVariance, grpMeter, grpVarColor, grpVarDisplay, grpMeterHtml, grpRuleHtml, grpYtdCellHtml;
-    if (isGrpTotalTarget) {
+    if (isTransferGrp) {
+      grpVariance = 0;
+      grpMeter = 0;
+      grpVarColor = 'text-slate-400';
+      grpVarDisplay = '—';
+      grpMeterHtml = '—';
+      const grpRuleLabel = grpBg ? formatRuleTypeLabel(grpBg.Rule_Type || grpBg.Type || g.Type || '') : (g.Type || '');
+      grpRuleHtml = `<span class="text-[10px] font-medium text-slate-500">${grpRuleLabel}</span>`;
+      grpYtdCellHtml = fmtCurrency(sumChildYtd);
+    } else if (isGrpTotalTarget) {
       const progressActual = isInflowGoal ? -grpCumRaw : grpCumRaw;
       grpVariance = grpTotalTargetAmt - progressActual;
       grpMeter = grpTotalTargetAmt > 0 ? Math.round((progressActual / grpTotalTargetAmt) * 100) : 0;
       const barPct = Math.max(0, Math.min(grpMeter, 100));
-      grpVarColor = isInflowGoal
-        ? (grpVariance <= 0 ? 'text-emerald-700' : 'text-indigo-800')
-        : (grpVariance < 0 ? 'text-rose-600' : 'text-emerald-700');
+      grpVarColor = isPositiveGoal
+        ? (grpVariance <= 0.004 ? 'text-emerald-700' : 'text-indigo-800')
+        : (grpVariance < -0.004 ? 'text-rose-600' : 'text-emerald-700');
+      const progressWord = isInflowGoal ? 'repaid' : (isSaveUpGoal ? 'saved' : (isIncomeGrp ? 'earned' : 'cumulative'));
+      const subPrefix = isInflowGoal ? 'Repaid' : (isSaveUpGoal ? 'Saved' : 'Cum');
       grpVarDisplay = `${fmtCurrency(grpVariance)}<span class="block text-[9px] font-normal text-slate-500">remaining</span>`;
-      grpMeterHtml = `<div title="${fmtCurrency(progressActual)} of ${fmtCurrency(grpTotalTargetAmt)} (${isInflowGoal ? 'repaid' : 'cumulative'})">
+      grpMeterHtml = `<div title="${fmtCurrency(progressActual)} of ${fmtCurrency(grpTotalTargetAmt)} (${progressWord})">
           <span class="font-bold">${grpMeter}%</span>
-          <div class="w-16 mx-auto bg-emerald-200/80 h-1.5 rounded-full mt-0.5 overflow-hidden"><div class="${(!isInflowGoal && grpMeter > 100) ? 'bg-rose-600' : 'bg-emerald-600'} h-full rounded-full" style="width:${barPct}%"></div></div>
+          <div class="w-16 mx-auto bg-emerald-200/80 h-1.5 rounded-full mt-0.5 overflow-hidden"><div class="${(!isPositiveGoal && grpMeter > 100) ? 'bg-rose-600' : 'bg-emerald-600'} h-full rounded-full" style="width:${barPct}%"></div></div>
         </div>`;
       grpRuleHtml = `<span class="inline-flex items-center px-2 py-0.5 rounded bg-emerald-200/80 text-emerald-950 text-[10px] font-bold">Total Target</span>
         <span class="block text-[10px] font-mono-num text-emerald-800 mt-0.5">${fmtCurrency(grpTotalTargetAmt)}</span>`;
-      const showCumSub = Math.abs(progressActual - sumChildYtd) > 0.005 || isInflowGoal;
-      grpYtdCellHtml = `${fmtCurrency(sumChildYtd)}${showCumSub ? `<span class="block text-[9px] font-normal text-emerald-800" title="Cumulative progress evaluated against Total Target">${isInflowGoal ? 'Repaid' : 'Cum'}: ${fmtCurrency(progressActual)}</span>` : ''}`;
+      const showCumSub = Math.abs(progressActual - sumChildYtd) > 0.005 || isInflowGoal || isSaveUpGoal;
+      grpYtdCellHtml = `${fmtCurrency(sumChildYtd)}${showCumSub ? `<span class="block text-[9px] font-normal text-emerald-800" title="Cumulative progress evaluated against Total Target">${subPrefix}: ${fmtCurrency(progressActual)}</span>` : ''}`;
     } else if (isPctIncomeRule(grpBg)) {
       const rate = Number(grpBg.Amount) || 0;
       const srcLabel = getPctIncomeSourceLabel(grpBg);
@@ -844,7 +874,7 @@ function renderBudgetTable() {
       const reserveDue = ytdAccrued - sumChildYtd;
       grpVariance = effectiveGroupTarget - sumChildActuals;
       grpMeter = ytdAccrued > 0 ? Math.round((sumChildYtd / ytdAccrued) * 100) : 0;
-      grpVarColor = grpVariance < 0 ? 'text-rose-600' : 'text-emerald-700';
+      grpVarColor = grpVariance < -0.004 ? 'text-rose-600' : 'text-emerald-700';
       grpVarDisplay = fmtCurrency(grpVariance, true);
       grpMeterHtml = ytdAccrued > 0 ? `<span title="YTD Paid (${fmtCurrency(sumChildYtd)}) vs YTD Accrued (${fmtCurrency(ytdAccrued)})">${grpMeter}%</span>` : '—';
       const negWarnHtml = hasNegSrc ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[9px] font-bold cursor-help" title="Source income has negative net amount(s). Flip True Income rows to positive in Transactions Ledger.">⚠ Neg. income</span>` : '';
@@ -852,11 +882,29 @@ function renderBudgetTable() {
       const reserveColor = reserveDue > 0.004 ? 'text-amber-700' : 'text-emerald-700';
       const reserveText = reserveDue > 0.004 ? `Res due: ${fmtCurrency(reserveDue)}` : `Paid ahead: ${fmtCurrency(Math.abs(reserveDue))}`;
       grpYtdCellHtml = `${fmtCurrency(sumChildYtd)}<span class="block text-[9px] font-semibold ${reserveColor}" title="YTD Accrued (${fmtCurrency(ytdAccrued)}) minus YTD Paid (${fmtCurrency(sumChildYtd)})">${reserveText}</span>`;
-    } else {
+    } else if (isIncomeGrp) {
+      grpVariance = sumChildActuals - effectiveGroupTarget;
+      grpMeter = effectiveGroupTarget > 0 ? Math.round((sumChildActuals / effectiveGroupTarget) * 100) : 0;
+      grpVarColor = grpVariance < -0.004 ? 'text-rose-600' : 'text-emerald-700';
+      grpVarDisplay = fmtCurrency(grpVariance, true);
+      grpMeterHtml = effectiveGroupTarget > 0 ? `${grpMeter}%` : '—';
+      const grpRuleLabel = grpBg ? formatRuleTypeLabel(grpBg.Rule_Type || grpBg.Type || g.Type || '') : (g.Type || '');
+      grpRuleHtml = `<span class="text-[10px] font-medium text-emerald-800">${grpRuleLabel}</span>`;
+      grpYtdCellHtml = fmtCurrency(sumChildYtd);
+    } else if (isSaveUpGoal || isInflowGoal) {
       const effectiveGrpActual = isInflowGoal ? -sumChildActuals : sumChildActuals;
-      grpVariance = effectiveGroupTarget - effectiveGrpActual;
+      grpVariance = effectiveGrpActual - effectiveGroupTarget;
       grpMeter = effectiveGroupTarget > 0 ? Math.round((effectiveGrpActual / effectiveGroupTarget) * 100) : 0;
-      grpVarColor = isInflowGoal ? (grpVariance <= 0 ? 'text-emerald-700' : 'text-slate-600') : (grpVariance < 0 ? 'text-rose-600' : 'text-emerald-700');
+      grpVarColor = grpVariance < -0.004 ? 'text-amber-600' : 'text-emerald-700';
+      grpVarDisplay = fmtCurrency(grpVariance, true);
+      grpMeterHtml = effectiveGroupTarget > 0 ? `${grpMeter}%` : '—';
+      const grpRuleLabel = grpBg ? formatRuleTypeLabel(grpBg.Rule_Type || grpBg.Type || g.Type || '') : (g.Type || '');
+      grpRuleHtml = `<span class="text-[10px] font-medium text-emerald-800">${grpRuleLabel}</span>`;
+      grpYtdCellHtml = fmtCurrency(sumChildYtd);
+    } else {
+      grpVariance = effectiveGroupTarget - sumChildActuals;
+      grpMeter = effectiveGroupTarget > 0 ? Math.round((sumChildActuals / effectiveGroupTarget) * 100) : 0;
+      grpVarColor = grpVariance < -0.004 ? 'text-rose-600' : 'text-emerald-700';
       grpVarDisplay = fmtCurrency(grpVariance, true);
       grpMeterHtml = effectiveGroupTarget > 0 ? `${grpMeter}%` : '—';
       const grpRuleLabel = grpBg ? formatRuleTypeLabel(grpBg.Rule_Type || grpBg.Type || g.Type || '') : (g.Type || '');
@@ -872,7 +920,7 @@ function renderBudgetTable() {
                   <td class="py-2 px-3">-</td>
                   <td class="py-2 px-3 text-right font-mono-num text-amber-700 font-bold">${fmtCurrency(unallocated)}</td>
                   <td class="py-2 px-3 text-right font-mono-num font-bold text-slate-400">$0.00</td>
-                  <td class="py-2 px-3 text-right font-mono-num text-amber-600">${fmtCurrency(unallocated, true)}</td>
+                  <td class="py-2 px-3 text-right font-mono-num text-amber-600">${isTransferGrp ? '—' : fmtCurrency(isIncomeGrp ? -unallocated : unallocated, true)}</td>
                   <td class="py-2 px-3 text-right font-mono-num text-slate-400">$0.00</td>
                   <td class="py-2 px-3 text-right font-mono-num text-slate-400">$0.00</td>
                   <td class="py-2 px-3 text-center font-mono-num text-slate-400">0%</td>
@@ -889,16 +937,15 @@ function renderBudgetTable() {
     const goalBadge = isGoalGrp
         ? `<span class="inline-flex items-center mr-1.5 px-2 py-0.5 rounded bg-emerald-600 text-white text-[9px] font-extrabold uppercase tracking-wider shadow-sm">🎯 Goal</span>`
         : '';
-    const inflowBadge = isInflowGoal
-        ? `<span class="ml-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 border border-indigo-200" title="Tracks negative/inflow repayments as positive progress">↺ Inflow</span>`
-        : '';
+    const classBadge = (!isGoalGrp && grpClass !== 'Expense') ? ` <span class="ml-1.5">${getClassBadgeHtml(grpClass)}</span>` : '';
+    const goalModeBadge = isGoalGrp ? getGoalModeBadgeHtml(g) : '';
     const grpNoteText = ((grpBg && grpBg.Notes) || g.Description || '').trim();
     const grpNoteBadge = grpNoteText ? `<span class="ml-1.5 cursor-help text-[11px]" title="Note: ${grpNoteText.replace(/"/g, '&quot;')}">📝</span>` : '';
 
     const groupHeader = `
           <tr class="${goalHeaderClass}">
             <td class="py-3 pl-4 uppercase tracking-wide text-xs">
-                ${goalBadge}${g.Name} <span class="ml-2 text-[9px] font-semibold px-1.5 py-0.5 rounded ${grpImpactClass}">${g.Impact || 'personal'}</span>${inflowBadge}${grpNoteBadge}
+                ${goalBadge}${g.Name} <span class="ml-2 text-[9px] font-semibold px-1.5 py-0.5 rounded ${grpImpactClass}">${g.Impact || 'personal'}</span>${classBadge}${goalModeBadge}${grpNoteBadge}
             </td>
             <td class="py-3 px-3">${grpRuleHtml}</td>
             <td class="py-3 px-3 text-right font-mono-num" title="Group Monthly Target: ${fmtCurrency(effectiveGroupTarget)}">${fmtCurrency(effectiveGroupTarget)}</td>
@@ -1223,15 +1270,62 @@ function renderBvaYtdTable() {
       `;
 }
 
+function formatDrillDownVariance(grpClass, goalMode, target, actual, isMuted = false) {
+    if (grpClass === 'Transfer') {
+        return { text: '—', cls: 'text-slate-400' };
+    }
+    let variance;
+    let negColor = 'text-rose-600';
+    if (grpClass === 'Income') {
+        variance = actual - target;
+    } else if (goalMode === 'save_up') {
+        variance = actual - target;
+        negColor = 'text-amber-600';
+    } else if (goalMode === 'repayment') {
+        variance = (-actual) - target;
+        negColor = 'text-amber-600';
+    } else {
+        variance = target - actual;
+    }
+    const cls = isMuted ? 'text-slate-400' : (variance < -0.004 ? negColor : 'text-emerald-600');
+    return { text: fmtCurrency(variance, true), cls };
+}
+
 function openDrillDown(scope, refId, displayName) {
     document.getElementById('drillDownTitle').textContent = `12-Month Trend: ${displayName}`;
-    const currYear = appState.selectedMonth.split('-')[0];
-    
+    const [currYear, selMonthStr] = appState.selectedMonth.split('-');
+    const selMonthNum = parseInt(selMonthStr, 10) || 1;
+    const monthNamesShort = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const selMonthShort = monthNamesShort[Math.max(0, Math.min(11, selMonthNum - 1))] || selMonthStr;
+
+    // Resolve parent group to determine explicit Class & Goal Mode
+    let parentGrp = null;
+    if (scope === 'Group') {
+        parentGrp = db.groups.find(g => g.Group_ID === refId) || null;
+    } else {
+        const gc = db.group_category.find(x => x.Category_ID === refId);
+        if (gc) parentGrp = db.groups.find(g => g.Group_ID === gc.Group_ID) || null;
+    }
+    const grpClass = getGroupClass(parentGrp);
+    const goalMode = parentGrp && parentGrp.Goal === 'Yes' ? getGroupGoalMode(parentGrp) : '';
+
+    // Determine latest posted month in currYear across the ledger so earlier-month views don't falsely mark posted months as Proj
+    let latestLedgerMonth = '';
+    db.transactions.forEach(t => {
+        if (t.Include === '1' && t.Month && t.Month.startsWith(`${currYear}-`)) {
+            if (!latestLedgerMonth || t.Month > latestLedgerMonth) latestLedgerMonth = t.Month;
+        }
+    });
+    if (!latestLedgerMonth) latestLedgerMonth = appState.selectedMonth;
+    const effectivePostedCutoff = latestLedgerMonth;
+
     let html = '';
     let totalTarget = 0, totalActual = 0;
+    let ytdTarget = 0, ytdActual = 0;
     let currentMonthBudget = 0;
     let sumForAverage = 0;
     let monthsWithDataCount = 0;
+    let hasProjMonths = false;
     
     for(let m = 1; m <= 12; m++) {
         const monthStr = `${currYear}-${m.toString().padStart(2, '0')}`;
@@ -1263,37 +1357,60 @@ function openDrillDown(scope, refId, displayName) {
             currentMonthBudget = target;
         }
 
-        if (appState.customMonths.includes(monthStr)) {
+        const isProj = monthStr > effectivePostedCutoff && Math.abs(actual) < 0.005;
+        const isLaterPosted = monthStr > appState.selectedMonth && !isProj;
+        const isCurrent = monthStr === appState.selectedMonth;
+        if (isProj) hasProjMonths = true;
+
+        if (!isProj) {
             sumForAverage += actual;
             monthsWithDataCount++;
         }
-        
-        const variance = target - actual;
+
+        if (monthStr <= appState.selectedMonth) {
+            ytdTarget += target;
+            ytdActual += actual;
+        }
         totalTarget += target;
         totalActual += actual;
-        
-        const isFuture = monthStr > appState.selectedMonth;
-        const isCurrent = monthStr === appState.selectedMonth;
-        const rowClass = isFuture ? 'opacity-60 bg-slate-50' : (isCurrent ? 'bg-indigo-50/70 font-semibold' : '');
+
+        const varInfo = formatDrillDownVariance(grpClass, goalMode, target, actual, isProj);
+        const rowClass = isProj
+            ? 'opacity-65 bg-slate-50'
+            : (isCurrent ? 'bg-indigo-50/70 font-semibold' : (isLaterPosted ? 'bg-slate-50/40' : ''));
+        const monthTag = isProj
+            ? '<span class="text-[9px] uppercase tracking-wide text-slate-400 ml-1">Proj</span>'
+            : (isLaterPosted ? '<span class="text-[9px] uppercase tracking-wide text-indigo-400 ml-1" title="Posted month after your selected Budget Month">Posted</span>' : '');
         
         html += `<tr onclick="jumpToLedger('${monthStr}', '${scope}', '${refId}')" class="border-b border-slate-100 ${rowClass} hover:bg-indigo-50 cursor-pointer transition" title="Click to view ledger for this month">
-                <td class="py-2.5 px-4">${monthStr} ${isFuture ? '<span class="text-[9px] uppercase tracking-wide text-slate-400 ml-1">Proj</span>' : ''}</td>
+                <td class="py-2.5 px-4">${monthStr} ${monthTag}</td>
                 <td class="py-2.5 px-4 text-right font-mono-num text-slate-800">${fmtCurrency(target)}</td>
                 <td class="py-2.5 px-4 text-right font-mono-num text-slate-800 ${isCurrent ? 'font-bold' : ''}">${fmtCurrency(actual)}</td>
-                <td class="py-2.5 px-4 text-right font-mono-num ${variance < 0 ? 'text-rose-600' : 'text-emerald-600'}">${fmtCurrency(variance, true)}</td>
+                <td class="py-2.5 px-4 text-right font-mono-num ${varInfo.cls}">${varInfo.text}</td>
             </tr>`;
     }
-    
-    html += `<tr class="bg-slate-100 font-bold border-t-2 border-slate-300">
-            <td class="py-3 px-4 uppercase text-[10px] tracking-widest text-slate-500">Year Total</td>
-            <td class="py-3 px-4 text-right font-mono-num">${fmtCurrency(totalTarget)}</td>
-            <td class="py-3 px-4 text-right font-mono-num">${fmtCurrency(totalActual)}</td>
-            <td class="py-3 px-4 text-right font-mono-num ${totalTarget - totalActual < 0 ? 'text-rose-600' : 'text-emerald-600'}">${fmtCurrency(totalTarget - totalActual, true)}</td>
+
+    const ytdVarInfo = formatDrillDownVariance(grpClass, goalMode, ytdTarget, ytdActual, false);
+    const yrVarInfo = formatDrillDownVariance(grpClass, goalMode, totalTarget, totalActual, hasProjMonths);
+
+    html += `<tr class="bg-indigo-50/70 font-bold border-t-2 border-indigo-200">
+            <td class="py-2.5 px-4 uppercase text-[10px] tracking-widest text-indigo-800">YTD (Jan–${selMonthShort})</td>
+            <td class="py-2.5 px-4 text-right font-mono-num text-slate-900">${fmtCurrency(ytdTarget)}</td>
+            <td class="py-2.5 px-4 text-right font-mono-num text-slate-900">${fmtCurrency(ytdActual)}</td>
+            <td class="py-2.5 px-4 text-right font-mono-num ${ytdVarInfo.cls}">${ytdVarInfo.text}</td>
+        </tr>`;
+    html += `<tr class="bg-slate-100 font-bold border-t border-slate-300">
+            <td class="py-2.5 px-4 uppercase text-[10px] tracking-widest text-slate-500">Full Year (12-Mo)${hasProjMonths ? ' <span class="text-[9px] font-normal normal-case text-slate-400">(incl. Proj)</span>' : ''}</td>
+            <td class="py-2.5 px-4 text-right font-mono-num">${fmtCurrency(totalTarget)}</td>
+            <td class="py-2.5 px-4 text-right font-mono-num">${fmtCurrency(totalActual)}</td>
+            <td class="py-2.5 px-4 text-right font-mono-num ${yrVarInfo.cls}">${yrVarInfo.text}</td>
         </tr>`;
     
     document.getElementById('drillDownBudget').textContent = fmtCurrency(currentMonthBudget);
     const avgActual = monthsWithDataCount > 0 ? (sumForAverage / monthsWithDataCount) : 0;
-    document.getElementById('drillDownAvg').textContent = fmtCurrency(avgActual);
+    const ddAvgEl = document.getElementById('drillDownAvg');
+    ddAvgEl.textContent = fmtCurrency(avgActual);
+    ddAvgEl.title = `Average across ${monthsWithDataCount} posted month${monthsWithDataCount === 1 ? '' : 's'} in ${currYear}`;
 
     const ddTotWrap = document.getElementById('drillDownTotalTargetWrap');
     const ddTotEl = document.getElementById('drillDownTotalTarget');

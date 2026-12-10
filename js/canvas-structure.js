@@ -175,7 +175,9 @@ function renderUnifiedCanvasRows(isGoalSection) {
     const gPrio = grpBg && grpBg.Priority_Type ? grpBg.Priority_Type : '';
     const gImpact = g.Impact || 'personal';
     const gImpBadge = gImpact === 'business' ? 'bg-amber-100 text-amber-800 border border-amber-300' : 'bg-slate-200 text-slate-700';
-    const gInflowBadge = (isGoalSection && g.isInflow) ? '<span class="ml-1 px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 border border-indigo-200 text-[9px] font-bold">↺ Inflow</span>' : '';
+    const gClass = getGroupClass(g);
+    const gClassBadge = (!isGoalSection && gClass !== 'Expense') ? ` <span class="ml-1">${getClassBadgeHtml(gClass)}</span>` : '';
+    const gInflowBadge = isGoalSection ? getGoalModeBadgeHtml(g) : gClassBadge;
     const gStartEnd = grpBg
       ? (gIsTotal
           ? `${grpBg.Start_Month || '<span class="text-slate-400 italic">All-time</span>'} &rarr; <span class="text-emerald-700 italic">Open-ended</span>`
@@ -274,9 +276,11 @@ function renderStructure() {
         stdBody.innerHTML = stdGroups.map(g => {
             const imp = g.Impact || 'personal';
             const impBadge = imp === 'business' ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-600';
+            const grpClass = getGroupClass(g);
             return `
                 <tr class="hover:bg-slate-50">
                     <td class="py-2.5 pl-3 font-semibold text-slate-800">${g.Name}</td>
+                    <td class="py-2.5">${getClassBadgeHtml(grpClass)}</td>
                     <td class="py-2.5 text-slate-500">${g.Type || '-'}</td>
                     <td class="py-2.5"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${impBadge}">${imp}</span></td>
                     <td class="py-2.5 text-slate-500">${g.Budget || 'Yes'}</td>
@@ -285,7 +289,7 @@ function renderStructure() {
                         <button onclick="deleteGroup(${g.origIdx})" class="text-slate-400 hover:text-rose-500 font-bold text-lg leading-none align-middle" title="Delete">&times;</button>
                     </td>
                 </tr>`;
-        }).join('') || `<tr><td colspan="5" class="py-4 text-center text-slate-400 italic">No standard groups found.</td></tr>`;
+        }).join('') || `<tr><td colspan="6" class="py-4 text-center text-slate-400 italic">No standard groups found.</td></tr>`;
     }
 
     // 2. Goal Groups (Goal === 'Yes')
@@ -307,9 +311,14 @@ function renderStructure() {
         goalBody.innerHTML = goalGroups.map(g => {
             const imp = g.Impact || 'personal';
             const impBadge = imp === 'business' ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-600';
+            const gMode = getGroupGoalMode(g);
+            const gModeBadgeClass = gMode === 'save_up'
+                ? 'bg-emerald-100 text-emerald-900 border border-emerald-300'
+                : (gMode === 'repayment' ? 'bg-indigo-100 text-indigo-800 border border-indigo-200' : 'bg-slate-100 text-slate-600');
             return `
                 <tr class="hover:bg-emerald-50/50 bg-emerald-50/20">
-                    <td class="py-2.5 pl-3 font-semibold text-emerald-950">🎯 ${g.Name}${g.isInflow ? ' <span class="ml-1 px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[9px] font-bold">↺ Inflow</span>' : ''}</td>
+                    <td class="py-2.5 pl-3 font-semibold text-emerald-950">🎯 ${g.Name}</td>
+                    <td class="py-2.5"><span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${gModeBadgeClass}">${formatGoalModeLabel(gMode)}</span></td>
                     <td class="py-2.5 text-slate-500">${g.Type || '-'}</td>
                     <td class="py-2.5"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${impBadge}">${imp}</span></td>
                     <td class="py-2.5 text-slate-500">${g.Budget || 'Yes'}</td>
@@ -318,7 +327,7 @@ function renderStructure() {
                         <button onclick="deleteGroup(${g.origIdx})" class="text-slate-400 hover:text-rose-500 font-bold text-lg leading-none align-middle" title="Delete">&times;</button>
                     </td>
                 </tr>`;
-        }).join('') || `<tr><td colspan="5" class="py-4 text-center text-slate-400 italic">No goal groups found.</td></tr>`;
+        }).join('') || `<tr><td colspan="6" class="py-4 text-center text-slate-400 italic">No goal groups found.</td></tr>`;
     }
 
     // 3. Categories & Mapping (Sort by Category Name OR by Parent Group -> Category Name alphabetical)
@@ -385,16 +394,60 @@ function renderStructure() {
     }).join('');
 }
 
+function openClassGuideModal() {
+    document.getElementById('classGuideModal').classList.remove('hidden');
+    document.getElementById('classGuideModal').classList.add('flex');
+}
+function closeClassGuideModal() {
+    document.getElementById('classGuideModal').classList.add('hidden');
+    document.getElementById('classGuideModal').classList.remove('flex');
+}
+
 // --- STRUCTURE CRUD LOGIC ---
 let editingGroupIdx = -1;
-function toggleGroupGoalOptions() {
-    const isGoal = document.getElementById('newGrpGoal').value === 'Yes';
-    const wrap = document.getElementById('grpInflowWrapper');
-    if (wrap) wrap.classList.toggle('hidden', !isGoal);
-    if (!isGoal) {
-        const chk = document.getElementById('newGrpIsInflow');
-        if (chk) chk.checked = false;
+function updateGroupGoalModeHelp() {
+    const mode = document.getElementById('newGrpGoalMode')?.value || 'cap';
+    const helpEl = document.getElementById('grpGoalModeHelp');
+    if (!helpEl) return;
+    if (mode === 'save_up') {
+        helpEl.textContent = 'Tracks positive savings contributions without distorting Income or Taxes. Meeting or exceeding target shows green.';
+    } else if (mode === 'repayment') {
+        helpEl.textContent = 'Treats negative/inflow transactions (such as loan pay-backs or collected rent) as positive forward progress toward your target.';
+    } else {
+        helpEl.textContent = 'Tracks positive project outlays against a budget cap; staying under budget shows green.';
     }
+}
+
+function toggleGroupGoalOptions() {
+    const cls = document.getElementById('newGrpClass')?.value || 'Expense';
+    const goalSel = document.getElementById('newGrpGoal');
+    const hintEl = document.getElementById('grpClassHint');
+    const wrap = document.getElementById('grpGoalModeWrapper');
+
+    if (cls !== 'Expense') {
+        if (goalSel) {
+            goalSel.value = 'No';
+            goalSel.disabled = true;
+            goalSel.classList.add('opacity-50', 'cursor-not-allowed');
+        }
+        if (hintEl) {
+            hintEl.textContent = cls === 'Income'
+                ? 'Income groups reverse variance (Actual − Target), unlock optional Tax Withheld ($), and can track revenue targets directly without Goal = Yes.'
+                : 'Transfer groups stay neutral (— variance) and are excluded from Operating expenses and Income.';
+        }
+    } else {
+        if (goalSel) {
+            goalSel.disabled = false;
+            goalSel.classList.remove('opacity-50', 'cursor-not-allowed');
+        }
+        if (hintEl) {
+            hintEl.textContent = 'Expense groups feed Operating KPIs (or Goals Summary when Goal = Yes). For savings goals, pick Goal = Yes → Save-Up.';
+        }
+    }
+
+    const isGoal = cls === 'Expense' && goalSel && goalSel.value === 'Yes';
+    if (wrap) wrap.classList.toggle('hidden', !isGoal);
+    updateGroupGoalModeHelp();
 }
 
 function openGroupModal(idx, defaultGoalFlag = 'No') {
@@ -403,18 +456,20 @@ function openGroupModal(idx, defaultGoalFlag = 'No') {
     if(idx >= 0) {
         const g = db.groups[idx];
         document.getElementById('newGrpName').value = g.Name;
+        document.getElementById('newGrpClass').value = getGroupClass(g);
         document.getElementById('newGrpType').value = g.Type || 'Flexible';
         document.getElementById('newGrpImpact').value = g.Impact || 'personal';
         document.getElementById('newGrpBudget').value = g.Budget || 'Yes';
         document.getElementById('newGrpGoal').value = g.Goal === 'Yes' ? 'Yes' : 'No';
-        document.getElementById('newGrpIsInflow').checked = Boolean(g.isInflow);
+        document.getElementById('newGrpGoalMode').value = getGroupGoalMode(g) || 'cap';
     } else {
         document.getElementById('newGrpName').value = '';
+        document.getElementById('newGrpClass').value = 'Expense';
         document.getElementById('newGrpType').value = 'Flexible';
         document.getElementById('newGrpImpact').value = 'personal';
         document.getElementById('newGrpBudget').value = 'Yes';
         document.getElementById('newGrpGoal').value = defaultGoalFlag === 'Yes' ? 'Yes' : 'No';
-        document.getElementById('newGrpIsInflow').checked = false;
+        document.getElementById('newGrpGoalMode').value = 'cap';
     }
     toggleGroupGoalOptions();
     document.getElementById('groupModal').classList.remove('hidden'); document.getElementById('groupModal').classList.add('flex');
@@ -422,19 +477,23 @@ function openGroupModal(idx, defaultGoalFlag = 'No') {
 function closeGroupModal() { document.getElementById('groupModal').classList.add('hidden'); document.getElementById('groupModal').classList.remove('flex'); }
 function saveGroup() {
     const name = document.getElementById('newGrpName').value.trim();
+    const grpClass = document.getElementById('newGrpClass').value || 'Expense';
     const type = document.getElementById('newGrpType').value;
     const impact = document.getElementById('newGrpImpact').value;
     const budget = document.getElementById('newGrpBudget').value;
-    const isGoal = document.getElementById('newGrpGoal').value;
-    const isInflow = isGoal === 'Yes' && Boolean(document.getElementById('newGrpIsInflow').checked);
+    const isGoal = grpClass === 'Expense' ? document.getElementById('newGrpGoal').value : 'No';
+    const goalMode = isGoal === 'Yes' ? (document.getElementById('newGrpGoalMode').value || 'cap') : '';
+    const isInflow = goalMode === 'repayment';
     if(!name) return alert('Enter a group name');
     
     if(editingGroupIdx >= 0) {
         db.groups[editingGroupIdx].Name = name;
+        db.groups[editingGroupIdx].Class = grpClass;
         db.groups[editingGroupIdx].Type = type;
         db.groups[editingGroupIdx].Impact = impact;
         db.groups[editingGroupIdx].Budget = budget;
         db.groups[editingGroupIdx].Goal = isGoal;
+        db.groups[editingGroupIdx].Goal_Mode = goalMode;
         db.groups[editingGroupIdx].isInflow = isInflow;
         const gId = db.groups[editingGroupIdx].Group_ID;
         db.group_category.forEach(gc => {
@@ -444,7 +503,7 @@ function saveGroup() {
             }
         });
     } else {
-        db.groups.push({ Group_ID: 'G_' + Math.random().toString(36).substr(2,6).toUpperCase(), Name: name, Type: type, Impact: impact, Budget: budget, Goal: isGoal, isInflow: isInflow });
+        db.groups.push({ Group_ID: 'G_' + Math.random().toString(36).substr(2,6).toUpperCase(), Name: name, Class: grpClass, Type: type, Impact: impact, Budget: budget, Goal: isGoal, Goal_Mode: goalMode, isInflow: isInflow });
     }
     saveDataToLocal(); populateDropdowns(); renderAll(); closeGroupModal();
 }
@@ -656,16 +715,16 @@ function updateBudgetPctWarning() {
 function handleBudgetScopeChange() {
     const scopeVal = document.getElementById('newBudgCategory').value || '';
     const [scopeLevel, targetRef] = scopeVal.split('|');
-    const inflowBox = document.getElementById('budgGoalInflowBox');
-    const inflowChk = document.getElementById('newBudgIsInflow');
+    const modeBox = document.getElementById('budgGoalModeBox');
+    const modeSel = document.getElementById('newBudgGoalMode');
     if (scopeLevel === 'Group' && targetRef) {
         const grp = db.groups.find(g => g.Group_ID === targetRef);
         const isGoalGrp = Boolean(grp && grp.Goal === 'Yes');
-        if (inflowBox) inflowBox.classList.toggle('hidden', !isGoalGrp);
-        if (inflowChk) inflowChk.checked = isGoalGrp && Boolean(grp.isInflow);
+        if (modeBox) modeBox.classList.toggle('hidden', !isGoalGrp);
+        if (modeSel) modeSel.value = isGoalGrp ? (getGroupGoalMode(grp) || 'cap') : 'cap';
     } else {
-        if (inflowBox) inflowBox.classList.add('hidden');
-        if (inflowChk) inflowChk.checked = false;
+        if (modeBox) modeBox.classList.add('hidden');
+        if (modeSel) modeSel.value = 'cap';
     }
     updateBudgetPctWarning();
 }
@@ -674,8 +733,8 @@ function buildIncomeSourceDropdown(selectedVal = '') {
     const sel = document.getElementById('newBudgSourceScope');
     if (!sel) return;
     const sortedGroups = [...db.groups].sort((a, b) => (a.Name || '').toLowerCase().localeCompare((b.Name || '').toLowerCase()));
-    const incomeGroups = sortedGroups.filter(g => (g.Name || '').toLowerCase().includes('income'));
-    const otherGroups = sortedGroups.filter(g => !(g.Name || '').toLowerCase().includes('income'));
+    const incomeGroups = sortedGroups.filter(g => getGroupClass(g) === 'Income');
+    const otherGroups = sortedGroups.filter(g => getGroupClass(g) !== 'Income');
 
     const renderGroupOpts = (grps) => {
         let out = '';
@@ -917,8 +976,11 @@ function saveBudget() {
             if (acc) grp.Linked_Account = acc;
             if (notes) grp.Description = notes;
             if (grp.Goal === 'Yes') {
-                const inflowChk = document.getElementById('newBudgIsInflow');
-                if (inflowChk) grp.isInflow = Boolean(inflowChk.checked);
+                const modeSel = document.getElementById('newBudgGoalMode');
+                if (modeSel) {
+                    grp.Goal_Mode = modeSel.value || 'cap';
+                    grp.isInflow = grp.Goal_Mode === 'repayment';
+                }
             }
         }
     }

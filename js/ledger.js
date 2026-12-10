@@ -337,13 +337,12 @@ function renderLedger() {
 
   tbody.innerHTML = enrichedTxns.map((t) => {
     let amountColor = 'text-rose-600';
-    const targetLower = t.TargetName.toLowerCase();
-    const grpLower = t.GroupName.toLowerCase();
+    const grpClass = getGroupClass(t.Group_ID);
     const rawAmt = parseFloat(t.Amount) || 0;
     
-    if (targetLower.includes('transfer') || grpLower.includes('transfer')) {
+    if (grpClass === 'Transfer') {
         amountColor = 'text-slate-500';
-    } else if (targetLower.includes('income') || grpLower.includes('income') || rawAmt < 0) {
+    } else if (grpClass === 'Income' || rawAmt < 0) {
         amountColor = 'text-emerald-600';
     }
 
