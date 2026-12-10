@@ -69,7 +69,7 @@ STRICT EXTRACTION & DEDUPLICATION RULES:
 4. SIGN & REFUND RULES (DO NOT TREAT REFUNDS AS INCOME):
    - Standard Expenses (Outflows): Output as POSITIVE numbers (e.g., 45.20).
    - Refunds, Returns & Friends/Family Reimbursements: Do NOT categorize retail returns (Amazon, Walmart, Menards, etc.) or peer reimbursements as Income. Output them as NEGATIVE numbers (e.g., -34.99) assigned to the SAME expense Group_ID and Category_ID as the original purchase so they offset category spending.
-   - True Income: Only assign genuine income (W2 paycheck, salon business revenue, Social Security, pension) to an Income Group_ID.
+   - True Income (Deposits/Inflows): Output as POSITIVE numbers (e.g., 2500.00) assigned to an Income Group_ID. Keep Amount strictly equal to the actual NET bank deposit shown on the bank screen so balances and cutoff anchors stay exact. Only assign genuine income (W2 paycheck, salon business revenue, Social Security, pension, retirement distributions) to an Income Group_ID. If a paystub or retirement statement also shows tax withheld at the custodian, you may optionally include "Tax_Withheld": 625.00 (otherwise omit it).
    - Transfers: Credit card payments and transfers between tracked accounts must use a Transfer Group_ID/Category_ID.
 5. GOAL VS. STANDARD GROUP AMBIGUITY: Goals are special Groups (Goal: Yes). Because general retailers (e.g., Menards, Target, Amazon) could be either a normal household expense or a Goal project, default ambiguous merchants to their standard Group_ID and Category_ID from section [D]. Only assign directly to a Goal Group when the merchant or memo is unmistakably for that Goal.
 
@@ -178,12 +178,15 @@ function stageAiJsonOutput() {
         }
 
         const destVal = grpId ? `${grpId}|${catId || ''}` : '';
+        const twRaw = parseFloat(item.Tax_Withheld);
+        const taxWithheld = (!isNaN(twRaw) && twRaw > 0) ? Number(twRaw.toFixed(2)) : 0;
         pendingImports.push({
             id: 'P_' + Math.random().toString(36).substr(2, 9),
             Date: dateStr,
             Month: monthStr,
             Merchant: merch,
             Amount: amt,
+            Tax_Withheld: taxWithheld,
             Account_ID: accId,
             Dest_Val: destVal
         });
@@ -393,7 +396,7 @@ function saveAllPendingImports() {
                 appState.customMonths.push(p.Month);
                 appState.customMonths.sort().reverse();
             }
-            db.transactions.push({
+            const newTxnObj = {
                 Txn_ID: 'T' + Math.floor(Math.random()*100000),
                 Date: p.Date || `${p.Month}-01`,
                 Month: p.Month,
@@ -403,7 +406,11 @@ function saveAllPendingImports() {
                 Group_ID: groupId || '',
                 Category_ID: catId || '',
                 Include: '1'
-            });
+            };
+            if (Number(p.Tax_Withheld) > 0 && isIncomeGroupId(groupId)) {
+                newTxnObj.Tax_Withheld = Number(Number(p.Tax_Withheld).toFixed(2));
+            }
+            db.transactions.push(newTxnObj);
             savedCount++;
         } else {
             errorCount++;
@@ -461,7 +468,7 @@ Step 2: Process Transactions & Sign Rules
 - Format Date as YYYY-MM-DD and Month as YYYY-MM.
 - Standard expenses/outflows must be POSITIVE numbers (e.g., 145.20).
 - Retail refunds/returns (Amazon, Walmart, Menards, etc.) and peer reimbursements (Venmo/PayPal splits) are NOT income; output them as NEGATIVE numbers (e.g., -25.00) assigned to the SAME expense Group_ID and Category_ID as the original purchase so they offset category spending.
-- Only true income (W2 paychecks, business revenue, Social Security, pension) belongs in an Income Group. Credit card payments and internal account transfers belong in a Transfer Group.
+- True Income (W2 paychecks, business revenue, Social Security, pension, retirement distributions) must be output as POSITIVE numbers (e.g., 2500.00) equal to the actual NET bank deposit, assigned to an Income Group. Optional "Tax_Withheld" (positive number) can be included when custodian withholding is known. Credit card payments and internal account transfers belong in a Transfer Group.
 
 Step 3: Populate Merchant Rules Memory
 - Include a "merchant_rules" array containing the unique Merchant -> { Account_ID, Group_ID, Category_ID } mappings so future weekly AI syncs automatically recognize my merchants even if I wipe my transaction ledger.

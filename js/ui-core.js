@@ -121,6 +121,7 @@ function fmtCurrency(val, showPlus = false) {
 // --- SHARED COLLAPSIBLE SECTION ENGINE (In-Memory Session State; Resets to Defaults on Reload) ---
 const COLLAPSIBLE_DEFAULTS = {
   'bva-kpis': true,
+  'bva-tax': false,
   'bva-summary': false,
   'canvas-std': false,
   'canvas-goals': false,
@@ -242,17 +243,63 @@ function getPctIncomeSourceLabel(item) {
     return c ? c.Name : item.Source_Ref_ID;
 }
 
-function getSourceIncomeActual(item, calcMonthStr) {
-    if (!item || !item.Source_Ref_ID || !calcMonthStr) return 0;
+function isIncomeGroupId(grpId) {
+    if (!grpId) return false;
+    const g = db.groups.find(x => x.Group_ID === grpId);
+    return Boolean(g && g.Name && g.Name.toLowerCase().includes('income'));
+}
+
+function getSourceIncomeBreakdown(item, calcMonthStr) {
+    const res = { untaxedNet: 0, taxedNet: 0, withheldTotal: 0, totalNet: 0, totalGross: 0, taxedCount: 0, untaxedCount: 0 };
+    if (!item || !item.Source_Ref_ID || !calcMonthStr) return res;
+
+    let txns;
     if (item.Source_Scope === 'Group') {
         const grpCats = db.group_category.filter(gc => gc.Group_ID === item.Source_Ref_ID).map(gc => gc.Category_ID);
-        return db.transactions
-            .filter(t => t.Include === '1' && t.Month === calcMonthStr && (t.Group_ID === item.Source_Ref_ID || (t.Category_ID && grpCats.includes(t.Category_ID))))
-            .reduce((s, t) => s + (Number(t.Amount) || 0), 0);
+        txns = db.transactions.filter(t =>
+            t.Include === '1' && t.Month === calcMonthStr &&
+            (t.Group_ID === item.Source_Ref_ID || (t.Category_ID && grpCats.includes(t.Category_ID)))
+        );
+    } else {
+        txns = db.transactions.filter(t =>
+            t.Include === '1' && t.Month === calcMonthStr && t.Category_ID === item.Source_Ref_ID
+        );
     }
-    return db.transactions
-        .filter(t => t.Include === '1' && t.Month === calcMonthStr && t.Category_ID === item.Source_Ref_ID)
-        .reduce((s, t) => s + (Number(t.Amount) || 0), 0);
+
+    txns.forEach(t => {
+        const amt = Number(t.Amount) || 0;
+        const tw = Math.max(0, Number(t.Tax_Withheld) || 0);
+        res.totalNet += amt;
+        res.withheldTotal += tw;
+        res.totalGross += (amt + tw);
+        if (tw > 0) {
+            res.taxedNet += amt;
+            res.taxedCount += 1;
+        } else {
+            res.untaxedNet += amt;
+            res.untaxedCount += 1;
+        }
+    });
+    return res;
+}
+
+function getSourceIncomeActual(item, calcMonthStr) {
+    // Excludes transactions with Tax_Withheld > 0 so already-withheld withdrawals (e.g. Vanguard/LPL) aren't double-reserved
+    return getSourceIncomeBreakdown(item, calcMonthStr).untaxedNet;
+}
+
+function hasNegativeSourceIncomeYtd(item, selectedMonthStr) {
+    if (!item || !isPctIncomeRule(item) || !selectedMonthStr) return false;
+    const [yr, moStr] = selectedMonthStr.split('-');
+    const M = parseInt(moStr, 10) || 1;
+    let ytdUntaxed = 0;
+    for (let m = 1; m <= M; m++) {
+        const mStr = `${yr}-${String(m).padStart(2, '0')}`;
+        const bd = getSourceIncomeBreakdown(item, mStr);
+        if (bd.untaxedNet < -0.004) return true;
+        ytdUntaxed += bd.untaxedNet;
+    }
+    return ytdUntaxed < -0.004;
 }
 
 function getMonthlyTargetCalculation(item, calcMonthStr) {
@@ -300,6 +347,7 @@ function renderAll() {
   mSel.value = appState.selectedMonth;
   
   renderKpis();
+  if (typeof renderTaxSummary === 'function') renderTaxSummary();
   renderBudgetTable();
   renderLedger();
   renderAccountsAndTodos();

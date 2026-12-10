@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=5.3.5" />
+  <link rel="stylesheet" href="styles.css?v=5.4.0" />
 </head>
 <body class="min-h-screen flex flex-col">
 
@@ -27,7 +27,7 @@
           <div class="flex items-center gap-2.5 flex-wrap">
             <h1 class="text-xl font-extrabold tracking-tight text-white">KTBudget 5.0</h1>
             <span id="appVersionBadge" class="px-2.5 py-0.5 text-[11px] font-semibold rounded-full bg-indigo-950/90 text-indigo-300 border border-indigo-700/60">
-              Unified Relational Engine • v5.3.5
+              Unified Relational Engine • v5.4.0
             </span>
             <span id="localSandboxBadge" class="hidden px-2.5 py-0.5 text-[11px] font-extrabold rounded-full bg-amber-400 text-slate-950 border border-amber-300 shadow-sm" title="Running locally — browser storage here is separate from GitHub Pages">
               🧪 LOCAL SANDBOX
@@ -198,6 +198,68 @@
                 <div id="kpiGoalYtdActual" class="text-2xl font-extrabold text-slate-900 mt-1 font-mono-num">$0.00</div>
                 <div id="kpiGoalYtdSub" class="text-[11px] text-slate-400 mt-1 leading-snug font-mono-num">Jan–Dec YTD activity</div>
               </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- COLLAPSIBLE SECTION: UNIFIED YTD TAX SUMMARY (DEFAULT COLLAPSED) -->
+      <div class="bg-white rounded-xl border border-sky-200 shadow-sm overflow-hidden">
+        <div id="collapseHeader-bva-tax" onclick="toggleCollapsibleSection('bva-tax')" aria-expanded="false" class="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 cursor-pointer hover:bg-sky-50/40 transition select-none">
+          <div class="flex items-center gap-2.5 flex-wrap">
+            <h2 class="text-sm font-extrabold uppercase tracking-wider text-sky-950">🧾 YTD Tax Summary</h2>
+            <span id="taxSummaryPreview" class="text-[11px] text-sky-800/80 font-mono-num font-semibold">Gross: $0.00 · Taxes Covered: $0.00 (0.0%) · Est. Reserve Due: $0.00</span>
+          </div>
+          <div class="flex items-center gap-2 self-start sm:self-auto shrink-0">
+            <span id="taxSummaryScopeBadge" class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-900 border border-sky-200 text-[10px] font-bold">Personal</span>
+            <button type="button" onclick="event.stopPropagation(); toggleCollapsibleSection('bva-tax')" class="w-7 h-7 rounded-lg border border-sky-200 bg-sky-50/70 hover:bg-sky-100 text-sky-800 flex items-center justify-center text-sm font-bold transition" title="Expand or collapse YTD Tax Summary" aria-label="Toggle YTD Tax Summary">
+              <span id="collapseChevron-bva-tax">▸</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="collapseBody-bva-tax" class="hidden p-4 border-t border-sky-100 bg-sky-50/25 space-y-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div class="bg-white rounded-lg p-3.5 border border-sky-200/80 shadow-sm">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-sky-900/70">YTD Gross Income</div>
+              <div id="taxKpiGrossIncome" class="text-2xl font-extrabold text-slate-900 mt-1 font-mono-num">$0.00</div>
+              <div id="taxKpiGrossSub" class="text-[11px] text-slate-400 mt-1 leading-snug font-mono-num">Net: $0.00 + Withheld: $0.00</div>
+            </div>
+            <div class="bg-white rounded-lg p-3.5 border border-sky-200/80 shadow-sm">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-sky-900/70">Withheld at Source</div>
+              <div id="taxKpiWithheld" class="text-2xl font-extrabold text-indigo-700 mt-1 font-mono-num">$0.00</div>
+              <div id="taxKpiWithheldSub" class="text-[11px] text-slate-400 mt-1 leading-snug">Custodian withholding on Income rows</div>
+            </div>
+            <div class="bg-white rounded-lg p-3.5 border border-sky-200/80 shadow-sm">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-sky-900/70">Est. Tax Reserve Due</div>
+              <div id="taxKpiEstReserve" class="text-2xl font-extrabold text-amber-700 mt-1 font-mono-num">$0.00</div>
+              <div id="taxKpiEstReserveSub" class="text-[11px] text-slate-400 mt-1 leading-snug font-mono-num">Accrued: $0.00 · Paid: $0.00</div>
+            </div>
+            <div class="bg-white rounded-lg p-3.5 border border-sky-200/80 shadow-sm">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-sky-900/70">Total Taxes Covered</div>
+              <div id="taxKpiTotalCovered" class="text-2xl font-extrabold text-emerald-700 mt-1 font-mono-num">$0.00</div>
+              <div id="taxKpiEffRateSub" class="text-[11px] text-slate-500 mt-1 leading-snug font-mono-num">Eff. Rate: 0.0% paid</div>
+            </div>
+          </div>
+
+          <div id="taxBreakdownWrap" class="bg-white rounded-lg border border-sky-200/80 overflow-hidden">
+            <div class="px-3.5 py-2 bg-sky-50/70 border-b border-sky-100 flex items-center justify-between gap-2 flex-wrap">
+              <span class="text-[11px] font-bold uppercase tracking-wider text-sky-900">YTD Income &amp; Tax Withholding Breakdown</span>
+              <span class="text-[10px] text-slate-500">Income rows with <code>Tax Withheld &gt; $0</code> are automatically excluded from <code>% of Income</code> accrual to avoid double-reserving.</span>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-xs min-w-[680px]">
+                <thead>
+                  <tr class="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    <th class="py-2 pl-3.5 pr-2">Source / Tax Rule</th>
+                    <th class="py-2 px-2">Type</th>
+                    <th class="py-2 px-2 text-right">YTD Net / Paid</th>
+                    <th class="py-2 px-2 text-right">Withheld / Accrued</th>
+                    <th class="py-2 pl-2 pr-3.5 text-right">Gross / Reserve Due</th>
+                  </tr>
+                </thead>
+                <tbody id="taxBreakdownBody" class="divide-y divide-slate-100"></tbody>
+              </table>
             </div>
           </div>
         </div>
@@ -700,7 +762,7 @@
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
                 <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">App Version</div>
-                <div id="diagAppVersion" class="text-sm font-extrabold font-mono-num text-slate-900 mt-1">v5.3.5</div>
+                <div id="diagAppVersion" class="text-sm font-extrabold font-mono-num text-slate-900 mt-1">v5.4.0</div>
             </div>
             <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
                 <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Environment</div>
@@ -1034,7 +1096,7 @@
       <div class="grid grid-cols-2 gap-2">
           <div class="space-y-1">
               <label class="text-[10px] text-slate-500 font-bold uppercase">Group</label>
-              <select id="newTxnGroup" class="w-full border rounded px-3 py-2" onchange="updateCategoryDropdown('newTxnCategory', this.value)"><option value="" disabled selected>Select Group...</option></select>
+              <select id="newTxnGroup" class="w-full border rounded px-3 py-2" onchange="updateCategoryDropdown('newTxnCategory', this.value); toggleTxnTaxWithheldField();"><option value="" disabled selected>Select Group...</option></select>
           </div>
           <div class="space-y-1">
               <label class="text-[10px] text-slate-500 font-bold uppercase">Category or Goal</label>
@@ -1047,8 +1109,16 @@
           <input id="newTxnMerchant" type="text" placeholder="Merchant name..." class="w-full border rounded px-3 py-2" />
       </div>
       <div class="space-y-1">
-          <label class="text-[10px] text-slate-500 font-bold uppercase">Amount ($)</label>
-          <input id="newTxnAmount" type="number" step="0.01" placeholder="Amount ($)..." class="w-full border rounded px-3 py-2 font-mono-num" />
+          <label id="newTxnAmountLabel" class="text-[10px] text-slate-500 font-bold uppercase">Amount ($)</label>
+          <input id="newTxnAmount" type="number" step="0.01" placeholder="Amount ($)..." oninput="updateTxnGrossPreview()" class="w-full border rounded px-3 py-2 font-mono-num" />
+      </div>
+      <div id="txnTaxWithheldBox" class="hidden bg-sky-50/70 border border-sky-200 rounded-lg p-3 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+              <label class="text-[10px] text-sky-900 font-bold uppercase">Tax Withheld at Source ($) — Optional</label>
+              <span id="newTxnGrossPreview" class="text-[11px] font-mono-num font-bold text-emerald-700">Gross: $0.00</span>
+          </div>
+          <input id="newTxnTaxWithheld" type="number" step="0.01" min="0" placeholder="0.00 (leave blank if untaxed)" oninput="updateTxnGrossPreview()" class="w-full border border-sky-200 bg-white rounded px-3 py-1.5 font-mono-num text-xs" />
+          <p class="text-[10px] text-sky-900/80 leading-snug">Keep <strong>Amount</strong> above equal to the actual <strong>Net bank deposit</strong> (e.g., $5,625) so bank balances &amp; AI Sync anchors stay exact. Enter custodian withholding here (e.g., $1,875) to track Gross ($7,500) and exclude this row from <code>% of Income</code> reserve accrual.</p>
       </div>
       <div class="pt-1">
           <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer select-none">
@@ -1225,10 +1295,13 @@
 
       <div id="budgIncomeSourceBox" class="hidden bg-indigo-50/60 border border-indigo-200 rounded-lg p-3 space-y-1.5">
         <label class="text-[10px] text-indigo-800 font-bold uppercase">Source Income Group or Category</label>
-        <select id="newBudgSourceScope" class="w-full border border-indigo-200 bg-white rounded px-2.5 py-2 text-xs">
+        <select id="newBudgSourceScope" onchange="updateBudgetPctWarning()" class="w-full border border-indigo-200 bg-white rounded px-2.5 py-2 text-xs">
           <option value="" disabled selected>Select Income Source...</option>
         </select>
-        <p class="text-[10px] text-indigo-800/80 leading-snug">Calculates monthly target dynamically as <strong>Rate% &times; Monthly Source Income</strong> and tracks <strong>YTD Accrued &minus; YTD Paid = Tax Reserve Due</strong>.</p>
+        <p class="text-[10px] text-indigo-800/80 leading-snug">Calculates monthly target dynamically as <strong>Rate% &times; Untaxed Monthly Source Income</strong> (auto-skipping rows with <code>Tax Withheld &gt; $0</code>) and tracks <strong>YTD Accrued &minus; YTD Paid = Tax Reserve Due</strong>.</p>
+      </div>
+      <div id="budgPctWarningBox" class="hidden bg-amber-50 border border-amber-300 rounded-lg p-3 text-[11px] text-amber-950 leading-snug">
+        <strong class="text-amber-900">⚠ Check Target Scope:</strong> <span id="budgPctWarningText"></span>
       </div>
 
       <div id="budgGoalInflowBox" class="hidden bg-emerald-50/60 border border-emerald-200 rounded-lg p-3 space-y-1">
@@ -1315,14 +1388,14 @@
   </div>
 
   <!-- SCRIPT ENGINE -->
-  <!-- MODULAR SCRIPT ENGINE v5.3.5 (Classic scripts: GitHub Pages + local file:// compatible) -->
-  <script>window.APP_VERSION = '5.3.5'; window.__ktLoadErrors = []; window.__ktModuleStatus = { ok: false, missing: [], expected: 6, loaded: 0 };</script>
-  <script src="js/state-storage.js?v=5.3.5" onerror="window.__ktLoadErrors.push('js/state-storage.js')"></script>
-  <script src="js/ui-core.js?v=5.3.5" onerror="window.__ktLoadErrors.push('js/ui-core.js')"></script>
-  <script src="js/bva-views.js?v=5.3.5" onerror="window.__ktLoadErrors.push('js/bva-views.js')"></script>
-  <script src="js/ledger.js?v=5.3.5" onerror="window.__ktLoadErrors.push('js/ledger.js')"></script>
-  <script src="js/canvas-structure.js?v=5.3.5" onerror="window.__ktLoadErrors.push('js/canvas-structure.js')"></script>
-  <script src="js/importer.js?v=5.3.5" onerror="window.__ktLoadErrors.push('js/importer.js')"></script>
+  <!-- MODULAR SCRIPT ENGINE v5.4.0 (Classic scripts: GitHub Pages + local file:// compatible) -->
+  <script>window.APP_VERSION = '5.4.0'; window.__ktLoadErrors = []; window.__ktModuleStatus = { ok: false, missing: [], expected: 6, loaded: 0 };</script>
+  <script src="js/state-storage.js?v=5.4.0" onerror="window.__ktLoadErrors.push('js/state-storage.js')"></script>
+  <script src="js/ui-core.js?v=5.4.0" onerror="window.__ktLoadErrors.push('js/ui-core.js')"></script>
+  <script src="js/bva-views.js?v=5.4.0" onerror="window.__ktLoadErrors.push('js/bva-views.js')"></script>
+  <script src="js/ledger.js?v=5.4.0" onerror="window.__ktLoadErrors.push('js/ledger.js')"></script>
+  <script src="js/canvas-structure.js?v=5.4.0" onerror="window.__ktLoadErrors.push('js/canvas-structure.js')"></script>
+  <script src="js/importer.js?v=5.4.0" onerror="window.__ktLoadErrors.push('js/importer.js')"></script>
   <script>
     (function verifyKtModules() {
       var checks = [

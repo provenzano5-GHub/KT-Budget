@@ -1,13 +1,13 @@
 {
   "app": "KTBudget",
-  "version": "5.3.5",
+  "version": "5.4.0",
   "released": "2026-12-09",
   "storage_key": "ktbudget_data_v2",
   "version_touchpoints": [
     "version.json",
     "index.html"
   ],
-  "notes": "v5.3.5: Added persistent split_groups tracking with conservative legacy split migration, dynamic N-row Split Editor (with live Unallocated counter & signed refund math), and 3-path Split Remediation Modal (Absorb into sibling, Open Split Editor, Update Original Total + automatic 2-to-1 singleton collapse); added bounded sticky table headers across all main views plus frozen first column in 12-Month YTD View and numeric cell hover tooltips; added '% of Income' (pct_income) dynamic tax withholding rule type with true Jan-M YTD accrual and Tax Reserve Due readout (BvA & 12-Mo Drill-Down); displayed budget rule Notes in the 12-Month Drill-Down header (plus BvA \ud83d\udcdd hover indicators); added standalone '\u00b1 Flip Sign' bulk pill button in Transactions Ledger with full Undo support and partial-split safety guard.",
+  "notes": "v5.4.0: Implemented Option C hybrid tax architecture \u2014 optional Tax_Withheld ($) field on Income transactions (preserving exact Net bank deposits & AI Sync cutoff anchors while computing live Gross = Net + Withheld), collapsible YTD Tax Summary section on Budget vs Actual (YTD Gross Income, Withheld at Source, Est. Tax Reserve Due, Total Taxes Covered + effective tax rate & source breakdown), automatic exclusion of already-withheld rows (Tax_Withheld > 0) from % of Income reserve accrual (handles variable Vanguard/LPL withdrawals without double-reserving), \u26a0 Neg. income warnings on % of Income rows, explicit positive-Income + optional Tax_Withheld rules in AI Sync/Prep prompts, and #budgetModal UX guardrails preventing misplaced % of Income rules on Income targets and shadowed duplicate Start_Month rules.",
   "files": {
     "version.json": {
       "role": "Release version metadata and codebase manifest (upload on Turn 1 of a new chat to plan edits without guessing files)."
@@ -22,19 +22,19 @@
       "role": "Global state (db incl. split_groups, appState, ledgerState, pendingImports), STORAGE_KEY persistence, backup/restore, configurable Backup Warning Thresholds, legacy split-group migration & orphan cleanup, pct_income normalization, merchant hints, wipe/reset, demo seeding, install shield, multi-tab storage guard, local sandbox badge, diagnostics, version.json check, and initApp."
     },
     "js/ui-core.js": {
-      "role": "Shared dropdown builders (buildGroupOptionsHtml, populateDropdowns, updateCategoryDropdown), collapsible section card state & toggle/expand helpers, fmtCurrency, switchTab, month helpers, Total Target & % of Income dynamic withholding math (isTotalTargetRule, isPctIncomeRule, getRuleYtdTargetPace, getMonthlyTargetCalculation), and renderAll."
+      "role": "Shared dropdown builders, collapsible section state (incl. bva-tax), isIncomeGroupId(), fmtCurrency, switchTab, month helpers, Total Target & % of Income dynamic withholding math (getSourceIncomeBreakdown excluding Tax_Withheld > 0 rows, hasNegativeSourceIncomeYtd, getRuleYtdTargetPace), and renderAll."
     },
     "js/bva-views.js": {
-      "role": "Budget vs Actual tab: collapsible KPI Dashboard (open by default) with unified master scope toggle & true % of Income YTD pace; collapsible Summary View (collapsed by default) with inline counts, Category View (Tax Reserve readouts, \ud83d\udcdd note indicators, hover tooltips), 12-Month YTD View with frozen first column, and 12-Month drill-down modal showing Budget Notes & Tax Reserve summary."
+      "role": "Budget vs Actual tab: collapsible KPI Dashboard, collapsible YTD Tax Summary (Gross Income, Withheld at Source, Est. Reserve Due, Total Taxes Covered & breakdown table), collapsible Summary View (Category View with Tax Reserve, \u26a0 Neg. income warnings, \ud83d\udcdd note badges & hover tooltips; YTD View with frozen first column), and 12-Month drill-down modal."
     },
     "js/ledger.js": {
-      "role": "Transactions Ledger tab: filtering, sorting, rendering (with clickable \u2702 split badges), Include toggle, bulk recategorize & \u00b1 Flip Sign pill button with full Undo & partial-split guard, Transaction CRUD modal, dynamic N-row Split Editor, and 3-path Split Remediation modal with automatic singleton collapse."
+      "role": "Transactions Ledger tab: filtering, sorting, rendering (with clickable \u2702 split badges and Tax Withheld sub-lines on Income rows), Include toggle, bulk recategorize & \u00b1 Flip Sign pill with Undo & partial-split guard, Transaction CRUD modal (with optional Tax Withheld & live Gross preview for Income), N-row Split Editor, and 3-path Split Remediation modal."
     },
     "js/canvas-structure.js": {
-      "role": "Accounts & Todos tab, collapsible Budget Canvas & Goals tab (supporting Total Target, % of Income withholding rules, and Inflow indicators), single-column collapsible Groups & Categories stack, and CRUD modals for Groups, Categories, Accounts, Todos, Budgets (with % of Income source selector), and Goals."
+      "role": "Accounts & Todos tab, collapsible Budget Canvas & Goals tab, single-column collapsible Groups & Categories stack, and CRUD modals for Groups, Categories, Accounts, Todos, Budgets (with % of Income misplaced-target warning & duplicate Start_Month replacement guard), and Goals."
     },
     "js/importer.js": {
-      "role": "Data Importer tab: drag-and-drop bank CSV parser, Weekly AI Sync Packet generator (copyWeeklyAiSyncPacket), JSON staging (stageAiJsonOutput), Rapid-Fire Review table (renderPendingImports, saveAllPendingImports), and Import/AI Prep guide modals."
+      "role": "Data Importer tab: drag-and-drop bank CSV parser, Weekly AI Sync Packet generator (explicit positive True Income + optional Tax_Withheld), JSON staging preserving Tax_Withheld, Rapid-Fire Review table, and Import/AI Prep guide modals."
     }
   }
 }

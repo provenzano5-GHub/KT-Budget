@@ -619,6 +619,40 @@ function deleteTodo(idx) {
 
 // UNIFIED BUDGET & GOAL TARGETS CRUD
 let editingBudgIdx = -1;
+function isTargetScopeInIncomeGroup(scopeVal) {
+    if (!scopeVal) return false;
+    const [scopeLevel, targetRef] = scopeVal.split('|');
+    if (!targetRef) return false;
+    if (scopeLevel === 'Group') return isIncomeGroupId(targetRef);
+    const gc = db.group_category.find(x => x.Category_ID === targetRef);
+    return Boolean(gc && isIncomeGroupId(gc.Group_ID));
+}
+
+function updateBudgetPctWarning() {
+    const warnBox = document.getElementById('budgPctWarningBox');
+    const warnText = document.getElementById('budgPctWarningText');
+    if (!warnBox || !warnText) return;
+
+    const bType = document.getElementById('newBudgType')?.value || '';
+    if (bType !== 'pct_income') {
+        warnBox.classList.add('hidden');
+        return;
+    }
+    const scopeVal = document.getElementById('newBudgCategory')?.value || '';
+    const srcVal = document.getElementById('newBudgSourceScope')?.value || '';
+    const isSelfRef = Boolean(scopeVal && srcVal && scopeVal === srcVal);
+    const isTargetInc = isTargetScopeInIncomeGroup(scopeVal);
+
+    if (isSelfRef || isTargetInc) {
+        warnText.textContent = isSelfRef
+            ? 'Target Scope and Source Income point to the exact same item. Apply "% of Income" to an Operating expense category (such as Estimated Taxes), then pick your untaxed Income source above.'
+            : 'This Target Scope belongs to an Income group. Apply "% of Income" to an Operating expense category (such as Estimated Taxes) so it accrues in your Operating budget and tracks Tax Reserve Due.';
+        warnBox.classList.remove('hidden');
+    } else {
+        warnBox.classList.add('hidden');
+    }
+}
+
 function handleBudgetScopeChange() {
     const scopeVal = document.getElementById('newBudgCategory').value || '';
     const [scopeLevel, targetRef] = scopeVal.split('|');
@@ -633,6 +667,7 @@ function handleBudgetScopeChange() {
         if (inflowBox) inflowBox.classList.add('hidden');
         if (inflowChk) inflowChk.checked = false;
     }
+    updateBudgetPctWarning();
 }
 
 function buildIncomeSourceDropdown(selectedVal = '') {
@@ -710,6 +745,7 @@ function toggleBudgetTargetDate() {
         if (endLabel) endLabel.textContent = type === 'Target Month' ? 'End Month (Required)' : 'End Month (Optional)';
         if (helpEl) helpEl.textContent = 'Leave End Month blank for continuous monthly/annual budgets. Required when spreading a Target Month goal across a date range.';
     }
+    updateBudgetPctWarning();
 }
 
 function buildScopedBudgetDropdown(onlyGoals = null) {
@@ -862,6 +898,14 @@ function saveBudget() {
     if (isPct) {
         if (amt <= 0 || amt > 100) return alert('Enter a withholding rate percentage between 0.01 and 100.');
         if (!srcVal) return alert('Please select the Source Income Group or Category for this % of Income rule.');
+        if (scopeVal === srcVal || isTargetScopeInIncomeGroup(scopeVal)) {
+            const ok = confirm(
+                '⚠ This "% of Income" rule is attached to an Income target instead of an Operating expense category (such as Estimated Taxes).\n\n' +
+                'It will NOT appear in your Operating Budget or YTD Tax Summary while placed on an Income item.\n\n' +
+                'Click Cancel to switch Target Scope to an Operating expense category, or OK to save here anyway.'
+            );
+            if (!ok) return;
+        }
     }
 
     const [scopeLevel, targetRef] = scopeVal.split('|');
@@ -896,7 +940,28 @@ function saveBudget() {
     const modeEl = document.querySelector('input[name="budgetSaveMode"]:checked');
     const saveMode = modeEl ? modeEl.value : 'overwrite';
 
-    if (editingBudgIdx >= 0 && saveMode === 'version') {
+    // Duplicate Start_Month guard: prevent shadowed rules sharing the exact same Target_Ref_ID & Start_Month
+    const dupIdx = db.budgets.findIndex((b, idx) => {
+        if (idx === editingBudgIdx && saveMode !== 'version') return false;
+        if (b.Target_Ref_ID !== targetRef) return false;
+        return (b.Start_Month || '') === (payload.Start_Month || '');
+    });
+
+    if (dupIdx >= 0) {
+        const dupRule = db.budgets[dupIdx];
+        const dupAmtStr = isPctIncomeRule(dupRule) ? `${dupRule.Amount}%` : fmtCurrency(dupRule.Amount);
+        const dupDesc = `${dupRule.Start_Month || 'All-time'}: ${dupAmtStr} (${formatRuleTypeLabel(dupRule.Rule_Type || 'Each Month')})`;
+        const replaceDup = confirm(
+            `A budget rule already exists for this target with the same Start Month (${dupDesc}).\n\n` +
+            `Click OK to replace that existing rule (preventing a shadowed duplicate), or Cancel to change the Start Month.`
+        );
+        if (!replaceDup) return;
+
+        db.budgets[dupIdx] = { ...db.budgets[dupIdx], ...payload };
+        if (editingBudgIdx >= 0 && saveMode !== 'version' && editingBudgIdx !== dupIdx) {
+            db.budgets.splice(editingBudgIdx, 1);
+        }
+    } else if (editingBudgIdx >= 0 && saveMode === 'version') {
         const prevRule = db.budgets[editingBudgIdx];
         if (!sMo) {
             return alert('To save a new versioned rule, please specify a Start Month (or choose "Overwrite existing rule").');

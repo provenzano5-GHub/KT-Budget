@@ -370,7 +370,7 @@ function renderLedger() {
           </td>
           <td class="py-3">${groupBadge}</td>
           <td class="py-3 text-slate-600 font-medium">${t.TargetName}</td>
-          <td class="py-3 text-right font-mono-num font-bold ${amountColor}" title="Amount: ${fmtCurrency(t.Amount)}">${fmtCurrency(t.Amount)}</td>
+          <td class="py-3 text-right font-mono-num font-bold ${amountColor}" title="${Number(t.Tax_Withheld) > 0 ? `Net Deposit: ${fmtCurrency(t.Amount)} | Tax Withheld: ${fmtCurrency(t.Tax_Withheld)} | Gross: ${fmtCurrency((Number(t.Amount) || 0) + Number(t.Tax_Withheld))}` : `Amount: ${fmtCurrency(t.Amount)}`}">${fmtCurrency(t.Amount)}${Number(t.Tax_Withheld) > 0 ? `<span class="block text-[9px] font-semibold text-sky-700 mt-0.5">Withheld: ${fmtCurrency(t.Tax_Withheld)}</span>` : ''}</td>
           <td class="py-3 pl-2 pr-4 text-right whitespace-nowrap">
              <button onclick="openTransactionModal(${t.originalIndex})" class="text-indigo-600 hover:text-indigo-800 font-bold text-sm mr-2" title="Edit">✎</button>
              <button onclick="openSplitModal(${t.originalIndex})" class="text-slate-500 hover:text-indigo-700 font-bold text-sm mr-2" title="${t.Split_Group_ID ? 'Edit Full Split Group' : 'Split Transaction'}">✂</button>
@@ -395,6 +395,29 @@ function toggleTransactionInclude(idx, isChecked) {
 
 // --- TRANSACTION CRUD & SPLIT LOGIC ---
 let editingTxnIdx = -1;
+
+function toggleTxnTaxWithheldField() {
+    const grpId = document.getElementById('newTxnGroup')?.value || '';
+    const isInc = isIncomeGroupId(grpId);
+    const box = document.getElementById('txnTaxWithheldBox');
+    const amtLbl = document.getElementById('newTxnAmountLabel');
+    if (box) box.classList.toggle('hidden', !isInc);
+    if (amtLbl) amtLbl.textContent = isInc ? 'Net Deposit Amount ($)' : 'Amount ($)';
+    if (!isInc) {
+        const twIn = document.getElementById('newTxnTaxWithheld');
+        if (twIn) twIn.value = '';
+    }
+    updateTxnGrossPreview();
+}
+
+function updateTxnGrossPreview() {
+    const el = document.getElementById('newTxnGrossPreview');
+    if (!el) return;
+    const net = parseFloat(document.getElementById('newTxnAmount')?.value) || 0;
+    const tw = Math.max(0, parseFloat(document.getElementById('newTxnTaxWithheld')?.value) || 0);
+    el.textContent = `Gross: ${fmtCurrency(net + tw)}`;
+}
+
 function openTransactionModal(idx = -1) {
     editingTxnIdx = idx;
     document.getElementById('txnModalTitle').textContent = idx >= 0 ? 'Edit Transaction' : 'Add Transaction';
@@ -426,6 +449,7 @@ function openTransactionModal(idx = -1) {
         
         document.getElementById('newTxnMerchant').value = t.Merchant || '';
         document.getElementById('newTxnAmount').value = t.Amount || '';
+        document.getElementById('newTxnTaxWithheld').value = Number(t.Tax_Withheld) > 0 ? t.Tax_Withheld : '';
         document.getElementById('newTxnInclude').checked = t.Include === '1';
     } else {
         accSelect.disabled = false;
@@ -441,8 +465,10 @@ function openTransactionModal(idx = -1) {
         document.getElementById('newTxnCategory').innerHTML = '<option value="" disabled selected>Select Category...</option>';
         document.getElementById('newTxnMerchant').value = '';
         document.getElementById('newTxnAmount').value = '';
+        document.getElementById('newTxnTaxWithheld').value = '';
         document.getElementById('newTxnInclude').checked = true;
     }
+    toggleTxnTaxWithheldField();
     document.getElementById('txnModal').classList.remove('hidden'); document.getElementById('txnModal').classList.add('flex');
 }
 
@@ -456,6 +482,8 @@ function saveNewTransaction() {
     const catId = document.getElementById('newTxnCategory').value || '';
     const merchant = document.getElementById('newTxnMerchant').value.trim() || 'New Expense';
     const amount = parseFloat(document.getElementById('newTxnAmount').value) || 0;
+    const rawTaxWithheld = document.getElementById('newTxnTaxWithheld')?.value?.trim() || '';
+    const taxWithheld = (isIncomeGroupId(grp) && rawTaxWithheld !== '') ? parseFloat(rawTaxWithheld) : 0;
     const includeVal = document.getElementById('newTxnInclude').checked ? '1' : '0';
     
     const validGcs = db.group_category.filter(gc => gc.Group_ID === grp);
@@ -464,6 +492,7 @@ function saveNewTransaction() {
 
     if (!txnDate || !txnMonth || !acc || !grp || amount === 0) return alert('Please complete all required fields.');
     if (!catId && validGcs.length > 0 && !isGoalGrp) return alert('Please select a Category for this Group.');
+    if (isNaN(taxWithheld) || taxWithheld < 0) return alert('Tax Withheld must be $0.00 or a positive dollar amount.');
 
     if (editingTxnIdx >= 0) {
         const existing = db.transactions[editingTxnIdx];
@@ -479,6 +508,7 @@ function saveNewTransaction() {
                 const deltaCents = origCents - newSumCents;
                 if (deltaCents !== 0) {
                     const pendingEdit = { Date: txnDate, Month: txnMonth, Account_ID: acc, Group_ID: grp, Category_ID: catId, Merchant: merchant, Amount: amount, Include: includeVal };
+                    if (taxWithheld > 0) pendingEdit.Tax_Withheld = Number(taxWithheld.toFixed(2));
                     closeTransactionModal();
                     openSplitRemediationModal({
                         mode: 'edit',
@@ -502,12 +532,16 @@ function saveNewTransaction() {
         existing.Merchant = merchant;
         existing.Amount = amount;
         existing.Include = includeVal;
+        if (taxWithheld > 0) existing.Tax_Withheld = Number(taxWithheld.toFixed(2));
+        else delete existing.Tax_Withheld;
     } else {
-        db.transactions.push({
+        const newRow = {
             Txn_ID: 'T' + Math.floor(Math.random()*10000),
             Date: txnDate, Month: txnMonth, Account_ID: acc, Merchant: merchant, Amount: amount,
             Group_ID: grp, Category_ID: catId, Include: includeVal
-        });
+        };
+        if (taxWithheld > 0) newRow.Tax_Withheld = Number(taxWithheld.toFixed(2));
+        db.transactions.push(newRow);
     }
     clearBulkUndo();
     saveDataToLocal(); closeTransactionModal(); renderAll(); switchTab('ledger');

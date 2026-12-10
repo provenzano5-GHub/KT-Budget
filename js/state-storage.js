@@ -546,6 +546,13 @@ function normalizeAndMigrateDatabase() {
             if (findParentGc) t.Group_ID = findParentGc.Group_ID;
         }
         if (t.Category_ID === undefined) t.Category_ID = '';
+        if (t.Tax_Withheld !== undefined && t.Tax_Withheld !== '' && t.Tax_Withheld !== null) {
+            const tw = parseFloat(t.Tax_Withheld);
+            if (!isNaN(tw) && tw > 0) t.Tax_Withheld = Number(tw.toFixed(2));
+            else delete t.Tax_Withheld;
+        } else {
+            delete t.Tax_Withheld;
+        }
         delete t.Goal_ID;
     });
 

@@ -22,6 +22,7 @@ function setActiveScope(scope) {
   if (impEl) impEl.value = bvaState.impact;
 
   renderKpis();
+  renderTaxSummary();
   renderBudgetTable();
 }
 
@@ -294,6 +295,209 @@ function renderKpis() {
   }
 }
 
+
+function renderTaxSummary() {
+  const previewEl = document.getElementById('taxSummaryPreview');
+  const scopeBadgeEl = document.getElementById('taxSummaryScopeBadge');
+  const grossEl = document.getElementById('taxKpiGrossIncome');
+  const grossSubEl = document.getElementById('taxKpiGrossSub');
+  const withheldEl = document.getElementById('taxKpiWithheld');
+  const withheldSubEl = document.getElementById('taxKpiWithheldSub');
+  const estResEl = document.getElementById('taxKpiEstReserve');
+  const estResSubEl = document.getElementById('taxKpiEstReserveSub');
+  const coveredEl = document.getElementById('taxKpiTotalCovered');
+  const rateSubEl = document.getElementById('taxKpiEffRateSub');
+  const tbody = document.getElementById('taxBreakdownBody');
+  if (!previewEl || !grossEl || !tbody) return;
+
+  const [currYear, currMonthStr] = appState.selectedMonth.split('-');
+  const M = parseInt(currMonthStr, 10) || 1;
+  const scopeLabelMap = { personal: 'Personal', business: 'Business', all: 'All' };
+  if (scopeBadgeEl) scopeBadgeEl.textContent = scopeLabelMap[activeScope] || 'Personal';
+
+  const matchesScope = (impact) => {
+    const norm = (impact || 'personal').toLowerCase();
+    return activeScope === 'all' || norm === activeScope;
+  };
+
+  // 1. Aggregate YTD Income (Net, Withheld at Source, Gross, Untaxed Net) by Income category
+  let ytdNetIncome = 0;
+  let ytdWithheld = 0;
+  let withheldTxnCount = 0;
+  let hasNegIncomeAny = false;
+  const incomeSourceRows = new Map();
+
+  db.transactions.forEach(t => {
+    if (t.Include !== '1' || !t.Month || !t.Month.startsWith(`${currYear}-`) || t.Month > appState.selectedMonth) return;
+    let grpId = t.Group_ID;
+    if (!grpId && t.Category_ID) {
+      const gc = db.group_category.find(x => x.Category_ID === t.Category_ID);
+      if (gc) grpId = gc.Group_ID;
+    }
+    if (!isIncomeGroupId(grpId)) return;
+
+    const grpObj = db.groups.find(g => g.Group_ID === grpId);
+    const catObj = t.Category_ID ? db.categories.find(c => c.Category_ID === t.Category_ID) : null;
+    const impact = (catObj && catObj.Impact) || (grpObj && grpObj.Impact) || 'personal';
+    if (!matchesScope(impact)) return;
+
+    const net = Number(t.Amount) || 0;
+    const tw = Math.max(0, Number(t.Tax_Withheld) || 0);
+    ytdNetIncome += net;
+    ytdWithheld += tw;
+    if (tw > 0) withheldTxnCount += 1;
+
+    const key = t.Category_ID ? `C|${t.Category_ID}` : `G|${grpId}`;
+    if (!incomeSourceRows.has(key)) {
+      incomeSourceRows.set(key, {
+        label: catObj ? catObj.Name : (grpObj ? `${grpObj.Name} (Direct)` : 'Income'),
+        net: 0,
+        withheld: 0,
+        untaxedNet: 0,
+        taxedCount: 0
+      });
+    }
+    const row = incomeSourceRows.get(key);
+    row.net += net;
+    row.withheld += tw;
+    if (tw > 0) row.taxedCount += 1;
+    else row.untaxedNet += net;
+  });
+
+  const ytdGrossIncome = ytdNetIncome + ytdWithheld;
+
+  // 2. Aggregate % of Income rules matching activeScope (deduplicated by Target_Ref_ID)
+  let ytdEstAccrued = 0;
+  let ytdEstPaid = 0;
+  const taxRuleRows = [];
+  const seenRuleTargets = new Set();
+
+  db.budgets.forEach(b => {
+    if (!isPctIncomeRule(b) || !b.Target_Ref_ID || seenRuleTargets.has(b.Target_Ref_ID)) return;
+    const activeRule = getEffectiveBudgetRule(b.Target_Ref_ID, appState.selectedMonth);
+    if (!activeRule || !isPctIncomeRule(activeRule)) return;
+
+    let targetName = activeRule.Target_Ref_ID;
+    let impact = 'personal';
+    let isGroupScope = activeRule.Scope_Level === 'Group';
+    if (isGroupScope) {
+      const g = db.groups.find(x => x.Group_ID === activeRule.Target_Ref_ID);
+      if (g) {
+        if (isIncomeGroupId(g.Group_ID)) return; // ignore misplaced rule on Income group
+        targetName = g.Name;
+        impact = g.Impact || 'personal';
+      }
+    } else {
+      const c = db.categories.find(x => x.Category_ID === activeRule.Target_Ref_ID);
+      const gc = db.group_category.find(x => x.Category_ID === activeRule.Target_Ref_ID);
+      const pg = gc ? db.groups.find(x => x.Group_ID === gc.Group_ID) : null;
+      if (pg && isIncomeGroupId(pg.Group_ID)) return; // ignore misplaced rule under Income group
+      if (c) {
+        targetName = c.Name;
+        impact = c.Impact || (pg && pg.Impact) || 'personal';
+      }
+    }
+    if (!matchesScope(impact)) return;
+    seenRuleTargets.add(activeRule.Target_Ref_ID);
+
+    const accrued = getRuleYtdTargetPace(activeRule, appState.selectedMonth);
+    let paid = 0;
+    if (isGroupScope) {
+      const catIds = db.group_category.filter(x => x.Group_ID === activeRule.Target_Ref_ID).map(x => x.Category_ID);
+      paid = db.transactions
+        .filter(t => t.Include === '1' && t.Month && t.Month.startsWith(`${currYear}-`) && t.Month <= appState.selectedMonth && (t.Group_ID === activeRule.Target_Ref_ID || (t.Category_ID && catIds.includes(t.Category_ID))))
+        .reduce((s, t) => s + (Number(t.Amount) || 0), 0);
+    } else {
+      paid = db.transactions
+        .filter(t => t.Include === '1' && t.Category_ID === activeRule.Target_Ref_ID && t.Month && t.Month.startsWith(`${currYear}-`) && t.Month <= appState.selectedMonth)
+        .reduce((s, t) => s + (Number(t.Amount) || 0), 0);
+    }
+    const negWarn = hasNegativeSourceIncomeYtd(activeRule, appState.selectedMonth);
+    if (negWarn) hasNegIncomeAny = true;
+
+    ytdEstAccrued += accrued;
+    ytdEstPaid += paid;
+    taxRuleRows.push({
+      label: targetName,
+      rate: Number(activeRule.Amount) || 0,
+      sourceLabel: getPctIncomeSourceLabel(activeRule),
+      accrued,
+      paid,
+      reserveDue: accrued - paid,
+      negWarn
+    });
+  });
+
+  const estReserveDue = ytdEstAccrued - ytdEstPaid;
+  const totalCovered = ytdWithheld + ytdEstPaid;
+  const effRatePaid = ytdGrossIncome > 0.004 ? ((totalCovered / ytdGrossIncome) * 100) : 0;
+  const effRateWithReserve = ytdGrossIncome > 0.004 ? (((totalCovered + Math.max(0, estReserveDue)) / ytdGrossIncome) * 100) : 0;
+
+  // Update header preview
+  const reservePreviewStr = estReserveDue > 0.004
+    ? `Est. Reserve Due: ${fmtCurrency(estReserveDue)}`
+    : (ytdEstAccrued > 0 || ytdEstPaid > 0 ? `Est. Paid Ahead: +${fmtCurrency(Math.abs(estReserveDue))}` : 'Est. Reserve Due: $0.00');
+  previewEl.textContent = `Gross: ${fmtCurrency(ytdGrossIncome)} · Taxes Covered: ${fmtCurrency(totalCovered)} (${effRatePaid.toFixed(1)}%) · ${reservePreviewStr}`;
+
+  // Update 4 KPI cards
+  grossEl.textContent = fmtCurrency(ytdGrossIncome);
+  grossSubEl.textContent = `Net: ${fmtCurrency(ytdNetIncome)} + Withheld: ${fmtCurrency(ytdWithheld)}`;
+
+  withheldEl.textContent = fmtCurrency(ytdWithheld);
+  withheldSubEl.textContent = withheldTxnCount > 0
+    ? `${withheldTxnCount} income deposit${withheldTxnCount === 1 ? '' : 's'} with custodian withholding`
+    : 'Edit any Income row to record Tax Withheld';
+
+  if (estReserveDue > 0.004) {
+    estResEl.textContent = fmtCurrency(estReserveDue);
+    estResEl.className = 'text-2xl font-extrabold text-amber-700 mt-1 font-mono-num';
+  } else if (ytdEstAccrued > 0 || ytdEstPaid > 0) {
+    estResEl.textContent = `+${fmtCurrency(Math.abs(estReserveDue))}`;
+    estResEl.className = 'text-2xl font-extrabold text-emerald-700 mt-1 font-mono-num';
+  } else {
+    estResEl.textContent = '$0.00';
+    estResEl.className = 'text-2xl font-extrabold text-slate-700 mt-1 font-mono-num';
+  }
+  estResSubEl.textContent = `Accrued: ${fmtCurrency(ytdEstAccrued)} · Paid: ${fmtCurrency(ytdEstPaid)}${hasNegIncomeAny ? ' · ⚠ Neg. income' : ''}`;
+
+  coveredEl.textContent = fmtCurrency(totalCovered);
+  rateSubEl.textContent = ytdGrossIncome > 0.004
+    ? `Eff. Rate: ${effRatePaid.toFixed(1)}% paid${estReserveDue > 0.004 ? ` (${effRateWithReserve.toFixed(1)}% w/ reserve)` : ''}`
+    : `Eff. Rate: — (Jan–${currMonthStr}, ${M} mo${M === 1 ? '' : 's'})`;
+
+  // Render breakdown rows
+  let rowsHtml = '';
+  const sortedIncome = Array.from(incomeSourceRows.values()).sort((a, b) => a.label.toLowerCase().localeCompare(b.label.toLowerCase()));
+  sortedIncome.forEach(r => {
+    const gross = r.net + r.withheld;
+    const negTag = r.net < -0.004 ? ' <span class="ml-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[9px] font-bold" title="True Income should be positive — use Transactions Ledger → ± Flip Sign">⚠ Neg. income</span>' : '';
+    rowsHtml += `
+      <tr class="hover:bg-slate-50">
+        <td class="py-2 pl-3.5 pr-2 font-semibold text-slate-800">${r.label}${negTag}</td>
+        <td class="py-2 px-2"><span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold">Income</span></td>
+        <td class="py-2 px-2 text-right font-mono-num text-slate-700">${fmtCurrency(r.net)}</td>
+        <td class="py-2 px-2 text-right font-mono-num ${r.withheld > 0 ? 'text-indigo-700 font-bold' : 'text-slate-400'}">${fmtCurrency(r.withheld)}</td>
+        <td class="py-2 pl-2 pr-3.5 text-right font-mono-num font-bold text-slate-900">${fmtCurrency(gross)}</td>
+      </tr>`;
+  });
+
+  taxRuleRows.sort((a, b) => a.label.toLowerCase().localeCompare(b.label.toLowerCase())).forEach(r => {
+    const resCls = r.reserveDue > 0.004 ? 'text-amber-700 font-bold' : 'text-emerald-700 font-bold';
+    const resTxt = r.reserveDue > 0.004 ? `Due: ${fmtCurrency(r.reserveDue)}` : `Ahead: +${fmtCurrency(Math.abs(r.reserveDue))}`;
+    const negTag = r.negWarn ? ' <span class="ml-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[9px] font-bold">⚠ Neg. income</span>' : '';
+    rowsHtml += `
+      <tr class="bg-indigo-50/20 hover:bg-indigo-50/50">
+        <td class="py-2 pl-3.5 pr-2 font-semibold text-indigo-950">${r.label}${negTag}</td>
+        <td class="py-2 px-2"><span class="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[10px] font-bold">${r.rate}% of ${r.sourceLabel}</span></td>
+        <td class="py-2 px-2 text-right font-mono-num text-slate-700">${fmtCurrency(r.paid)} <span class="text-[9px] text-slate-400">paid</span></td>
+        <td class="py-2 px-2 text-right font-mono-num text-indigo-800 font-semibold">${fmtCurrency(r.accrued)} <span class="text-[9px] text-slate-400">accr</span></td>
+        <td class="py-2 pl-2 pr-3.5 text-right font-mono-num ${resCls}">${resTxt}</td>
+      </tr>`;
+  });
+
+  tbody.innerHTML = rowsHtml || `<tr><td colspan="5" class="py-4 text-center text-slate-400 italic">No Income activity or % of Income tax rules recorded for ${currYear} in this scope yet.</td></tr>`;
+}
+
 let bvaState = {
   viewMode: 'category',
   search: '',
@@ -484,7 +688,9 @@ function renderBudgetTable() {
       } else if (isCatPctIncome) {
         const rate = Number(bg.Amount) || 0;
         const srcLabel = getPctIncomeSourceLabel(bg);
-        const srcIncomeCur = Math.max(0, getSourceIncomeActual(bg, appState.selectedMonth));
+        const curBreakdown = getSourceIncomeBreakdown(bg, appState.selectedMonth);
+        const srcIncomeCur = Math.max(0, curBreakdown.untaxedNet);
+        const hasNegSrc = curBreakdown.untaxedNet < -0.004 || hasNegativeSourceIncomeYtd(bg, appState.selectedMonth);
         const ytdAccrued = getRuleYtdTargetPace(bg, appState.selectedMonth);
         const reserveDue = ytdAccrued - ytdActual;
         variance = target - actual;
@@ -492,7 +698,9 @@ function renderBudgetTable() {
         varColorClass = variance < 0 ? 'text-rose-600' : 'text-emerald-600';
         varDisplay = fmtCurrency(variance, true);
         meterDisplay = ytdAccrued > 0 ? `<span title="YTD Paid (${fmtCurrency(ytdActual)}) vs YTD Accrued (${fmtCurrency(ytdAccrued)})">${meter}%</span>` : '—';
-        ruleDisplayHtml = `<span class="px-2 py-0.5 rounded text-[10px] bg-indigo-100 text-indigo-800 font-semibold" title="${rate}% of ${srcLabel.replace(/"/g, '&quot;')} (${fmtCurrency(srcIncomeCur)} this mo)">${rate}% of ${srcLabel}</span>`;
+        const exclNote = curBreakdown.taxedCount > 0 ? ` • ${curBreakdown.taxedCount} already-withheld row(s) excluded` : '';
+        const negWarnHtml = hasNegSrc ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[9px] font-bold cursor-help" title="Source income has negative net amount(s) clamped to $0. True Income should be positive — use Transactions Ledger → ± Flip Sign.">⚠ Neg. income</span>` : '';
+        ruleDisplayHtml = `<span class="px-2 py-0.5 rounded text-[10px] bg-indigo-100 text-indigo-800 font-semibold" title="${rate}% of untaxed ${srcLabel.replace(/"/g, '&quot;')} (${fmtCurrency(srcIncomeCur)} this mo${exclNote})">${rate}% of ${srcLabel}</span>${negWarnHtml}`;
         const reserveColor = reserveDue > 0.004 ? 'text-amber-700' : 'text-emerald-700';
         const reserveText = reserveDue > 0.004 ? `Res due: ${fmtCurrency(reserveDue)}` : `Paid ahead: ${fmtCurrency(Math.abs(reserveDue))}`;
         ytdCellHtml = `${fmtCurrency(ytdActual)}<span class="block text-[9px] font-semibold ${reserveColor}" title="YTD Accrued (${fmtCurrency(ytdAccrued)}) minus YTD Paid (${fmtCurrency(ytdActual)})">${reserveText}</span>`;
@@ -631,6 +839,7 @@ function renderBudgetTable() {
     } else if (isPctIncomeRule(grpBg)) {
       const rate = Number(grpBg.Amount) || 0;
       const srcLabel = getPctIncomeSourceLabel(grpBg);
+      const hasNegSrc = hasNegativeSourceIncomeYtd(grpBg, appState.selectedMonth);
       const ytdAccrued = getRuleYtdTargetPace(grpBg, appState.selectedMonth);
       const reserveDue = ytdAccrued - sumChildYtd;
       grpVariance = effectiveGroupTarget - sumChildActuals;
@@ -638,7 +847,8 @@ function renderBudgetTable() {
       grpVarColor = grpVariance < 0 ? 'text-rose-600' : 'text-emerald-700';
       grpVarDisplay = fmtCurrency(grpVariance, true);
       grpMeterHtml = ytdAccrued > 0 ? `<span title="YTD Paid (${fmtCurrency(sumChildYtd)}) vs YTD Accrued (${fmtCurrency(ytdAccrued)})">${grpMeter}%</span>` : '—';
-      grpRuleHtml = `<span class="inline-flex items-center px-2 py-0.5 rounded bg-indigo-100 text-indigo-900 text-[10px] font-bold">${rate}% of ${srcLabel}</span>`;
+      const negWarnHtml = hasNegSrc ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[9px] font-bold cursor-help" title="Source income has negative net amount(s). Flip True Income rows to positive in Transactions Ledger.">⚠ Neg. income</span>` : '';
+      grpRuleHtml = `<span class="inline-flex items-center px-2 py-0.5 rounded bg-indigo-100 text-indigo-900 text-[10px] font-bold">${rate}% of ${srcLabel}</span>${negWarnHtml}`;
       const reserveColor = reserveDue > 0.004 ? 'text-amber-700' : 'text-emerald-700';
       const reserveText = reserveDue > 0.004 ? `Res due: ${fmtCurrency(reserveDue)}` : `Paid ahead: ${fmtCurrency(Math.abs(reserveDue))}`;
       grpYtdCellHtml = `${fmtCurrency(sumChildYtd)}<span class="block text-[9px] font-semibold ${reserveColor}" title="YTD Accrued (${fmtCurrency(ytdAccrued)}) minus YTD Paid (${fmtCurrency(sumChildYtd)})">${reserveText}</span>`;
@@ -1127,7 +1337,8 @@ function openDrillDown(scope, refId, displayName) {
                 : db.transactions.filter(t => t.Include === '1' && t.Category_ID === refId && t.Month && t.Month.startsWith(currYear) && t.Month <= appState.selectedMonth).reduce((s, t) => s + (Number(t.Amount) || 0), 0);
             const reserveDue = ytdAccrued - ytdPaid;
 
-            document.getElementById('drillDownTaxSourceLabel').textContent = `💰 ${rate}% of ${srcLabel}`;
+            const hasNegSrc = hasNegativeSourceIncomeYtd(refRule, appState.selectedMonth);
+            document.getElementById('drillDownTaxSourceLabel').textContent = `💰 ${rate}% of ${srcLabel}${hasNegSrc ? ' (⚠ Neg. income detected)' : ''}`;
             document.getElementById('drillDownTaxAccrued').textContent = fmtCurrency(ytdAccrued);
             document.getElementById('drillDownTaxPaid').textContent = fmtCurrency(ytdPaid);
             const resEl = document.getElementById('drillDownTaxReserveStatus');
