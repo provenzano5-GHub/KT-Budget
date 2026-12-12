@@ -6,7 +6,7 @@ const DEFAULT_BACKUP_THRESHOLDS = { low: 6, medium: 10, high: 25 };
 let db = { groups: [], categories: [], group_category: [], accounts: [], budgets: [], goals: [], todos: [], transactions: [], split_groups: [], recentlyDeleted: [], lastModified: 0, lastBackup: 0, backupThresholds: { ...DEFAULT_BACKUP_THRESHOLDS } };
 let appState = { selectedMonth: '2026-10', customMonths: ['2026-10', '2026-09'], show12Mo: false };
 
-let ledgerState = { search: '', month: '', account: '', group: '', category: '', sortCol: 'Date', sortDir: 'desc' };
+let ledgerState = { search: '', month: '', account: '', group: '', category: '', highlightMonth: '', sortCol: 'Date', sortDir: 'desc' };
 let bulkSelectedIds = new Set();
 let lastVisibleTxnIds = [];
 let pendingImports = [];

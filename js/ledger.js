@@ -1,11 +1,98 @@
 // KTBudget — Transactions Ledger, Bulk Edit + Undo, Transaction CRUD & Split Modal
 
-function updateLedgerFilters() {
+function syncLedgerFilterHighlights() {
+    const activeCls = ['border-indigo-500', 'bg-indigo-50/80', 'text-indigo-950', 'font-semibold', 'ring-1', 'ring-indigo-300'];
+    const idleCls = ['border-slate-300', 'bg-white'];
+    ['filterMerchant', 'filterMonth', 'filterAccount', 'filterGroup', 'filterCategory'].forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const isActive = Boolean((el.value || '').trim());
+        activeCls.forEach(c => el.classList.toggle(c, isActive));
+        idleCls.forEach(c => el.classList.toggle(c, !isActive));
+    });
+}
+
+function flashLedgerFilterBar() {
+    const bar = document.getElementById('ledgerFilterBar');
+    if (!bar) return;
+    bar.classList.remove('ledger-filter-flash');
+    void bar.offsetWidth;
+    bar.classList.add('ledger-filter-flash');
+}
+
+function stepLedgerMonth(dir) {
+    const sel = document.getElementById('filterMonth');
+    if (!sel) return;
+    // Options are sorted descending (newest first); collect non-empty months ascending (oldest -> newest)
+    const monthsAsc = Array.from(sel.options)
+        .map(o => o.value)
+        .filter(Boolean)
+        .sort();
+    if (monthsAsc.length === 0) return;
+
+    const cur = sel.value;
+    let nextMonth = '';
+    if (!cur) {
+        const anchor = ledgerState.highlightMonth || appState.selectedMonth;
+        const anchorIdx = monthsAsc.indexOf(anchor);
+        if (anchorIdx >= 0) {
+            const targetIdx = Math.max(0, Math.min(monthsAsc.length - 1, anchorIdx + dir));
+            nextMonth = monthsAsc[targetIdx];
+        } else {
+            nextMonth = dir < 0 ? monthsAsc[0] : monthsAsc[monthsAsc.length - 1];
+        }
+    } else {
+        const curIdx = monthsAsc.indexOf(cur);
+        if (curIdx < 0) {
+            nextMonth = monthsAsc[monthsAsc.length - 1];
+        } else {
+            const targetIdx = curIdx + dir;
+            if (targetIdx < 0 || targetIdx >= monthsAsc.length) return;
+            nextMonth = monthsAsc[targetIdx];
+        }
+    }
+
+    if (nextMonth) {
+        sel.value = nextMonth;
+        updateLedgerFilters();
+    }
+}
+
+function filterToHighlightedMonth() {
+    if (!ledgerState.highlightMonth) return;
+    const sel = document.getElementById('filterMonth');
+    if (!sel) return;
+    const mo = ledgerState.highlightMonth;
+    if (!Array.from(sel.options).some(opt => opt.value === mo)) {
+        sel.innerHTML += `<option value="${mo}">${mo}</option>`;
+    }
+    sel.value = mo;
+    updateLedgerFilters();
+}
+
+function scrollToHighlightedMonthRow() {
+    if (!ledgerState.highlightMonth || ledgerState.month) return;
+    requestAnimationFrame(() => {
+        const wrap = document.getElementById('ledgerTableWrap');
+        if (!wrap) return;
+        const firstRow = wrap.querySelector('tbody tr[data-highlight-month="1"]');
+        if (!firstRow) return;
+        const thead = wrap.querySelector('thead');
+        const headH = thead ? thead.offsetHeight : 38;
+        const targetTop = Math.max(0, firstRow.offsetTop - headH - 2);
+        wrap.scrollTo({ top: targetTop, behavior: 'smooth' });
+    });
+}
+
+function updateLedgerFilters(preserveHighlight = false) {
     ledgerState.search = document.getElementById('filterMerchant').value.toLowerCase();
     ledgerState.month = document.getElementById('filterMonth').value;
     ledgerState.account = document.getElementById('filterAccount').value;
     ledgerState.group = document.getElementById('filterGroup').value;
     ledgerState.category = document.getElementById('filterCategory').value;
+    if (!preserveHighlight && ledgerState.month) {
+        ledgerState.highlightMonth = '';
+    }
     bulkSelectedIds.clear();
     renderLedger();
 }
@@ -21,6 +108,7 @@ function clearLedgerFilters(doRender = true) {
     ledgerState.account = '';
     ledgerState.group = '';
     ledgerState.category = '';
+    ledgerState.highlightMonth = '';
     bulkSelectedIds.clear();
     if (doRender) renderLedger();
 }
@@ -280,6 +368,31 @@ function renderLedger() {
   }
   updateBulkEditButton();
 
+  syncLedgerFilterHighlights();
+
+  const activeHighlightMo = (!ledgerState.month && ledgerState.highlightMonth) ? ledgerState.highlightMonth : '';
+  const highlightMatchCount = activeHighlightMo ? enrichedTxns.filter(t => t.Month === activeHighlightMo).length : 0;
+  const hlNotice = document.getElementById('ledgerHighlightNotice');
+  const hlText = document.getElementById('ledgerHighlightText');
+  const hlBtn = document.getElementById('ledgerNarrowMonthBtn');
+  if (hlNotice && hlText && hlBtn) {
+      if (activeHighlightMo && isFiltered) {
+          hlNotice.classList.remove('hidden');
+          hlNotice.classList.add('inline-flex');
+          if (highlightMatchCount > 0) {
+              hlText.textContent = `Highlighting ${activeHighlightMo} (${highlightMatchCount} row${highlightMatchCount === 1 ? '' : 's'})`;
+              hlBtn.textContent = `Filter to ${activeHighlightMo} only`;
+              hlBtn.classList.remove('hidden');
+          } else {
+              hlText.textContent = `No rows in ${activeHighlightMo} — showing all months`;
+              hlBtn.classList.add('hidden');
+          }
+      } else {
+          hlNotice.classList.add('hidden');
+          hlNotice.classList.remove('inline-flex');
+      }
+  }
+
   const tbody = document.getElementById('ledgerTableBody');
   document.getElementById('ledgerCountBadge').textContent = isFiltered ? `${enrichedTxns.length}/${totalCount}` : `${totalCount}`;
   document.getElementById('ledgerStatusText').textContent = isFiltered ? `(Showing ${enrichedTxns.length} of ${totalCount} total)` : `(${totalCount} total)`;
@@ -300,16 +413,20 @@ function renderLedger() {
         : `<span class="text-slate-600 font-medium">${t.GroupName}</span>`;
 
     const isSelected = isFiltered && bulkSelectedIds.has(t.Txn_ID);
+    const isHighlightedMo = Boolean(activeHighlightMo && t.Month === activeHighlightMo);
+    const rowHighlightCls = isSelected
+        ? 'bg-indigo-100/70'
+        : (isHighlightedMo ? 'bg-indigo-50/55 border-l-4 border-l-indigo-500' : '');
     const safeTxnId = String(t.Txn_ID).replace(/'/g, "\\'");
     const checkboxCell = isFiltered
         ? `<td class="py-3 pl-4"><input type="checkbox" ${isSelected ? 'checked' : ''} onchange="toggleBulkRowSelect('${safeTxnId}', this.checked)" class="cursor-pointer accent-indigo-600" title="Select for bulk edit" /></td>`
         : `<td class="py-3 pl-4"><input type="checkbox" ${t.Include === '1' ? 'checked' : ''} onchange="toggleTransactionInclude(${t.originalIndex}, this.checked)" class="cursor-pointer" title="Include in budget" /></td>`;
 
     return `
-        <tr class="hover:bg-slate-50 ${isSelected ? 'bg-indigo-50/70' : ''} ${t.Include !== '1' ? 'opacity-50' : ''}">
+        <tr ${isHighlightedMo ? 'data-highlight-month="1"' : ''} class="hover:bg-slate-50 ${rowHighlightCls} ${t.Include !== '1' ? 'opacity-50' : ''}">
           ${checkboxCell}
           <td class="py-3 font-mono-num text-[11px] text-slate-500 whitespace-nowrap">
-            <span class="block text-slate-800 font-bold">${t.Date}</span>
+            <span class="block ${isHighlightedMo ? 'text-indigo-900' : 'text-slate-800'} font-bold">${t.Date}${isHighlightedMo ? ' <span class="ml-1 px-1 py-0.2 rounded bg-indigo-100 text-indigo-700 text-[8px] uppercase font-sans font-extrabold align-middle">Focus</span>' : ''}</span>
             <span class="block text-[9px] text-slate-400 mt-0.5">ID: ${t.Txn_ID}</span>
           </td>
           <td class="py-3 font-semibold text-slate-700">${t.AccountName}</td>

@@ -1,13 +1,13 @@
 {
   "app": "KTBudget",
-  "version": "5.7.3",
-  "released": "2026-12-11",
+  "version": "5.8.0",
+  "released": "2026-12-12",
   "storage_key": "ktbudget_data_v2",
   "version_touchpoints": [
     "version.json",
     "index.html"
   ],
-  "notes": "v5.7.3: Extended 12-Month Drill-Down modal and ledger jumps to Budget vs Actual YTD View (By Account) \u2014 added [12-Mo] buttons on Account header rows (showing monthly transaction counts, net activity, avg/txn, '\u270e Edit Account', and '\ud83d\udccb All in Ledger') and Category child rows (account-filtered drill-down with global target context), made non-zero YTD month cells directly clickable to jump into Transactions Ledger pre-filtered to Month + Account (+ Category/Group), and guarded synthetic UNASSIGNED_ACCT rows.",
+  "notes": "v5.8.0: Universal All-Months jump & filter-bar UX upgrade across all Ledger entry points (Category View 12-Mo modal, YTD View 12-Mo modal, YTD clickable month cells, and Tax Summary nudges) \u2014 jumping to Transactions Ledger now defaults to All Months sorted by Date descending, highlights the clicked month's rows with an indigo accent, and auto-scrolls them cleanly below the sticky table header (showing a quiet notice if that month has 0 rows); added active-filter indigo styling, a brief arrival pulse on the filter bar, compact \u2039 / \u203a month stepper buttons around the Month selector, and a 1-click 'Filter to YYYY-MM only' pill inside the Bulk Select bar.",
   "files": {
     "version.json": {
       "role": "Release version metadata and codebase manifest (upload on Turn 1 of a new chat to plan edits without guessing files)."

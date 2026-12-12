@@ -1800,7 +1800,20 @@ function jumpToLedger(month, scope, refId, accountId = '') {
     document.getElementById('filterGroup').value = '';
     document.getElementById('filterCategory').value = '';
     
-    document.getElementById('filterMonth').value = month || '';
+    // Default to All Months so user sees surrounding months, with clicked month highlighted & scrolled into view
+    document.getElementById('filterMonth').value = '';
+    ledgerState.highlightMonth = month || '';
+
+    // Reset sort to Date descending so highlighted month rows form one contiguous block
+    ledgerState.sortCol = 'Date';
+    ledgerState.sortDir = 'desc';
+    document.querySelectorAll('[id^="sort-"]').forEach(el => { el.innerHTML = '⇕'; el.classList.remove('sort-active'); });
+    const dateIcon = document.getElementById('sort-Date');
+    if (dateIcon) {
+        dateIcon.innerHTML = '▼';
+        dateIcon.classList.add('sort-active');
+    }
+
     const filterAcctId = (accountId && accountId !== 'UNASSIGNED_ACCT') ? accountId : '';
     if (scope === 'Account') {
         const targetAcct = (refId && refId !== 'UNASSIGNED_ACCT') ? refId : filterAcctId;
@@ -1816,6 +1829,8 @@ function jumpToLedger(month, scope, refId, accountId = '') {
         }
     }
     
-    updateLedgerFilters();
+    updateLedgerFilters(true);
     switchTab('ledger');
+    if (typeof flashLedgerFilterBar === 'function') flashLedgerFilterBar();
+    if (month && typeof scrollToHighlightedMonthRow === 'function') scrollToHighlightedMonthRow();
 }
