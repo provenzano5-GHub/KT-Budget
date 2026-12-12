@@ -783,14 +783,16 @@ function exportData() {
     let alpha = String.fromCharCode(97 + (backupCount % 26));
     localStorage.setItem('ktbackup_count_' + localDate, backupCount + 1);
 
-    const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(db));
+    const blob = new Blob([JSON.stringify(db)], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
     const downloadAnchorNode = document.createElement('a');
-    downloadAnchorNode.setAttribute("href", dataStr);
+    downloadAnchorNode.setAttribute("href", url);
     downloadAnchorNode.setAttribute("download", `ktbudget_backup_${localDate}${alpha}.json`);
     
     document.body.appendChild(downloadAnchorNode);
     downloadAnchorNode.click();
     downloadAnchorNode.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
     checkBackupStatus();
 }
 

@@ -1,13 +1,13 @@
 {
   "app": "KTBudget",
-  "version": "5.7.0",
+  "version": "5.7.1",
   "released": "2026-12-11",
   "storage_key": "ktbudget_data_v2",
   "version_touchpoints": [
     "version.json",
     "index.html"
   ],
-  "notes": "v5.7.0: Separated pre-withheld tax terminology from Estimated Tax Reserves in Budget Target Rules ('% of Income (Estimated Tax Reserve)' & 'Reserve Rate (%)' while preserving internal 'pct_income' key and scope guardrail); added shared reusable 'How to Setup Withholding' 2-path cheat-sheet modal (openWithholdingHelpModal) triggered from Class & Goals Guide, Budget Target Modal, and Transaction Modal; added optional Default Tax Withheld (None / Fixed $ / Estimated %) on Income categories with live auto-fill in Add Transaction, silent auto-fill during CSV/JSON Data Importer saves, and one-click effective-month backfill with single confirmation & Universal Undo snapshot; added non-blocking collapsible amber Tax Summary Nudges in Budget vs. Actual comparing active month M vs M-1 (Missing Withholding & Net Shifted / Withholding Unchanged) with one-click jump to pre-filtered Transactions Ledger.",
+  "notes": "v5.7.1: Mobile (Android/iOS) compatibility fixes \u2014 (1) hardened modal <select> preselection across Budget Target, Category, Transaction, and Account modals via setSelectValueSafe() applied after unhiding modals plus unlinked-target fallback in openBudgetModal() so Target Scope never renders blank on phones; (2) fixed Android file picker greying out .json backups and .csv files by broadening accept MIME types (.json,application/json,text/plain,*/*) and upgrading exportData() to Blob/ObjectURL downloads.",
   "files": {
     "version.json": {
       "role": "Release version metadata and codebase manifest (upload on Turn 1 of a new chat to plan edits without guessing files)."

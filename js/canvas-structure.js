@@ -553,7 +553,10 @@ function openCategoryModal(idx) {
         if (aGoal !== bGoal) return aGoal - bGoal;
         return (a.Name || '').toLowerCase().localeCompare((b.Name || '').toLowerCase());
     });
-    let grpOpts = '<option value="" disabled selected>Select Parent Group or Goal...</option>';
+    const catModalEl = document.getElementById('categoryModal');
+    catModalEl.classList.remove('hidden'); catModalEl.classList.add('flex');
+
+    let grpOpts = '<option value="" disabled>Select Parent Group or Goal...</option>';
     sortedModalGroups.forEach(g => grpOpts += `<option value="${g.Group_ID}">${g.Goal === 'Yes' ? '🎯 ' : ''}${g.Name} (${g.Impact || 'personal'})</option>`);
     document.getElementById('newCatGroup').innerHTML = grpOpts;
 
@@ -561,7 +564,7 @@ function openCategoryModal(idx) {
         const c = db.categories[idx];
         document.getElementById('newCatName').value = c.Name;
         const gc = db.group_category.find(x => x.Category_ID === c.Category_ID);
-        document.getElementById('newCatGroup').value = gc ? gc.Group_ID : '';
+        setSelectValueSafe('newCatGroup', gc ? gc.Group_ID : '');
         document.getElementById('newCatType').value = c.Type || 'Flexible';
         document.getElementById('newCatImpact').value = c.Impact || 'personal';
         document.getElementById('newCatBudget').value = c.Budget || 'Yes';
@@ -1017,11 +1020,16 @@ function buildScopedBudgetDropdown(onlyGoals = null) {
             if (c) scopeOptions += `<option value="Category|${c.Category_ID}">&nbsp;&nbsp;&nbsp;↳ Category (Child): ${c.Name}</option>`;
         });
     });
-    document.getElementById('newBudgCategory').innerHTML = '<option value="" disabled selected>Select Parent Group/Goal or Child Category...</option>' + scopeOptions;
+    document.getElementById('newBudgCategory').innerHTML = '<option value="" disabled>Select Parent Group/Goal or Child Category...</option>' + scopeOptions;
 }
 
 function openBudgetModal(idx = -1, isGoalContext = null, preselectScopeVal = '') {
     editingBudgIdx = idx;
+    const modalEl = document.getElementById('budgetModal');
+    // Unhide before setting <select> values so mobile browsers (Android Chrome / iOS Safari) render the selected option reliably
+    modalEl.classList.remove('hidden');
+    modalEl.classList.add('flex');
+
     buildScopedBudgetDropdown(isGoalContext);
 
     const sortedAccs = [...db.accounts].sort((a, b) => (a.Name || '').toLowerCase().localeCompare((b.Name || '').toLowerCase()));
@@ -1032,41 +1040,61 @@ function openBudgetModal(idx = -1, isGoalContext = null, preselectScopeVal = '')
         ? (isGoalContext ? 'Edit Goal Target Rule' : 'Edit Budget Target Rule')
         : (isGoalContext ? 'Add Goal Target Rule' : 'Add Budget Target Rule');
 
-    buildIncomeSourceDropdown('');
-    if (idx >= 0 && db.budgets[idx]) {
-        const b = db.budgets[idx];
-        const scopeVal = `${b.Scope_Level}|${b.Target_Ref_ID}`;
-        if (!document.querySelector(`#newBudgCategory option[value="${scopeVal}"]`)) {
+    const ensureScopeOptionAndSelect = (rawScopeVal) => {
+        const sel = document.getElementById('newBudgCategory');
+        if (!sel) return;
+        if (!rawScopeVal) {
+            setSelectValueSafe(sel, '');
+            return;
+        }
+        const [rawLvl, rawRef] = String(rawScopeVal).split('|');
+        const normLvl = (rawLvl || '').trim().toLowerCase() === 'group' ? 'Group' : 'Category';
+        const scopeVal = `${normLvl}|${(rawRef || '').trim()}`;
+
+        if (!Array.from(sel.options).some(o => o.value === scopeVal)) {
             buildScopedBudgetDropdown(null);
         }
-        document.getElementById('newBudgCategory').value = scopeVal;
-        document.getElementById('newBudgPriority').value = b.Priority_Type || 'Want';
-        document.getElementById('newBudgType').value = isTotalTargetRule(b) ? 'total_target' : (isPctIncomeRule(b) ? 'pct_income' : (b.Rule_Type || b.Type || 'Each Month'));
+        if (!Array.from(sel.options).some(o => o.value === scopeVal)) {
+            const fallbackCat = normLvl === 'Category' ? db.categories.find(c => c.Category_ID === rawRef) : null;
+            const fallbackGrp = normLvl === 'Group' ? db.groups.find(g => g.Group_ID === rawRef) : null;
+            const fallbackName = fallbackCat ? fallbackCat.Name : (fallbackGrp ? fallbackGrp.Name : rawRef);
+            const opt = document.createElement('option');
+            opt.value = scopeVal;
+            opt.textContent = `⚠ ${normLvl}: ${fallbackName} (Unlinked)`;
+            sel.appendChild(opt);
+        }
+        setSelectValueSafe(sel, scopeVal);
+    };
+
+    buildIncomeSourceDropdown('');
+    let chosenSrcScopeVal = '';
+    let chosenAccVal = '';
+    if (idx >= 0 && db.budgets[idx]) {
+        const b = db.budgets[idx];
+        ensureScopeOptionAndSelect(`${b.Scope_Level}|${b.Target_Ref_ID}`);
+        setSelectValueSafe('newBudgPriority', b.Priority_Type || 'Want');
+        setSelectValueSafe('newBudgType', isTotalTargetRule(b) ? 'total_target' : (isPctIncomeRule(b) ? 'pct_income' : (b.Rule_Type || b.Type || 'Each Month')));
         document.getElementById('newBudgAmount').value = b.Amount;
         document.getElementById('newBudgStartMonth').value = isTotalTargetRule(b) ? (b.Start_Month || '') : (b.Start_Month || appState.selectedMonth);
         document.getElementById('newBudgDate').value = isTotalTargetRule(b) ? '' : (b.Target_Month || '');
         if (isPctIncomeRule(b) && b.Source_Scope && b.Source_Ref_ID) {
-            buildIncomeSourceDropdown(`${b.Source_Scope}|${b.Source_Ref_ID}`);
+            chosenSrcScopeVal = `${b.Source_Scope}|${b.Source_Ref_ID}`;
+            buildIncomeSourceDropdown(chosenSrcScopeVal);
+            setSelectValueSafe('newBudgSourceScope', chosenSrcScopeVal);
         }
 
         const grp = b.Scope_Level === 'Group' ? db.groups.find(g => g.Group_ID === b.Target_Ref_ID) : null;
-        document.getElementById('newBudgAccount').value = b.Linked_Account || (grp && grp.Linked_Account ? grp.Linked_Account : '');
+        chosenAccVal = b.Linked_Account || (grp && grp.Linked_Account ? grp.Linked_Account : '');
+        setSelectValueSafe('newBudgAccount', chosenAccVal);
         document.getElementById('newBudgNotes').value = b.Notes || (grp && grp.Description ? grp.Description : '');
     } else {
-        if (preselectScopeVal) {
-            if (!document.querySelector(`#newBudgCategory option[value="${preselectScopeVal}"]`)) {
-                buildScopedBudgetDropdown(null);
-            }
-            document.getElementById('newBudgCategory').value = preselectScopeVal;
-        } else {
-            document.getElementById('newBudgCategory').value = '';
-        }
-        document.getElementById('newBudgPriority').value = isGoalContext ? 'Want' : 'Necessity';
-        document.getElementById('newBudgType').value = 'Each Month';
+        ensureScopeOptionAndSelect(preselectScopeVal);
+        setSelectValueSafe('newBudgPriority', isGoalContext ? 'Want' : 'Necessity');
+        setSelectValueSafe('newBudgType', 'Each Month');
         document.getElementById('newBudgAmount').value = '';
         document.getElementById('newBudgStartMonth').value = appState.selectedMonth;
         document.getElementById('newBudgDate').value = '';
-        document.getElementById('newBudgAccount').value = '';
+        setSelectValueSafe('newBudgAccount', '');
         document.getElementById('newBudgNotes').value = '';
     }
     const saveModeBox = document.getElementById('budgetSaveModeBox');
@@ -1083,8 +1111,6 @@ function openBudgetModal(idx = -1, isGoalContext = null, preselectScopeVal = '')
     if (delBtn) delBtn.classList.toggle('hidden', !(idx >= 0 && db.budgets[idx]));
     handleBudgetScopeChange();
     toggleBudgetTargetDate();
-    document.getElementById('budgetModal').classList.remove('hidden');
-    document.getElementById('budgetModal').classList.add('flex');
 }
 
 function renderBudgetModalHistory(refId, currentIdx, isGoalContext) {

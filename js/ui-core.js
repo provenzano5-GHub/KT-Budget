@@ -110,6 +110,28 @@ function updateCategoryDropdown(targetId, groupId, selectedVal = '') {
     }
 }
 
+function setSelectValueSafe(selectElOrId, val) {
+    const sel = typeof selectElOrId === 'string' ? document.getElementById(selectElOrId) : selectElOrId;
+    if (!sel) return false;
+    const target = val === undefined || val === null ? '' : String(val);
+    let matchedIdx = -1;
+    for (let i = 0; i < sel.options.length; i++) {
+        const opt = sel.options[i];
+        const isMatch = opt.value === target;
+        if (isMatch && matchedIdx === -1) matchedIdx = i;
+        opt.selected = isMatch;
+        if (isMatch) opt.setAttribute('selected', 'selected');
+        else opt.removeAttribute('selected');
+    }
+    if (matchedIdx >= 0) {
+        sel.selectedIndex = matchedIdx;
+        sel.value = target;
+        return true;
+    }
+    sel.value = target;
+    return false;
+}
+
 function openWithholdingHelpModal() {
     const m = document.getElementById('withholdingHelpModal');
     if (m) { m.classList.remove('hidden'); m.classList.add('flex'); }

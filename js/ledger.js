@@ -463,6 +463,9 @@ function openTransactionModal(idx = -1) {
     document.getElementById('txnModalTitle').textContent = idx >= 0 ? 'Edit Transaction' : 'Add Transaction';
     document.getElementById('saveTxnBtn').textContent = idx >= 0 ? 'Update' : 'Save';
     
+    const txnModalEl = document.getElementById('txnModal');
+    txnModalEl.classList.remove('hidden'); txnModalEl.classList.add('flex');
+
     const accSelect = document.getElementById('newTxnAccount');
     const dateInput = document.getElementById('newTxnDate');
 
@@ -482,10 +485,11 @@ function openTransactionModal(idx = -1) {
         
         dateInput.value = t.Date || `${t.Month}-01`;
         document.getElementById('newTxnMonth').value = t.Month || '';
-        accSelect.value = t.Account_ID || '';
+        setSelectValueSafe(accSelect, t.Account_ID || '');
         
-        document.getElementById('newTxnGroup').value = t.Group_ID || '';
+        setSelectValueSafe('newTxnGroup', t.Group_ID || '');
         updateCategoryDropdown('newTxnCategory', t.Group_ID, t.Category_ID || '');
+        setSelectValueSafe('newTxnCategory', t.Category_ID || '');
         
         document.getElementById('newTxnMerchant').value = t.Merchant || '';
         document.getElementById('newTxnAmount').value = t.Amount || '';
