@@ -649,7 +649,7 @@ function setBvaViewMode(mode) {
 
   document.getElementById('bvaSubtitle').textContent = isYtd
     ? '12-Month YTD View by Account & Category. Click [12-Mo] for a vertical breakdown or click any month amount to jump directly to Transactions Ledger.'
-    : 'Group rows dynamically show the higher of the explicit Group budget or the sum of its Category targets. Click any column header to sort.';
+    : 'Filter once across Operating Budget & Goals, or switch to YTD View (By Account).';
 
   renderBudgetTable();
 }
@@ -686,7 +686,8 @@ function updateBvaFilters() {
   const impEl = document.getElementById('bvaFilterImpact');
   bvaState.impact = impEl ? impEl.value : '';
   bvaState.category = document.getElementById('bvaFilterCategory').value;
-  renderBudgetTable();
+  const hasTargetedFilter = Boolean(bvaState.search || bvaState.group || bvaState.category);
+  renderBudgetTable(hasTargetedFilter);
 }
 
 function clearBvaFilters() {
@@ -717,13 +718,49 @@ function sortBvaCat(col) {
     bvaState.catSortCol = col;
     bvaState.catSortDir = (col === 'Name' || col === 'Rule') ? 'asc' : 'desc';
   }
-  document.querySelectorAll('[id^="bvaCatSort-"]').forEach(el => { el.innerHTML = '⇕'; el.classList.remove('sort-active'); });
-  const activeIcon = document.getElementById(`bvaCatSort-${col}`);
-  if (activeIcon) {
-    activeIcon.innerHTML = bvaState.catSortDir === 'asc' ? '▲' : '▼';
-    activeIcon.classList.add('sort-active');
-  }
   renderBudgetTable();
+}
+
+function renderBvaTable(rows, tableId) {
+  const cols = [
+    { key: 'Name', label: tableId === 'goals' ? 'Goal / Category' : 'Group / Category', align: 'left', pad: 'pl-5 pr-3' },
+    { key: 'Rule', label: 'Priority / Rule', align: 'left', pad: 'px-3' },
+    { key: 'Target', label: 'Monthly Target', align: 'right', pad: 'px-3 text-right' },
+    { key: 'Actual', label: 'Current Actual', align: 'right', pad: 'px-3 text-right' },
+    { key: 'Variance', label: 'Variance', align: 'right', pad: 'px-3 text-right' },
+    { key: 'Prior', label: 'Prior Actual', align: 'right', pad: 'px-3 text-right' },
+    { key: 'Ytd', label: 'YTD Actual', align: 'right', pad: 'px-3 text-right' },
+    { key: 'Meter', label: 'Meter', align: 'center', pad: 'px-3 text-center' }
+  ];
+
+  const isGoals = tableId === 'goals';
+  const tableCls = isGoals ? 'sticky-table-emerald' : 'sticky-table';
+  const theadRowCls = isGoals
+    ? 'border-b border-emerald-200 bg-emerald-50/60 text-[11px] font-bold uppercase tracking-wider text-emerald-900 select-none'
+    : 'border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-400 select-none';
+
+  const headersHtml = cols.map(c => {
+    const isActive = bvaState.catSortCol === c.key;
+    const icon = isActive ? (bvaState.catSortDir === 'asc' ? '▲' : '▼') : '⇕';
+    const activeCls = isActive ? 'sort-active' : '';
+    return `<th class="py-3.5 ${c.pad} hover:text-slate-700 transition cursor-pointer" onclick="sortBvaCat('${c.key}')">${c.label} <span id="bvaCatSort-${tableId}-${c.key}" class="sort-icon ${activeCls}">${icon}</span></th>`;
+  }).join('');
+
+  const bodyHtml = rows.length > 0
+    ? rows.map(r => r.html).join('')
+    : `<tr><td colspan="9" class="py-6 text-center text-slate-400 italic">No matching groups for current filters.</td></tr>`;
+
+  return `
+    <table class="${tableCls} w-full text-left border-collapse min-w-[1050px]">
+      <thead>
+        <tr class="${theadRowCls}">
+          ${headersHtml}
+          <th class="py-3.5 pl-3 pr-5 text-right cursor-default">Actions</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100 text-xs">${bodyHtml}</tbody>
+    </table>
+  `;
 }
 
 function sortBvaYtd(col) {
@@ -736,7 +773,7 @@ function sortBvaYtd(col) {
   renderBvaYtdTable();
 }
 
-function renderBudgetTable() {
+function renderBudgetTable(autoExpandOnFilter = false) {
   syncBvaFilterDropdowns();
   if (bvaState.viewMode === 'ytd') {
     renderBvaYtdTable();
@@ -751,13 +788,14 @@ function renderBudgetTable() {
   const catFilter = bvaState.category;
   const searchFilter = bvaState.search;
 
-  let shownGroups = 0;
-  const tbody = document.getElementById('relationalBudgetTableBody');
-  const sortedGroupsForBva = [...db.groups].sort((a, b) => (a.Name || '').toLowerCase().localeCompare((b.Name || '').toLowerCase()));
+  const sortedGroupsForBva = [...db.groups].sort((a, b) =>
+    (a.Name || '').toLowerCase().localeCompare((b.Name || '').toLowerCase())
+  );
 
-  tbody.innerHTML = sortedGroupsForBva.map(g => {
-    if (grpFilter && g.Group_ID !== grpFilter) return '';
-    if (impactFilter && (g.Impact || 'personal').toLowerCase() !== impactFilter) return '';
+  const filteredGroupEntries = [];
+  sortedGroupsForBva.forEach(g => {
+    if (grpFilter && g.Group_ID !== grpFilter) return;
+    if (impactFilter && (g.Impact || 'personal').toLowerCase() !== impactFilter) return;
 
     const grpClass = getGroupClass(g);
     const isIncomeGrp = grpClass === 'Income';
@@ -943,10 +981,8 @@ function renderBudgetTable() {
     }
 
     if ((searchFilter || catFilter || acctFilter) && visibleChildrenCount === 0 && !(grpMatchesSearch && !catFilter && !acctFilter)) {
-      return '';
+      return;
     }
-
-    shownGroups++;
     const grpBg = getEffectiveBudgetRule(g.Group_ID, appState.selectedMonth);
     const isGrpTotalTarget = isTotalTargetRule(grpBg);
     const grpTotalTargetAmt = isGrpTotalTarget ? (Number(grpBg.Amount !== undefined ? grpBg.Amount : grpBg.Target_Value) || 0) : 0;
@@ -1091,10 +1127,70 @@ function renderBudgetTable() {
           </tr>
         `;
 
-    return groupHeader + childRowsHtml + unallocatedRow;
-  }).join('');
+    filteredGroupEntries.push({
+      group: g,
+      isGoal: isGoalGrp,
+      grpClass,
+      currentActual: sumChildActuals,
+      monthlyTarget: effectiveGroupTarget,
+      variance: grpVariance,
+      ytdActual: sumChildYtd,
+      html: groupHeader + childRowsHtml + unallocatedRow
+    });
+  });
 
-  document.getElementById('bvaStatusText').textContent = `(${shownGroups})`;
+  const operatingRows = filteredGroupEntries.filter(r => !r.isGoal);
+  const goalRows = filteredGroupEntries.filter(r => r.isGoal);
+
+  // Render both cards using the shared table renderer
+  const opContainer = document.getElementById('bvaOperatingTableContainer');
+  const glContainer = document.getElementById('bvaGoalsTableContainer');
+  if (opContainer) opContainer.innerHTML = renderBvaTable(operatingRows, 'operating');
+  if (glContainer) glContainer.innerHTML = renderBvaTable(goalRows, 'goals');
+
+  // Update header counts & summaries
+  const opCountEl = document.getElementById('bvaOperatingCount');
+  const glCountEl = document.getElementById('bvaGoalsCount');
+  const opSumEl = document.getElementById('bvaOperatingSummary');
+  const glSumEl = document.getElementById('bvaGoalsSummary');
+
+  if (opCountEl) opCountEl.textContent = `(${operatingRows.length})`;
+  if (glCountEl) glCountEl.textContent = `(${goalRows.length})`;
+
+  // For Operating summary, sum Expense groups (avoiding Transfer/Income distortion); if only non-Expense groups are filtered, sum those
+  const opExpRows = operatingRows.filter(r => r.grpClass === 'Expense');
+  const opSumSource = opExpRows.length > 0 ? opExpRows : operatingRows;
+  const opActual = opSumSource.reduce((s, r) => s + r.currentActual, 0);
+  const opTarget = opSumSource.reduce((s, r) => s + r.monthlyTarget, 0);
+  const opVar = opExpRows.length > 0 ? (opTarget - opActual) : opSumSource.reduce((s, r) => s + r.variance, 0);
+
+  if (opSumEl) {
+    const varColor = opSumSource.length === 0 ? 'text-slate-400' : (opVar < -0.004 ? 'text-rose-600' : 'text-emerald-700');
+    opSumEl.innerHTML = `Actual: <span class="text-slate-900">${fmtCurrency(opActual)}</span> · Target: <span class="text-slate-700">${fmtCurrency(opTarget)}</span> · Var: <span class="${varColor}">${fmtCurrency(opVar, true)}</span>`;
+  }
+
+  const glActual = goalRows.reduce((s, r) => s + r.currentActual, 0);
+  const glYtd = goalRows.reduce((s, r) => s + r.ytdActual, 0);
+  if (glSumEl) {
+    glSumEl.innerHTML = `Current: <span class="text-emerald-950">${fmtCurrency(glActual)}</span> · YTD: <span class="text-indigo-800">${fmtCurrency(glYtd)}</span>`;
+  }
+
+  const statusEl = document.getElementById('bvaStatusText');
+  if (statusEl) {
+    statusEl.textContent = `(${operatingRows.length} op · ${goalRows.length} goal${goalRows.length === 1 ? '' : 's'})`;
+  }
+
+  // Targeted-filter auto-expand rule
+  if (autoExpandOnFilter) {
+    if (operatingRows.length > 0 && goalRows.length === 0) {
+      expandCollapsibleSection('bva-operating');
+    } else if (goalRows.length > 0 && operatingRows.length === 0) {
+      expandCollapsibleSection('bva-goals');
+    } else if (operatingRows.length > 0 && goalRows.length > 0) {
+      expandCollapsibleSection('bva-operating');
+      expandCollapsibleSection('bva-goals');
+    }
+  }
 }
 
 function renderBvaYtdTable() {

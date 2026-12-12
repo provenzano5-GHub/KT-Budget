@@ -916,36 +916,90 @@ function wipeAllData() {
 }
 
 function getDemoData(table) {
+    const currMo = appState.selectedMonth || '2026-10';
+    const currYear = currMo.split('-')[0];
+    const janMo = `${currYear}-01`;
+    const priorMo = (typeof getPriorMonth === 'function') ? getPriorMonth(currMo) : '2026-09';
+
     const demo = {
         groups: [
-            { Group_ID: 'G_WANTS', Name: 'Wants', Class: 'Expense', Type: 'Flexible', Impact: 'personal', Budget: 'Yes', Goal: 'No', Goal_Mode: '', isInflow: false },
-            { Group_ID: 'G_NEC', Name: 'Personal necessities', Class: 'Expense', Type: 'Fixed', Impact: 'personal', Budget: 'Yes', Goal: 'No', Goal_Mode: '', isInflow: false },
-            { Group_ID: 'G_GOAL_VET', Name: 'Vet Emergency Fund', Class: 'Expense', Type: 'Flexible', Impact: 'personal', Budget: 'Yes', Goal: 'Yes', Goal_Mode: 'save_up', isInflow: false, Description: 'Buffer for unexpected pet costs', Linked_Account: 'Savings_1' }
+            { Group_ID: 'G_NEC', Name: '1. Necessities', Class: 'Expense', Type: 'Fixed', Impact: 'personal', Budget: 'Yes', Goal: 'No', Goal_Mode: '', isInflow: false },
+            { Group_ID: 'G_WANTS', Name: '2. Wants', Class: 'Expense', Type: 'Flexible', Impact: 'personal', Budget: 'Yes', Goal: 'No', Goal_Mode: '', isInflow: false },
+            { Group_ID: 'G_INC', Name: '3. Income', Class: 'Income', Type: 'Flexible', Impact: 'personal', Budget: 'Yes', Goal: 'No', Goal_Mode: '', isInflow: false },
+            { Group_ID: 'G_TRF', Name: '4. Transfers', Class: 'Transfer', Type: 'Flexible', Impact: 'personal', Budget: 'No', Goal: 'No', Goal_Mode: '', isInflow: false },
+            { Group_ID: 'G_BIZ', Name: '5. Business Operating', Class: 'Expense', Type: 'Flexible', Impact: 'business', Budget: 'Yes', Goal: 'No', Goal_Mode: '', isInflow: false },
+            { Group_ID: 'G_GOAL_HOME', Name: 'Home Projects', Class: 'Expense', Type: 'Flexible', Impact: 'personal', Budget: 'Yes', Goal: 'Yes', Goal_Mode: 'cap', isInflow: false, Description: 'Spending cap for home upgrades', Linked_Account: 'Checking_1' },
+            { Group_ID: 'G_GOAL_LOAN', Name: 'Family Loan Payback', Class: 'Expense', Type: 'Flexible', Impact: 'personal', Budget: 'Yes', Goal: 'Yes', Goal_Mode: 'repayment', isInflow: true, Description: 'Tracks negative inflow repayments against loan balance', Linked_Account: 'Checking_1' },
+            { Group_ID: 'G_GOAL_VET', Name: 'Vet Emergency Fund', Class: 'Expense', Type: 'Flexible', Impact: 'personal', Budget: 'Yes', Goal: 'Yes', Goal_Mode: 'save_up', isInflow: false, Description: 'Savings buffer for unexpected pet costs', Linked_Account: 'Savings_1' }
         ],
         categories: [
-            { Category_ID: 'C_CLOTH', Name: 'Clothing & online shopping', Type: 'Flexible', Impact: 'personal', Budget: 'Yes' },
-            { Category_ID: 'C_GROC', Name: 'Groceries & household', Type: 'Flexible', Impact: 'personal', Budget: 'Yes' }
+            { Category_ID: 'C_GROC', Name: 'Food & Groceries', Type: 'Flexible', Impact: 'personal', Budget: 'Yes', defaultWithholdingMode: 'none', defaultWithholdingValue: 0 },
+            { Category_ID: 'C_UTIL', Name: 'Utilities', Type: 'Fixed', Impact: 'personal', Budget: 'Yes', defaultWithholdingMode: 'none', defaultWithholdingValue: 0 },
+            { Category_ID: 'C_ESTTAX', Name: 'Saved Estimated Tax for Income', Type: 'Flexible', Impact: 'personal', Budget: 'Yes', defaultWithholdingMode: 'none', defaultWithholdingValue: 0 },
+            { Category_ID: 'C_SHOP', Name: 'Shopping & Household', Type: 'Flexible', Impact: 'personal', Budget: 'Yes', defaultWithholdingMode: 'none', defaultWithholdingValue: 0 },
+            { Category_ID: 'C_DIN', Name: 'Dining', Type: 'Flexible', Impact: 'personal', Budget: 'Yes', defaultWithholdingMode: 'none', defaultWithholdingValue: 0 },
+            { Category_ID: 'C_PENS', Name: 'Monthly Pension (Pre-Withheld)', Type: 'Fixed', Impact: 'personal', Budget: 'Yes', defaultWithholdingMode: 'fixed', defaultWithholdingValue: 260 },
+            { Category_ID: 'C_ANNUITY', Name: 'Annuity / 1099 (Untaxed)', Type: 'Fixed', Impact: 'personal', Budget: 'Yes', defaultWithholdingMode: 'none', defaultWithholdingValue: 0 },
+            { Category_ID: 'C_CCPAY', Name: 'Credit Card Payment', Type: 'Flexible', Impact: 'personal', Budget: 'No', defaultWithholdingMode: 'none', defaultWithholdingValue: 0 },
+            { Category_ID: 'C_BIZSUP', Name: 'Studio Supplies', Type: 'Flexible', Impact: 'business', Budget: 'Yes', defaultWithholdingMode: 'none', defaultWithholdingValue: 0 }
         ],
         group_category: [
-            { GC_ID: 'GC_1', Group_ID: 'G_WANTS', Category_ID: 'C_CLOTH', Display_Label: 'Wants::Clothing & online shopping' },
-            { GC_ID: 'GC_2', Group_ID: 'G_NEC', Category_ID: 'C_GROC', Display_Label: 'Personal necessities::Groceries & household' }
+            { GC_ID: 'GC_1', Group_ID: 'G_NEC', Category_ID: 'C_GROC', Display_Label: '1. Necessities::Food & Groceries' },
+            { GC_ID: 'GC_2', Group_ID: 'G_NEC', Category_ID: 'C_UTIL', Display_Label: '1. Necessities::Utilities' },
+            { GC_ID: 'GC_3', Group_ID: 'G_NEC', Category_ID: 'C_ESTTAX', Display_Label: '1. Necessities::Saved Estimated Tax for Income' },
+            { GC_ID: 'GC_4', Group_ID: 'G_WANTS', Category_ID: 'C_SHOP', Display_Label: '2. Wants::Shopping & Household' },
+            { GC_ID: 'GC_5', Group_ID: 'G_WANTS', Category_ID: 'C_DIN', Display_Label: '2. Wants::Dining' },
+            { GC_ID: 'GC_6', Group_ID: 'G_INC', Category_ID: 'C_PENS', Display_Label: '3. Income::Monthly Pension (Pre-Withheld)' },
+            { GC_ID: 'GC_7', Group_ID: 'G_INC', Category_ID: 'C_ANNUITY', Display_Label: '3. Income::Annuity / 1099 (Untaxed)' },
+            { GC_ID: 'GC_8', Group_ID: 'G_TRF', Category_ID: 'C_CCPAY', Display_Label: '4. Transfers::Credit Card Payment' },
+            { GC_ID: 'GC_9', Group_ID: 'G_BIZ', Category_ID: 'C_BIZSUP', Display_Label: '5. Business Operating::Studio Supplies' }
         ],
         accounts: [
-            { Account_ID: 'Chase', Name: 'Chase Checking', Type: 'CCard', Balance: '5471.25' },
-            { Account_ID: 'Savings_1', Name: 'Dog Emergency Fund', Type: 'Savings', Balance: '150.00' }
+            { Account_ID: 'Checking_1', Name: 'Primary Checking', Type: 'Payment', Balance: '6420.50' },
+            { Account_ID: 'Rewards_CC', Name: 'Rewards Visa Card', Type: 'CCard', Balance: '845.10' },
+            { Account_ID: 'Savings_1', Name: 'Emergency Savings', Type: 'Savings', Balance: '3500.00' }
         ],
         budgets: [
-            { Budget_ID: 'B_000', Scope_Level: 'Group', Target_Ref_ID: 'G_WANTS', Priority_Type: 'Want', Rule_Type: 'Each Month', Amount: '300.00', Start_Month: appState.selectedMonth, Target_Month: '', Is_Demo: '1', Notes: 'Overall Wants Group Budget' },
-            { Budget_ID: 'B_001', Scope_Level: 'Category', Target_Ref_ID: 'C_CLOTH', Priority_Type: 'Want', Rule_Type: 'Each Month', Amount: '125.00', Start_Month: appState.selectedMonth, Target_Month: '', Is_Demo: '1', Notes: 'Standard allowance' },
-            { Budget_ID: 'B_002', Scope_Level: 'Category', Target_Ref_ID: 'C_GROC', Priority_Type: 'Necessity', Rule_Type: 'Annual', Amount: '6000.00', Start_Month: appState.selectedMonth, Target_Month: '', Is_Demo: '1', Notes: 'Averages 500/mo' },
-            { Budget_ID: 'B_003', Scope_Level: 'Group', Target_Ref_ID: 'G_GOAL_VET', Priority_Type: 'Necessity', Rule_Type: 'Each Month', Amount: '50.00', Start_Month: appState.selectedMonth, Target_Month: '', Is_Demo: '1', Notes: 'Buffer for unexpected pet costs' }
+            { Budget_ID: 'B_001', Scope_Level: 'Category', Target_Ref_ID: 'C_GROC', Priority_Type: 'Necessity', Rule_Type: 'Annual', Amount: 6600, Start_Month: janMo, Target_Month: '', Is_Demo: '1', Notes: 'Averages $550/mo' },
+            { Budget_ID: 'B_002', Scope_Level: 'Category', Target_Ref_ID: 'C_UTIL', Priority_Type: 'Necessity', Rule_Type: 'Each Month', Amount: 240, Start_Month: janMo, Target_Month: '', Is_Demo: '1', Notes: 'Electric, gas, internet' },
+            { Budget_ID: 'B_003', Scope_Level: 'Category', Target_Ref_ID: 'C_ESTTAX', Priority_Type: 'Necessity', Rule_Type: 'pct_income', Amount: 22, Start_Month: janMo, Target_Month: '', Source_Scope: 'Category', Source_Ref_ID: 'C_ANNUITY', Is_Demo: '1', Notes: '22% estimated tax reserve on untaxed annuity' },
+            { Budget_ID: 'B_004', Scope_Level: 'Category', Target_Ref_ID: 'C_SHOP', Priority_Type: 'Want', Rule_Type: 'Each Month', Amount: 200, Start_Month: janMo, Target_Month: '', Is_Demo: '1', Notes: 'Monthly shopping allowance' },
+            { Budget_ID: 'B_005', Scope_Level: 'Category', Target_Ref_ID: 'C_DIN', Priority_Type: 'Want', Rule_Type: 'Each Month', Amount: 120, Start_Month: janMo, Target_Month: '', Is_Demo: '1', Notes: 'Dining out & coffee' },
+            { Budget_ID: 'B_006', Scope_Level: 'Category', Target_Ref_ID: 'C_PENS', Priority_Type: 'Necessity', Rule_Type: 'Each Month', Amount: 3200, Start_Month: janMo, Target_Month: '', Is_Demo: '1', Notes: 'Net monthly pension deposit' },
+            { Budget_ID: 'B_007', Scope_Level: 'Category', Target_Ref_ID: 'C_ANNUITY', Priority_Type: 'Necessity', Rule_Type: 'Each Month', Amount: 900, Start_Month: janMo, Target_Month: '', Is_Demo: '1', Notes: 'Untaxed monthly annuity' },
+            { Budget_ID: 'B_008', Scope_Level: 'Category', Target_Ref_ID: 'C_BIZSUP', Priority_Type: 'Necessity', Rule_Type: 'Each Month', Amount: 250, Start_Month: janMo, Target_Month: '', Is_Demo: '1', Notes: 'Monthly business supplies' },
+            { Budget_ID: 'B_009', Scope_Level: 'Group', Target_Ref_ID: 'G_GOAL_HOME', Priority_Type: 'Want', Rule_Type: 'total_target', Amount: 5000, Start_Month: janMo, Target_Month: '', Is_Demo: '1', Notes: 'Total cap for 2026 home upgrades', Linked_Account: 'Checking_1' },
+            { Budget_ID: 'B_010', Scope_Level: 'Group', Target_Ref_ID: 'G_GOAL_LOAN', Priority_Type: 'Necessity', Rule_Type: 'total_target', Amount: 2000, Start_Month: janMo, Target_Month: '', Is_Demo: '1', Notes: 'Tracks repayments (negative inflows)', Linked_Account: 'Checking_1' },
+            { Budget_ID: 'B_011', Scope_Level: 'Group', Target_Ref_ID: 'G_GOAL_VET', Priority_Type: 'Necessity', Rule_Type: 'Each Month', Amount: 100, Start_Month: janMo, Target_Month: '', Is_Demo: '1', Notes: 'Monthly save-up contribution', Linked_Account: 'Savings_1' }
         ],
         goals: [],
+        split_groups: [
+            { Split_Group_ID: 'SG_DEMO_1', Original_Total: 142.50, Date: `${currMo}-14`, Account_ID: 'Rewards_CC', Merchant: 'Superstore Market' }
+        ],
         transactions: [
-            { Txn_ID: 'T001', Date: `${appState.selectedMonth}-14`, Month: appState.selectedMonth, Account_ID: 'Chase', Merchant: 'Target Groceries', Group_ID: 'G_NEC', Category_ID: 'C_GROC', Amount: '145.20', Include: '1' }
+            // Prior Month (M-1)
+            { Txn_ID: 'T101', Date: `${priorMo}-01`, Month: priorMo, Account_ID: 'Checking_1', Merchant: 'State Pension Deposit', Group_ID: 'G_INC', Category_ID: 'C_PENS', Amount: 3200.00, Tax_Withheld: 260.00, Include: '1' },
+            { Txn_ID: 'T102', Date: `${priorMo}-05`, Month: priorMo, Account_ID: 'Checking_1', Merchant: 'Monthly Annuity Deposit', Group_ID: 'G_INC', Category_ID: 'C_ANNUITY', Amount: 900.00, Include: '1' },
+            { Txn_ID: 'T103', Date: `${priorMo}-10`, Month: priorMo, Account_ID: 'Rewards_CC', Merchant: 'Fresh Market Groceries', Group_ID: 'G_NEC', Category_ID: 'C_GROC', Amount: 485.40, Include: '1' },
+            { Txn_ID: 'T104', Date: `${priorMo}-15`, Month: priorMo, Account_ID: 'Checking_1', Merchant: 'City Electric & Gas', Group_ID: 'G_NEC', Category_ID: 'C_UTIL', Amount: 218.75, Include: '1' },
+            { Txn_ID: 'T105', Date: `${priorMo}-20`, Month: priorMo, Account_ID: 'Checking_1', Merchant: 'Family Loan Repayment', Group_ID: 'G_GOAL_LOAN', Category_ID: '', Amount: -200.00, Include: '1' },
+            // Current Month (M)
+            { Txn_ID: 'T201', Date: `${currMo}-01`, Month: currMo, Account_ID: 'Checking_1', Merchant: 'State Pension Deposit', Group_ID: 'G_INC', Category_ID: 'C_PENS', Amount: 3200.00, Tax_Withheld: 260.00, Include: '1' },
+            { Txn_ID: 'T202', Date: `${currMo}-05`, Month: currMo, Account_ID: 'Checking_1', Merchant: 'Monthly Annuity Deposit', Group_ID: 'G_INC', Category_ID: 'C_ANNUITY', Amount: 900.00, Include: '1' },
+            { Txn_ID: 'T203', Date: `${currMo}-08`, Month: currMo, Account_ID: 'Checking_1', Merchant: 'City Electric & Gas', Group_ID: 'G_NEC', Category_ID: 'C_UTIL', Amount: 226.10, Include: '1' },
+            { Txn_ID: 'T204-A', Date: `${currMo}-14`, Month: currMo, Account_ID: 'Rewards_CC', Merchant: 'Superstore Market', Group_ID: 'G_NEC', Category_ID: 'C_GROC', Amount: 98.50, Include: '1', Split_Group_ID: 'SG_DEMO_1' },
+            { Txn_ID: 'T204-B', Date: `${currMo}-14`, Month: currMo, Account_ID: 'Rewards_CC', Merchant: 'Superstore Market', Group_ID: 'G_WANTS', Category_ID: 'C_SHOP', Amount: 44.00, Include: '1', Split_Group_ID: 'SG_DEMO_1' },
+            { Txn_ID: 'T205', Date: `${currMo}-16`, Month: currMo, Account_ID: 'Rewards_CC', Merchant: 'Online Store Return (Refund)', Group_ID: 'G_WANTS', Category_ID: 'C_SHOP', Amount: -24.50, Include: '1' },
+            { Txn_ID: 'T206', Date: `${currMo}-18`, Month: currMo, Account_ID: 'Rewards_CC', Merchant: 'Neighborhood Cafe', Group_ID: 'G_WANTS', Category_ID: 'C_DIN', Amount: 42.80, Include: '1' },
+            { Txn_ID: 'T207', Date: `${currMo}-19`, Month: currMo, Account_ID: 'Checking_1', Merchant: 'Hardware Supply (Home Upgrade)', Group_ID: 'G_GOAL_HOME', Category_ID: '', Amount: 640.00, Include: '1' },
+            { Txn_ID: 'T208', Date: `${currMo}-20`, Month: currMo, Account_ID: 'Savings_1', Merchant: 'Vet Fund Transfer', Group_ID: 'G_GOAL_VET', Category_ID: '', Amount: 100.00, Include: '1' },
+            { Txn_ID: 'T209', Date: `${currMo}-21`, Month: currMo, Account_ID: 'Rewards_CC', Merchant: 'Pro Studio Supply Co.', Group_ID: 'G_BIZ', Category_ID: 'C_BIZSUP', Amount: 135.00, Include: '1' },
+            { Txn_ID: 'T210', Date: `${currMo}-22`, Month: currMo, Account_ID: 'Checking_1', Merchant: 'Rewards Visa AutoPay', Group_ID: 'G_TRF', Category_ID: 'C_CCPAY', Amount: 520.00, Include: '1' },
+            { Txn_ID: 'T211', Date: `${currMo}-23`, Month: currMo, Account_ID: 'Rewards_CC', Merchant: 'Duplicate Test Entry (Ignored)', Group_ID: 'G_WANTS', Category_ID: 'C_SHOP', Amount: 19.99, Include: '0' }
         ],
         todos: [
-            { Todo_ID: 'TD_1', Task: 'Update Salon Allocations', Type: 'Budgeting', Due_Date: '2026-10-31', Priority: 'High', Completed: '0' }
+            { Todo_ID: 'TD_1', Task: 'Review quarterly estimated tax reserve', Type: 'Tax', Due_Date: `${currMo}-31`, Priority: 'High', Completed: '0' },
+            { Todo_ID: 'TD_2', Task: 'Run weekly AI Sync for Rewards Visa', Type: 'Budgeting', Due_Date: `${currMo}-28`, Priority: 'Medium', Completed: '0' }
         ]
     };
     return demo[table.replace('.csv', '')] || [];
@@ -1199,6 +1253,7 @@ async function seedDatabase() {
   db.goals = await loadCsv('goals.csv');
   db.todos = await loadCsv('todos.csv');
   db.transactions = await loadCsv('transactions.csv');
+  db.split_groups = getDemoData('split_groups');
   
   normalizeAndMigrateDatabase();
 

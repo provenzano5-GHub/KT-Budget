@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=5.8.0" />
+  <link rel="stylesheet" href="styles.css?v=5.9.0" />
 </head>
 <body class="min-h-screen flex flex-col">
 
@@ -27,7 +27,7 @@
           <div class="flex items-center gap-2.5 flex-wrap">
             <h1 class="text-xl font-extrabold tracking-tight text-white">KTBudget 5.0</h1>
             <span id="appVersionBadge" class="px-2.5 py-0.5 text-[11px] font-semibold rounded-full bg-indigo-950/90 text-indigo-300 border border-indigo-700/60">
-              Unified Relational Engine • v5.8.0
+              Unified Relational Engine • v5.9.0
             </span>
             <span id="localSandboxBadge" class="hidden px-2.5 py-0.5 text-[11px] font-extrabold rounded-full bg-amber-400 text-slate-950 border border-amber-300 shadow-sm" title="Running locally — browser storage here is separate from GitHub Pages">
               🧪 LOCAL SANDBOX
@@ -283,79 +283,88 @@
         </div>
       </div>
 
-      <!-- COLLAPSIBLE SECTION 2: BUDGET VS ACTUAL SUMMARY VIEW (DEFAULT COLLAPSED) -->
+      <!-- BLOCK A: SHARED FILTER & VIEW BAR (ALWAYS VISIBLE) -->
       <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <div id="collapseHeader-bva-summary" aria-expanded="false">
-          <div onclick="toggleCollapsibleSection('bva-summary')" class="px-5 py-4 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-3 cursor-pointer hover:bg-slate-50/70 transition select-none">
-            <div>
-              <h2 class="text-base font-bold text-slate-900">Budget vs Actual Summary View <span id="bvaStatusText" class="text-xs text-slate-400 font-semibold font-mono-num ml-1">(0)</span></h2>
-              <p id="bvaSubtitle" class="text-xs text-slate-400 mt-0.5">Group rows dynamically show the higher of the explicit Group budget or the sum of its Category targets.</p>
+        <div class="px-5 py-3.5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <h2 class="text-sm font-extrabold uppercase tracking-wider text-slate-800">Budget vs Actual Views</h2>
+              <span id="bvaStatusText" class="text-xs text-slate-400 font-semibold font-mono-num">(0)</span>
             </div>
-
-            <!-- Category / YTD View Toggle Switch, Reset & Collapse Toggle -->
-            <div class="flex items-center gap-2.5 flex-wrap">
-              <button onclick="event.stopPropagation(); expandCollapsibleSection('bva-summary'); clearBvaFilters()" class="text-xs text-indigo-600 hover:text-indigo-800 font-semibold underline px-2 py-1">Reset / Clear Filters</button>
-              <div class="inline-flex rounded-lg border border-slate-200 p-1 bg-slate-100" onclick="event.stopPropagation()">
-                <button id="bvaToggleCatBtn" onclick="event.stopPropagation(); expandCollapsibleSection('bva-summary'); setBvaViewMode('category')" class="px-3 py-1.5 rounded-md text-xs font-bold transition bg-white text-indigo-700 shadow-sm">Category View</button>
-                <button id="bvaToggleYtdBtn" onclick="event.stopPropagation(); expandCollapsibleSection('bva-summary'); setBvaViewMode('ytd')" class="px-3 py-1.5 rounded-md text-xs font-bold transition text-slate-600 hover:text-slate-900">YTD View (By Account)</button>
-              </div>
-              <button type="button" onclick="event.stopPropagation(); toggleCollapsibleSection('bva-summary')" class="w-7 h-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 flex items-center justify-center text-sm font-bold transition shrink-0" title="Expand or collapse Budget vs Actual Summary View" aria-label="Toggle Budget vs Actual Summary View">
-                <span id="collapseChevron-bva-summary">▸</span>
-              </button>
+            <p id="bvaSubtitle" class="text-[11px] text-slate-400 mt-0.5">Filter once across Operating Budget &amp; Goals, or switch to YTD View (By Account).</p>
+          </div>
+          <div class="flex items-center gap-2.5 flex-wrap shrink-0">
+            <button type="button" onclick="clearBvaFilters()" class="text-xs text-indigo-600 hover:text-indigo-800 font-semibold underline px-2 py-1">Reset / Clear Filters</button>
+            <div class="inline-flex rounded-lg border border-slate-200 p-1 bg-slate-100">
+              <button id="bvaToggleCatBtn" type="button" onclick="setBvaViewMode('category')" class="px-3 py-1.5 rounded-md text-xs font-bold transition bg-white text-indigo-700 shadow-sm">Category View</button>
+              <button id="bvaToggleYtdBtn" type="button" onclick="setBvaViewMode('ytd')" class="px-3 py-1.5 rounded-md text-xs font-bold transition text-slate-600 hover:text-slate-900">YTD View (By Account)</button>
             </div>
           </div>
+        </div>
+        <div id="bvaFilterBar" class="px-5 py-3 bg-slate-50/80 flex flex-wrap gap-3 items-center">
+          <input type="text" id="bvaFilterSearch" placeholder="Search category, group, or account..." class="border border-slate-300 rounded px-3 py-1.5 text-xs flex-1 min-w-[180px] shadow-sm bg-white" oninput="updateBvaFilters()" />
+          <select id="bvaFilterAccount" class="border border-slate-300 rounded px-3 py-1.5 text-xs shadow-sm bg-white" onchange="updateBvaFilters()">
+            <option value="">All Accounts</option>
+          </select>
+          <select id="bvaFilterGroup" class="border border-slate-300 rounded px-3 py-1.5 text-xs shadow-sm bg-white" onchange="updateBvaFilters()">
+            <option value="">All Groups &amp; Goals</option>
+          </select>
+          <select id="bvaFilterImpact" class="border border-slate-300 rounded px-3 py-1.5 text-xs shadow-sm bg-white" onchange="updateBvaFilters()">
+            <option value="">All Impact (Personal &amp; Business)</option>
+            <option value="personal">Personal Only</option>
+            <option value="business">Business Only</option>
+          </select>
+          <select id="bvaFilterCategory" class="border border-slate-300 rounded px-3 py-1.5 text-xs shadow-sm bg-white" onchange="updateBvaFilters()">
+            <option value="">All Categories</option>
+          </select>
+        </div>
+      </div>
 
-          <!-- Always-Visible Filter & Search Bar (interacting auto-expands body) -->
-          <div id="bvaFilterBar" onclick="event.stopPropagation()" class="px-5 py-3 bg-slate-50/80 flex flex-wrap gap-3 items-center">
-            <input type="text" id="bvaFilterSearch" placeholder="Search category, group, or account..." class="border border-slate-300 rounded px-3 py-1.5 text-xs flex-1 min-w-[180px] shadow-sm bg-white" onclick="event.stopPropagation()" onfocus="expandCollapsibleSection('bva-summary')" oninput="expandCollapsibleSection('bva-summary'); updateBvaFilters()" />
-            <select id="bvaFilterAccount" class="border border-slate-300 rounded px-3 py-1.5 text-xs shadow-sm bg-white" onclick="event.stopPropagation()" onchange="expandCollapsibleSection('bva-summary'); updateBvaFilters()">
-              <option value="">All Accounts</option>
-            </select>
-            <select id="bvaFilterGroup" class="border border-slate-300 rounded px-3 py-1.5 text-xs shadow-sm bg-white" onclick="event.stopPropagation()" onchange="expandCollapsibleSection('bva-summary'); updateBvaFilters()">
-              <option value="">All Groups &amp; Goals</option>
-            </select>
-            <select id="bvaFilterImpact" class="border border-slate-300 rounded px-3 py-1.5 text-xs shadow-sm bg-white" onclick="event.stopPropagation()" onchange="expandCollapsibleSection('bva-summary'); updateBvaFilters()">
-              <option value="">All Impact (Personal &amp; Business)</option>
-              <option value="personal">Personal Only</option>
-              <option value="business">Business Only</option>
-            </select>
-            <select id="bvaFilterCategory" class="border border-slate-300 rounded px-3 py-1.5 text-xs shadow-sm bg-white" onclick="event.stopPropagation()" onchange="expandCollapsibleSection('bva-summary'); updateBvaFilters()">
-              <option value="">All Categories</option>
-            </select>
+      <!-- BLOCK B: CATEGORY VIEW CONTAINER (TWO INDEPENDENT COLLAPSIBLE CARDS, DEFAULT COLLAPSED) -->
+      <div id="bvaCategoryViewContainer" class="space-y-4">
+        <!-- Card 1: Operating Budget vs Actual -->
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+          <div id="collapseHeader-bva-operating" onclick="toggleCollapsibleSection('bva-operating')" aria-expanded="false" class="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 cursor-pointer hover:bg-slate-50/70 transition select-none">
+            <div class="flex items-center gap-2.5 flex-wrap">
+              <h3 class="text-sm font-extrabold uppercase tracking-wider text-slate-900">Operating Budget vs Actual <span id="bvaOperatingCount" class="text-xs text-slate-400 font-semibold font-mono-num ml-0.5">(0)</span></h3>
+              <span id="bvaOperatingSummary" class="text-[11px] text-slate-600 font-mono-num font-semibold">Actual: $0.00 · Target: $0.00 · Var: $0.00</span>
+            </div>
+            <button type="button" onclick="event.stopPropagation(); toggleCollapsibleSection('bva-operating')" class="w-7 h-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 flex items-center justify-center text-sm font-bold transition shrink-0 self-end sm:self-auto" title="Expand or collapse Operating Budget vs Actual" aria-label="Toggle Operating Budget vs Actual">
+              <span id="collapseChevron-bva-operating">▸</span>
+            </button>
+          </div>
+          <div id="collapseBody-bva-operating" class="hidden border-t border-slate-100">
+            <div id="bvaOperatingTableContainer" class="sticky-table-wrap"></div>
           </div>
         </div>
 
-        <div id="collapseBody-bva-summary" class="hidden border-t border-slate-100">
-          <!-- VIEW 1: CATEGORY VIEW TABLE -->
-          <div id="bvaCategoryViewContainer" class="sticky-table-wrap">
-            <table class="sticky-table w-full text-left border-collapse min-w-[1050px]">
-              <thead>
-                <tr class="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-400 select-none">
-                  <th class="py-3.5 pl-5 pr-3 hover:text-slate-700 transition cursor-pointer" onclick="sortBvaCat('Name')">Group / Category / Goal <span id="bvaCatSort-Name" class="sort-icon">⇕</span></th>
-                  <th class="py-3.5 px-3 hover:text-slate-700 transition cursor-pointer" onclick="sortBvaCat('Rule')">Priority / Rule <span id="bvaCatSort-Rule" class="sort-icon">⇕</span></th>
-                  <th class="py-3.5 px-3 text-right hover:text-slate-700 transition cursor-pointer" onclick="sortBvaCat('Target')">Monthly Target <span id="bvaCatSort-Target" class="sort-icon">⇕</span></th>
-                  <th class="py-3.5 px-3 text-right hover:text-slate-700 transition cursor-pointer" onclick="sortBvaCat('Actual')">Current Actual <span id="bvaCatSort-Actual" class="sort-icon">⇕</span></th>
-                  <th class="py-3.5 px-3 text-right hover:text-slate-700 transition cursor-pointer" onclick="sortBvaCat('Variance')">Variance <span id="bvaCatSort-Variance" class="sort-icon">⇕</span></th>
-                  <th class="py-3.5 px-3 text-right hover:text-slate-700 transition cursor-pointer" onclick="sortBvaCat('Prior')">Prior Actual <span id="bvaCatSort-Prior" class="sort-icon">⇕</span></th>
-                  <th class="py-3.5 px-3 text-right hover:text-slate-700 transition cursor-pointer" onclick="sortBvaCat('Ytd')">YTD Actual <span id="bvaCatSort-Ytd" class="sort-icon">⇕</span></th>
-                  <th class="py-3.5 px-3 text-center hover:text-slate-700 transition cursor-pointer" onclick="sortBvaCat('Meter')">Meter <span id="bvaCatSort-Meter" class="sort-icon">⇕</span></th>
-                  <th class="py-3.5 pl-3 pr-5 text-right cursor-default">Actions</th>
-                </tr>
-              </thead>
-              <tbody id="relationalBudgetTableBody" class="divide-y divide-slate-100 text-xs"></tbody>
-            </table>
+        <!-- Card 2: Goals vs Actual -->
+        <div class="bg-white rounded-xl border border-emerald-200 shadow-sm overflow-hidden">
+          <div id="collapseHeader-bva-goals" onclick="toggleCollapsibleSection('bva-goals')" aria-expanded="false" class="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 cursor-pointer hover:bg-emerald-50/40 transition select-none">
+            <div class="flex items-center gap-2.5 flex-wrap">
+              <h3 class="text-sm font-extrabold uppercase tracking-wider text-emerald-950">🎯 Goals vs Actual <span id="bvaGoalsCount" class="text-xs text-emerald-700/75 font-semibold font-mono-num ml-0.5">(0)</span></h3>
+              <span id="bvaGoalsSummary" class="text-[11px] text-emerald-800/85 font-mono-num font-semibold">Current: $0.00 · YTD: $0.00</span>
+            </div>
+            <button type="button" onclick="event.stopPropagation(); toggleCollapsibleSection('bva-goals')" class="w-7 h-7 rounded-lg border border-emerald-200 bg-emerald-50/60 hover:bg-emerald-100 text-emerald-800 flex items-center justify-center text-sm font-bold transition shrink-0 self-end sm:self-auto" title="Expand or collapse Goals vs Actual" aria-label="Toggle Goals vs Actual">
+              <span id="collapseChevron-bva-goals">▸</span>
+            </button>
           </div>
+          <div id="collapseBody-bva-goals" class="hidden border-t border-emerald-100">
+            <div id="bvaGoalsTableContainer" class="sticky-table-wrap"></div>
+          </div>
+        </div>
+      </div>
 
-          <!-- VIEW 2: YTD VIEW TABLE (ACCOUNT, CATEGORY, MONTHLY TARGET, YTD ACTUAL, JAN-DEC) -->
-          <div id="bvaYtdViewContainer" class="hidden sticky-table-wrap">
-            <table class="sticky-table ytd-sticky-table w-full text-left border-collapse min-w-[1350px]">
-              <thead>
-                <tr id="bvaYtdTableHeadRow" class="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-400 select-none"></tr>
-              </thead>
-              <tbody id="bvaYtdTableBody" class="divide-y divide-slate-100 text-xs"></tbody>
-              <tfoot id="bvaYtdTableFoot" class="bg-slate-100 font-bold text-xs border-t-2 border-slate-300"></tfoot>
-            </table>
-          </div>
+      <!-- BLOCK C: YTD VIEW CONTAINER (MIXED OPERATING + GOAL BY ACCOUNT) -->
+      <div id="bvaYtdViewContainer" class="hidden bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="sticky-table-wrap">
+          <table class="sticky-table ytd-sticky-table w-full text-left border-collapse min-w-[1350px]">
+            <thead>
+              <tr id="bvaYtdTableHeadRow" class="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-400 select-none"></tr>
+            </thead>
+            <tbody id="bvaYtdTableBody" class="divide-y divide-slate-100 text-xs"></tbody>
+            <tfoot id="bvaYtdTableFoot" class="bg-slate-100 font-bold text-xs border-t-2 border-slate-300"></tfoot>
+          </table>
         </div>
       </div>
     </section>
@@ -782,7 +791,7 @@
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
                 <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">App Version</div>
-                <div id="diagAppVersion" class="text-sm font-extrabold font-mono-num text-slate-900 mt-1">v5.8.0</div>
+                <div id="diagAppVersion" class="text-sm font-extrabold font-mono-num text-slate-900 mt-1">v5.9.0</div>
             </div>
             <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
                 <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Environment</div>
@@ -1654,14 +1663,14 @@
   </div>
 
   <!-- SCRIPT ENGINE -->
-  <!-- MODULAR SCRIPT ENGINE v5.8.0 (Classic scripts: GitHub Pages + local file:// compatible) -->
-  <script>window.APP_VERSION = '5.8.0'; window.__ktLoadErrors = []; window.__ktModuleStatus = { ok: false, missing: [], expected: 6, loaded: 0 };</script>
-  <script src="js/state-storage.js?v=5.8.0" onerror="window.__ktLoadErrors.push('js/state-storage.js')"></script>
-  <script src="js/ui-core.js?v=5.8.0" onerror="window.__ktLoadErrors.push('js/ui-core.js')"></script>
-  <script src="js/bva-views.js?v=5.8.0" onerror="window.__ktLoadErrors.push('js/bva-views.js')"></script>
-  <script src="js/ledger.js?v=5.8.0" onerror="window.__ktLoadErrors.push('js/ledger.js')"></script>
-  <script src="js/canvas-structure.js?v=5.8.0" onerror="window.__ktLoadErrors.push('js/canvas-structure.js')"></script>
-  <script src="js/importer.js?v=5.8.0" onerror="window.__ktLoadErrors.push('js/importer.js')"></script>
+  <!-- MODULAR SCRIPT ENGINE v5.9.0 (Classic scripts: GitHub Pages + local file:// compatible) -->
+  <script>window.APP_VERSION = '5.9.0'; window.__ktLoadErrors = []; window.__ktModuleStatus = { ok: false, missing: [], expected: 6, loaded: 0 };</script>
+  <script src="js/state-storage.js?v=5.9.0" onerror="window.__ktLoadErrors.push('js/state-storage.js')"></script>
+  <script src="js/ui-core.js?v=5.9.0" onerror="window.__ktLoadErrors.push('js/ui-core.js')"></script>
+  <script src="js/bva-views.js?v=5.9.0" onerror="window.__ktLoadErrors.push('js/bva-views.js')"></script>
+  <script src="js/ledger.js?v=5.9.0" onerror="window.__ktLoadErrors.push('js/ledger.js')"></script>
+  <script src="js/canvas-structure.js?v=5.9.0" onerror="window.__ktLoadErrors.push('js/canvas-structure.js')"></script>
+  <script src="js/importer.js?v=5.9.0" onerror="window.__ktLoadErrors.push('js/importer.js')"></script>
   <script>
     (function verifyKtModules() {
       var checks = [

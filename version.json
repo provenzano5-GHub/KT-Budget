@@ -1,13 +1,13 @@
 {
   "app": "KTBudget",
-  "version": "5.8.0",
+  "version": "5.9.0",
   "released": "2026-12-12",
   "storage_key": "ktbudget_data_v2",
   "version_touchpoints": [
     "version.json",
     "index.html"
   ],
-  "notes": "v5.8.0: Universal All-Months jump & filter-bar UX upgrade across all Ledger entry points (Category View 12-Mo modal, YTD View 12-Mo modal, YTD clickable month cells, and Tax Summary nudges) \u2014 jumping to Transactions Ledger now defaults to All Months sorted by Date descending, highlights the clicked month's rows with an indigo accent, and auto-scrolls them cleanly below the sticky table header (showing a quiet notice if that month has 0 rows); added active-filter indigo styling, a brief arrival pulse on the filter bar, compact \u2039 / \u203a month stepper buttons around the Month selector, and a 1-click 'Filter to YYYY-MM only' pill inside the Bulk Select bar.",
+  "notes": "v5.9.0: Split Budget vs Actual Category View into two independent collapsible cards below an always-visible Shared Filter & View Bar \u2014 'Operating Budget vs Actual (N)' (with live Actual \u00b7 Target \u00b7 Var header summary) and 'Goals vs Actual (N)' (with live Current \u00b7 YTD header summary), both defaulting to collapsed; extracted reusable renderBvaTable(rows, tableId) helper with shared column sorting and [12-Mo] drill-down triggers; added targeted-filter auto-expand (expands only matching cards without disturbing empty ones), preserved expand/collapse state across Reset Filters and Category \u2194 YTD View toggles, and kept YTD View (By Account) mixed with shared filter parity. Also includes the refreshed v5.8.1 demo dataset.",
   "files": {
     "version.json": {
       "role": "Release version metadata and codebase manifest (upload on Turn 1 of a new chat to plan edits without guessing files)."

@@ -176,7 +176,8 @@ function fmtCurrency(val, showPlus = false) {
 const COLLAPSIBLE_DEFAULTS = {
   'bva-kpis': true,
   'bva-tax': false,
-  'bva-summary': false,
+  'bva-operating': false,
+  'bva-goals': false,
   'canvas-std': false,
   'canvas-goals': false,
   'struct-std-groups': false,
