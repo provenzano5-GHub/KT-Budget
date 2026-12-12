@@ -511,12 +511,14 @@ function renderTaxSummaryNudges(matchesScope) {
   if (!strip || !listEl) return;
 
   const currMo = appState.selectedMonth;
+  const currYear = currMo.split('-')[0];
   const priorMo = getPriorMonth(currMo);
   const byCat = new Map();
 
   db.transactions.forEach(t => {
-    if (t.Include !== '1' || !t.Category_ID) return;
-    if (t.Month !== currMo && t.Month !== priorMo) return;
+    if (t.Include !== '1' || !t.Category_ID || !t.Month) return;
+    const isYtd = t.Month.startsWith(`${currYear}-`) && t.Month <= currMo;
+    if (!isYtd && t.Month !== priorMo) return;
 
     let grpId = t.Group_ID;
     if (!grpId) {
@@ -534,46 +536,57 @@ function renderTaxSummaryNudges(matchesScope) {
       byCat.set(t.Category_ID, {
         catId: t.Category_ID,
         catName: catObj ? catObj.Name : t.Category_ID,
-        netCurr: 0,
-        twCurr: 0,
-        netPrev: 0,
-        twPrev: 0
+        hasDefaultWh: Boolean(catObj && catObj.defaultWithholdingMode && catObj.defaultWithholdingMode !== 'none' && Number(catObj.defaultWithholdingValue) > 0),
+        months: new Map()
       });
     }
     const rec = byCat.get(t.Category_ID);
-    const amt = Number(t.Amount) || 0;
-    const tw = Math.max(0, Number(t.Tax_Withheld) || 0);
-    if (t.Month === currMo) {
-      rec.netCurr += amt;
-      rec.twCurr += tw;
-    } else {
-      rec.netPrev += amt;
-      rec.twPrev += tw;
-    }
+    if (!rec.months.has(t.Month)) rec.months.set(t.Month, { net: 0, tw: 0 });
+    const mRec = rec.months.get(t.Month);
+    mRec.net += Number(t.Amount) || 0;
+    mRec.tw += Math.max(0, Number(t.Tax_Withheld) || 0);
   });
 
   const nudges = [];
   byCat.forEach(rec => {
-    // Rule 1: Missing Withholding
-    if (rec.twPrev > 0.004 && rec.netCurr > 0.004 && rec.twCurr <= 0.004) {
-      nudges.push({
-        catId: rec.catId,
-        catName: rec.catName,
-        kind: 'missing',
-        message: `${rec.catName}: $0 withheld in ${currMo} (was ${fmtCurrency(rec.twPrev)} in ${priorMo}).`
+    const currData = rec.months.get(currMo) || { net: 0, tw: 0 };
+    const prevData = rec.months.get(priorMo) || { net: 0, tw: 0 };
+    const anyWithheld = Array.from(rec.months.values()).some(m => m.tw > 0.004);
+
+    // Rule 1: Missing Withholding across any YTD month <= currMo (catches both current and prior catch-up months)
+    if (anyWithheld || rec.hasDefaultWh) {
+      const ytdMonthsSorted = Array.from(rec.months.keys())
+        .filter(m => m.startsWith(`${currYear}-`) && m <= currMo)
+        .sort()
+        .reverse();
+      ytdMonthsSorted.forEach(m => {
+        const mData = rec.months.get(m);
+        if (mData && mData.net > 0.004 && mData.tw <= 0.004) {
+          const msg = (m === currMo && prevData.tw > 0.004)
+            ? `${rec.catName}: $0 withheld in ${currMo} (was ${fmtCurrency(prevData.tw)} in ${priorMo}).`
+            : `${rec.catName}: $0 withheld in ${m} (other months have withholding).`;
+          nudges.push({
+            catId: rec.catId,
+            catName: rec.catName,
+            month: m,
+            kind: 'missing',
+            message: msg
+          });
+        }
       });
-      return;
     }
-    // Rule 2: Net Shifted, Withholding Unchanged (> $25 AND > 5%)
-    if (rec.twPrev > 0.004 && rec.twCurr > 0.004 && Math.abs(rec.twCurr - rec.twPrev) < 0.005) {
-      const absDelta = Math.abs(rec.netCurr - rec.netPrev);
-      const pctDelta = Math.abs(rec.netPrev) > 0.004 ? (absDelta / Math.abs(rec.netPrev)) : (absDelta > 25 ? 1 : 0);
+
+    // Rule 2: Net Shifted, Withholding Unchanged (active month M vs M-1, > $25 AND > 5%)
+    if (prevData.tw > 0.004 && currData.tw > 0.004 && Math.abs(currData.tw - prevData.tw) < 0.005) {
+      const absDelta = Math.abs(currData.net - prevData.net);
+      const pctDelta = Math.abs(prevData.net) > 0.004 ? (absDelta / Math.abs(prevData.net)) : (absDelta > 25 ? 1 : 0);
       if (absDelta > 25 && pctDelta > 0.05) {
         nudges.push({
           catId: rec.catId,
           catName: rec.catName,
+          month: currMo,
           kind: 'shifted',
-          message: `${rec.catName}: Net changed in ${currMo} while Tax Withheld stayed at ${fmtCurrency(rec.twCurr)} — check for annual adjustment.`
+          message: `${rec.catName}: Net changed in ${currMo} while Tax Withheld stayed at ${fmtCurrency(currData.tw)} — check for annual adjustment.`
         });
       }
     }
@@ -587,7 +600,7 @@ function renderTaxSummaryNudges(matchesScope) {
   }
 
   strip.classList.remove('hidden');
-  if (titleEl) titleEl.textContent = `Withholding Nudges (${nudges.length}) for ${currMo}`;
+  if (titleEl) titleEl.textContent = `Withholding Nudges (${nudges.length}) through ${currMo}`;
   if (chevEl) chevEl.textContent = taxNudgesExpanded ? '▾' : '▸';
   listEl.classList.toggle('hidden', !taxNudgesExpanded);
   if (headerPill) {
@@ -597,12 +610,12 @@ function renderTaxSummaryNudges(matchesScope) {
 
   listEl.innerHTML = nudges.map(n => {
     const safeCatId = String(n.catId).replace(/'/g, "\'");
-    const safeMo = String(currMo).replace(/'/g, "\'");
+    const safeMo = String(n.month || currMo).replace(/'/g, "\'");
     const safeMsg = typeof escapeHtmlAttr === 'function' ? escapeHtmlAttr(n.message) : n.message;
     return `
       <button type="button" onclick="jumpToLedger('${safeMo}', 'Category', '${safeCatId}')" class="w-full text-left px-3.5 py-2 flex items-center justify-between gap-3 hover:bg-amber-50 transition text-xs text-amber-950">
         <span>${safeMsg}</span>
-        <span class="text-[10px] font-bold text-indigo-700 shrink-0 underline">Inspect &rarr;</span>
+        <span class="text-[10px] font-bold text-indigo-700 shrink-0 underline">Inspect ${safeMo} &rarr;</span>
       </button>
     `;
   }).join('');

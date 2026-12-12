@@ -458,7 +458,8 @@ function updateTxnGrossPreview() {
 
 function openTransactionModal(idx = -1) {
     editingTxnIdx = idx;
-    txnTaxWithheldTouched = (idx >= 0 && Number(db.transactions[idx]?.Tax_Withheld) > 0);
+    // Never overwrite an existing transaction's saved Tax_Withheld (including $0) on open
+    txnTaxWithheldTouched = (idx >= 0);
     txnTaxWithheldAutoFilled = false;
     document.getElementById('txnModalTitle').textContent = idx >= 0 ? 'Edit Transaction' : 'Add Transaction';
     document.getElementById('saveTxnBtn').textContent = idx >= 0 ? 'Update' : 'Save';

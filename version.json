@@ -1,13 +1,13 @@
 {
   "app": "KTBudget",
-  "version": "5.7.1",
+  "version": "5.7.2",
   "released": "2026-12-11",
   "storage_key": "ktbudget_data_v2",
   "version_touchpoints": [
     "version.json",
     "index.html"
   ],
-  "notes": "v5.7.1: Mobile (Android/iOS) compatibility fixes \u2014 (1) hardened modal <select> preselection across Budget Target, Category, Transaction, and Account modals via setSelectValueSafe() applied after unhiding modals plus unlinked-target fallback in openBudgetModal() so Target Scope never renders blank on phones; (2) fixed Android file picker greying out .json backups and .csv files by broadening accept MIME types (.json,application/json,text/plain,*/*) and upgrading exportData() to Blob/ObjectURL downloads.",
+  "notes": "v5.7.2: Fixed Edit Transaction modal re-filling default Tax Withheld when reopening an existing transaction that was explicitly set to $0; upgraded YTD Tax Summary Missing Withholding nudges to scan all YTD months through the active Budget Month (catching missed withholding in prior catch-up months) and jump directly to the exact offending month in Transactions Ledger.",
   "files": {
     "version.json": {
       "role": "Release version metadata and codebase manifest (upload on Turn 1 of a new chat to plan edits without guessing files)."
