@@ -110,6 +110,38 @@ function updateCategoryDropdown(targetId, groupId, selectedVal = '') {
     }
 }
 
+function openWithholdingHelpModal() {
+    const m = document.getElementById('withholdingHelpModal');
+    if (m) { m.classList.remove('hidden'); m.classList.add('flex'); }
+}
+
+function closeWithholdingHelpModal() {
+    const m = document.getElementById('withholdingHelpModal');
+    if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
+}
+
+function calculateWithholdingAmount(mode, value, amount) {
+    const normMode = (mode || 'none').toString().trim().toLowerCase();
+    const val = parseFloat(value) || 0;
+    if (val <= 0) return 0;
+    if (normMode === 'fixed') {
+        return Number(val.toFixed(2));
+    }
+    if (normMode === 'percent') {
+        const amt = Math.max(0, parseFloat(amount) || 0);
+        if (amt <= 0) return 0;
+        return Math.round(amt * (val / 100) * 100) / 100;
+    }
+    return 0;
+}
+
+function computeCategoryDefaultWithholding(catId, amount) {
+    if (!catId) return 0;
+    const cat = db.categories.find(c => c.Category_ID === catId);
+    if (!cat) return 0;
+    return calculateWithholdingAmount(cat.defaultWithholdingMode, cat.defaultWithholdingValue, amount);
+}
+
 function fmtCurrency(val, showPlus = false) {
   const num = Number(val) || 0;
   const abs = '$' + Math.abs(num).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });

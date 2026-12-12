@@ -384,6 +384,52 @@ function deleteTransactionFromModal() {
 
 // --- TRANSACTION CRUD & SPLIT LOGIC ---
 let editingTxnIdx = -1;
+let txnTaxWithheldTouched = false;
+let txnTaxWithheldAutoFilled = false;
+
+function maybeApplyTxnDefaultWithholding(fromAmountEdit = false) {
+    const grpId = document.getElementById('newTxnGroup')?.value || '';
+    const catId = document.getElementById('newTxnCategory')?.value || '';
+    const twIn = document.getElementById('newTxnTaxWithheld');
+    if (!twIn || !isIncomeGroupId(grpId) || !catId) return;
+    if (txnTaxWithheldTouched) return;
+
+    const cat = db.categories.find(c => c.Category_ID === catId);
+    if (!cat) return;
+    const mode = (cat.defaultWithholdingMode || 'none').toLowerCase();
+    if (mode === 'none') return;
+    if (fromAmountEdit && mode !== 'percent') return;
+
+    const curRaw = twIn.value.trim();
+    const curNum = parseFloat(curRaw) || 0;
+    const canOverwrite = (curRaw === '' || curNum === 0 || txnTaxWithheldAutoFilled);
+    if (!canOverwrite) return;
+
+    const amt = parseFloat(document.getElementById('newTxnAmount')?.value) || 0;
+    const computed = computeCategoryDefaultWithholding(catId, amt);
+    if (computed > 0) {
+        twIn.value = computed.toFixed(2);
+        txnTaxWithheldAutoFilled = true;
+    } else if (fromAmountEdit && txnTaxWithheldAutoFilled) {
+        twIn.value = '';
+    }
+}
+
+function handleTxnCategoryChange() {
+    maybeApplyTxnDefaultWithholding(false);
+    updateTxnGrossPreview();
+}
+
+function handleTxnAmountInput() {
+    maybeApplyTxnDefaultWithholding(true);
+    updateTxnGrossPreview();
+}
+
+function handleTxnTaxWithheldManualInput() {
+    txnTaxWithheldTouched = true;
+    txnTaxWithheldAutoFilled = false;
+    updateTxnGrossPreview();
+}
 
 function toggleTxnTaxWithheldField() {
     const grpId = document.getElementById('newTxnGroup')?.value || '';
@@ -395,6 +441,9 @@ function toggleTxnTaxWithheldField() {
     if (!isInc) {
         const twIn = document.getElementById('newTxnTaxWithheld');
         if (twIn) twIn.value = '';
+        txnTaxWithheldAutoFilled = false;
+    } else {
+        maybeApplyTxnDefaultWithholding(false);
     }
     updateTxnGrossPreview();
 }
@@ -409,6 +458,8 @@ function updateTxnGrossPreview() {
 
 function openTransactionModal(idx = -1) {
     editingTxnIdx = idx;
+    txnTaxWithheldTouched = (idx >= 0 && Number(db.transactions[idx]?.Tax_Withheld) > 0);
+    txnTaxWithheldAutoFilled = false;
     document.getElementById('txnModalTitle').textContent = idx >= 0 ? 'Edit Transaction' : 'Add Transaction';
     document.getElementById('saveTxnBtn').textContent = idx >= 0 ? 'Update' : 'Save';
     

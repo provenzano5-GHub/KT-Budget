@@ -231,6 +231,7 @@ function processBankCsv(file) {
         const dateIdx = headers.findIndex(h => h.includes('date'));
         const descIdx = headers.findIndex(h => h.includes('description') || h.includes('payee') || h.includes('name') || h.includes('merchant'));
         const amtIdx = headers.findIndex(h => h === 'amount' || h.includes('amount'));
+        const taxIdx = headers.findIndex(h => h.includes('tax_withheld') || h.includes('tax withheld') || h.includes('withheld'));
 
         if(dateIdx===-1 || descIdx===-1 || amtIdx===-1) return alert("Missing required columns. The CSV must contain a Date, a Description/Merchant, and an Amount.");
 
@@ -270,9 +271,14 @@ function processBankCsv(file) {
                 }
             }
 
+            let csvTaxWithheld = 0;
+            if (taxIdx >= 0 && cols[taxIdx]) {
+                const parsedTw = parseFloat(cols[taxIdx].replace(/[^0-9.-]+/g, ''));
+                if (!isNaN(parsedTw) && parsedTw > 0) csvTaxWithheld = Number(parsedTw.toFixed(2));
+            }
             pendingImports.push({
                 id: 'P_' + Math.random().toString(36).substr(2,9),
-                Date: fullDateStr, Month: monthStr, Merchant: merchant, Amount: amt, Account_ID: predAcc, Dest_Val: predDest
+                Date: fullDateStr, Month: monthStr, Merchant: merchant, Amount: amt, Tax_Withheld: csvTaxWithheld, Account_ID: predAcc, Dest_Val: predDest
             });
             addedCount++;
         }
@@ -303,6 +309,25 @@ function syncStagingRowState(id) {
     if (amtEl) item.Amount = parseFloat(amtEl.value) || 0;
     if (accEl) item.Account_ID = accEl.value;
     if (destEl) item.Dest_Val = destEl.value;
+
+    const hintEl = document.getElementById(`impTwHint_${id}`);
+    if (hintEl) hintEl.innerHTML = getStagingWithholdingHintHtml(item);
+}
+
+function getStagingWithholdingHintHtml(p) {
+    if (!p || !p.Dest_Val) return '';
+    const [groupId, catId] = String(p.Dest_Val).split('|');
+    if (!isIncomeGroupId(groupId)) return '';
+    if (Number(p.Tax_Withheld) > 0) {
+        return `<span class="block text-[9px] font-semibold text-sky-700 mt-0.5">+${fmtCurrency(p.Tax_Withheld)} withheld</span>`;
+    }
+    if (catId) {
+        const defTw = computeCategoryDefaultWithholding(catId, p.Amount);
+        if (defTw > 0) {
+            return `<span class="block text-[9px] font-semibold text-sky-700/90 mt-0.5" title="Will auto-fill from Income category default on save">+${fmtCurrency(defTw)} withheld (default)</span>`;
+        }
+    }
+    return '';
 }
 
 function flipStagingAmountSign(id) {
@@ -368,6 +393,7 @@ function renderPendingImports() {
                   <button onclick="flipStagingAmountSign('${p.id}')" class="px-1.5 py-1 rounded bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold text-[10px]" title="Toggle +Expense vs -Refund/Offset">±</button>
                   <input type="number" step="0.01" id="impAmt_${p.id}" value="${Number(p.Amount).toFixed(2)}" onchange="syncStagingRowState('${p.id}')" class="w-24 text-right font-mono-num font-bold border rounded px-2 py-1 text-[11px] ${amtColor}" />
                 </div>
+                <div id="impTwHint_${p.id}">${getStagingWithholdingHintHtml(p)}</div>
               </td>
               <td class="py-2 px-3"><select id="impAcc_${p.id}" onchange="syncStagingRowState('${p.id}')" class="w-full border rounded px-2 py-1 text-[11px] ${p.Account_ID ? 'bg-emerald-50 border-emerald-200' : 'bg-rose-50 border-rose-200'}">${rowAccOptions}</select></td>
               <td class="py-2 px-3"><select id="impDest_${p.id}" onchange="syncStagingRowState('${p.id}')" class="w-full border rounded px-2 py-1 text-[11px] ${p.Dest_Val ? 'bg-emerald-50 border-emerald-200' : 'bg-rose-50 border-rose-200'}">${rowDestOptions}</select></td>
@@ -408,8 +434,13 @@ function saveAllPendingImports() {
                 Category_ID: catId || '',
                 Include: '1'
             };
-            if (Number(p.Tax_Withheld) > 0 && isIncomeGroupId(groupId)) {
-                newTxnObj.Tax_Withheld = Number(Number(p.Tax_Withheld).toFixed(2));
+            if (isIncomeGroupId(groupId)) {
+                if (Number(p.Tax_Withheld) > 0) {
+                    newTxnObj.Tax_Withheld = Number(Number(p.Tax_Withheld).toFixed(2));
+                } else if (catId) {
+                    const defTw = computeCategoryDefaultWithholding(catId, p.Amount);
+                    if (defTw > 0) newTxnObj.Tax_Withheld = defTw;
+                }
             }
             toInsert.push(newTxnObj);
             savedCount++;

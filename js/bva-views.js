@@ -488,6 +488,124 @@ function renderTaxSummary() {
   });
 
   tbody.innerHTML = rowsHtml || `<tr><td colspan="5" class="py-4 text-center text-slate-400 italic">No Income activity or % of Income tax rules recorded for ${currYear} in this scope yet.</td></tr>`;
+
+  renderTaxSummaryNudges(matchesScope);
+}
+
+let taxNudgesExpanded = true;
+
+function toggleTaxNudgesStrip() {
+  taxNudgesExpanded = !taxNudgesExpanded;
+  const listEl = document.getElementById('taxNudgesList');
+  const chevEl = document.getElementById('taxNudgesChevron');
+  if (listEl) listEl.classList.toggle('hidden', !taxNudgesExpanded);
+  if (chevEl) chevEl.textContent = taxNudgesExpanded ? '▾' : '▸';
+}
+
+function renderTaxSummaryNudges(matchesScope) {
+  const strip = document.getElementById('taxNudgesStrip');
+  const listEl = document.getElementById('taxNudgesList');
+  const titleEl = document.getElementById('taxNudgesTitle');
+  const chevEl = document.getElementById('taxNudgesChevron');
+  const headerPill = document.getElementById('taxNudgeHeaderPill');
+  if (!strip || !listEl) return;
+
+  const currMo = appState.selectedMonth;
+  const priorMo = getPriorMonth(currMo);
+  const byCat = new Map();
+
+  db.transactions.forEach(t => {
+    if (t.Include !== '1' || !t.Category_ID) return;
+    if (t.Month !== currMo && t.Month !== priorMo) return;
+
+    let grpId = t.Group_ID;
+    if (!grpId) {
+      const gc = db.group_category.find(x => x.Category_ID === t.Category_ID);
+      if (gc) grpId = gc.Group_ID;
+    }
+    if (!isIncomeGroupId(grpId)) return;
+
+    const grpObj = db.groups.find(g => g.Group_ID === grpId);
+    const catObj = db.categories.find(c => c.Category_ID === t.Category_ID);
+    const impact = (catObj && catObj.Impact) || (grpObj && grpObj.Impact) || 'personal';
+    if (typeof matchesScope === 'function' && !matchesScope(impact)) return;
+
+    if (!byCat.has(t.Category_ID)) {
+      byCat.set(t.Category_ID, {
+        catId: t.Category_ID,
+        catName: catObj ? catObj.Name : t.Category_ID,
+        netCurr: 0,
+        twCurr: 0,
+        netPrev: 0,
+        twPrev: 0
+      });
+    }
+    const rec = byCat.get(t.Category_ID);
+    const amt = Number(t.Amount) || 0;
+    const tw = Math.max(0, Number(t.Tax_Withheld) || 0);
+    if (t.Month === currMo) {
+      rec.netCurr += amt;
+      rec.twCurr += tw;
+    } else {
+      rec.netPrev += amt;
+      rec.twPrev += tw;
+    }
+  });
+
+  const nudges = [];
+  byCat.forEach(rec => {
+    // Rule 1: Missing Withholding
+    if (rec.twPrev > 0.004 && rec.netCurr > 0.004 && rec.twCurr <= 0.004) {
+      nudges.push({
+        catId: rec.catId,
+        catName: rec.catName,
+        kind: 'missing',
+        message: `${rec.catName}: $0 withheld in ${currMo} (was ${fmtCurrency(rec.twPrev)} in ${priorMo}).`
+      });
+      return;
+    }
+    // Rule 2: Net Shifted, Withholding Unchanged (> $25 AND > 5%)
+    if (rec.twPrev > 0.004 && rec.twCurr > 0.004 && Math.abs(rec.twCurr - rec.twPrev) < 0.005) {
+      const absDelta = Math.abs(rec.netCurr - rec.netPrev);
+      const pctDelta = Math.abs(rec.netPrev) > 0.004 ? (absDelta / Math.abs(rec.netPrev)) : (absDelta > 25 ? 1 : 0);
+      if (absDelta > 25 && pctDelta > 0.05) {
+        nudges.push({
+          catId: rec.catId,
+          catName: rec.catName,
+          kind: 'shifted',
+          message: `${rec.catName}: Net changed in ${currMo} while Tax Withheld stayed at ${fmtCurrency(rec.twCurr)} — check for annual adjustment.`
+        });
+      }
+    }
+  });
+
+  if (nudges.length === 0) {
+    strip.classList.add('hidden');
+    if (headerPill) headerPill.classList.add('hidden');
+    listEl.innerHTML = '';
+    return;
+  }
+
+  strip.classList.remove('hidden');
+  if (titleEl) titleEl.textContent = `Withholding Nudges (${nudges.length}) for ${currMo}`;
+  if (chevEl) chevEl.textContent = taxNudgesExpanded ? '▾' : '▸';
+  listEl.classList.toggle('hidden', !taxNudgesExpanded);
+  if (headerPill) {
+    headerPill.textContent = `⚠ ${nudges.length} nudge${nudges.length === 1 ? '' : 's'}`;
+    headerPill.classList.remove('hidden');
+  }
+
+  listEl.innerHTML = nudges.map(n => {
+    const safeCatId = String(n.catId).replace(/'/g, "\'");
+    const safeMo = String(currMo).replace(/'/g, "\'");
+    const safeMsg = typeof escapeHtmlAttr === 'function' ? escapeHtmlAttr(n.message) : n.message;
+    return `
+      <button type="button" onclick="jumpToLedger('${safeMo}', 'Category', '${safeCatId}')" class="w-full text-left px-3.5 py-2 flex items-center justify-between gap-3 hover:bg-amber-50 transition text-xs text-amber-950">
+        <span>${safeMsg}</span>
+        <span class="text-[10px] font-bold text-indigo-700 shrink-0 underline">Inspect &rarr;</span>
+      </button>
+    `;
+  }).join('');
 }
 
 let bvaState = {

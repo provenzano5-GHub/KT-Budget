@@ -1120,6 +1120,20 @@ function normalizeAndMigrateDatabase() {
         delete t.Goal_ID;
     });
 
+    db.categories.forEach(c => {
+        if (!c) return;
+        const rawMode = (c.defaultWithholdingMode || 'none').toString().trim().toLowerCase();
+        c.defaultWithholdingMode = (rawMode === 'fixed' || rawMode === 'percent') ? rawMode : 'none';
+        const numVal = parseFloat(c.defaultWithholdingValue);
+        if (c.defaultWithholdingMode === 'none' || isNaN(numVal) || numVal < 0) {
+            c.defaultWithholdingValue = 0;
+        } else if (c.defaultWithholdingMode === 'percent') {
+            c.defaultWithholdingValue = Math.min(100, Number(numVal.toFixed(2)));
+        } else {
+            c.defaultWithholdingValue = Number(numVal.toFixed(2));
+        }
+    });
+
     db.todos.forEach((td, i) => {
         if (!td.Todo_ID) td.Todo_ID = 'TD_' + (i + 1);
         if (td.Completed === undefined) td.Completed = '0';

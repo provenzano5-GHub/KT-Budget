@@ -1,13 +1,13 @@
 {
   "app": "KTBudget",
-  "version": "5.6.0",
+  "version": "5.7.0",
   "released": "2026-12-11",
   "storage_key": "ktbudget_data_v2",
   "version_touchpoints": [
     "version.json",
     "index.html"
   ],
-  "notes": "v5.6.0: Moved Delete actions out of table rows into Edit modals across Budget Canvas, Groups, Categories, Accounts, and Transactions (retaining inline \u00d7 only on Todos spaced away from Edit, and explicit delete on #budgetModal History rows); added gated Transaction permanent delete in #txnModal (hidden while Include is checked with muted hint, live-revealed when unchecked, and direct 'Delete Split Line...' routing for split children into 3-Path Split Remediation); replaced ledger-only bulk undo with a 15-step in-memory Universal Snapshot Undo engine (floating bottom toast z-[80], top-bar Undo (N) button, and Ctrl+Z/Cmd+Z) preserving db.lastBackup and incrementing changesSinceBackup; added persisted Recently Deleted collapsible card in Admin & Backup (FIFO 25 items / 100 KB cap) storing self-contained relational restore bundles with one-click Restore and manual Empty Trash; added non-destructive 'Scan Backup for Recoverable Items' modal to cherry-pick restore from any JSON backup (including v5.5.0); streamlined one-click deletes for individual Budget Rules, Categories, Accounts, Todos, and Ignored Transactions while keeping confirm() guards on Groups with linked children/transactions, Empty Trash, Wipe Transactions Only, and Factory Reset.",
+  "notes": "v5.7.0: Separated pre-withheld tax terminology from Estimated Tax Reserves in Budget Target Rules ('% of Income (Estimated Tax Reserve)' & 'Reserve Rate (%)' while preserving internal 'pct_income' key and scope guardrail); added shared reusable 'How to Setup Withholding' 2-path cheat-sheet modal (openWithholdingHelpModal) triggered from Class & Goals Guide, Budget Target Modal, and Transaction Modal; added optional Default Tax Withheld (None / Fixed $ / Estimated %) on Income categories with live auto-fill in Add Transaction, silent auto-fill during CSV/JSON Data Importer saves, and one-click effective-month backfill with single confirmation & Universal Undo snapshot; added non-blocking collapsible amber Tax Summary Nudges in Budget vs. Actual comparing active month M vs M-1 (Missing Withholding & Net Shifted / Withholding Unchanged) with one-click jump to pre-filtered Transactions Ledger.",
   "files": {
     "version.json": {
       "role": "Release version metadata and codebase manifest (upload on Turn 1 of a new chat to plan edits without guessing files)."

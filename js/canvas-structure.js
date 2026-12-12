@@ -572,9 +572,118 @@ function openCategoryModal(idx) {
         document.getElementById('newCatImpact').value = 'personal';
         document.getElementById('newCatBudget').value = 'Yes';
     }
+    const modeSel = document.getElementById('newCatDefaultWithholdingMode');
+    const valIn = document.getElementById('newCatDefaultWithholdingValue');
+    const bfMo = document.getElementById('catWithholdingBackfillMonth');
+    if (idx >= 0) {
+        const c = db.categories[idx];
+        const m = (c.defaultWithholdingMode === 'fixed' || c.defaultWithholdingMode === 'percent') ? c.defaultWithholdingMode : 'none';
+        if (modeSel) modeSel.value = m;
+        if (valIn) valIn.value = (m !== 'none' && Number(c.defaultWithholdingValue) > 0) ? c.defaultWithholdingValue : '';
+    } else {
+        if (modeSel) modeSel.value = 'none';
+        if (valIn) valIn.value = '';
+    }
+    if (bfMo) bfMo.value = appState.selectedMonth;
+    toggleCategoryDefaultWithholdingUI();
+
     const delBtn = document.getElementById('deleteCatModalBtn');
     if (delBtn) delBtn.classList.toggle('hidden', idx < 0);
     document.getElementById('categoryModal').classList.remove('hidden'); document.getElementById('categoryModal').classList.add('flex');
+}
+
+function toggleCategoryDefaultWithholdingUI() {
+    const grpId = document.getElementById('newCatGroup')?.value || '';
+    const isInc = isIncomeGroupId(grpId);
+    const box = document.getElementById('catDefaultWithholdingBox');
+    if (box) box.classList.toggle('hidden', !isInc);
+    updateCategoryDefaultWithholdingInputs();
+}
+
+function updateCategoryDefaultWithholdingInputs() {
+    const grpId = document.getElementById('newCatGroup')?.value || '';
+    const isInc = isIncomeGroupId(grpId);
+    const mode = document.getElementById('newCatDefaultWithholdingMode')?.value || 'none';
+    const valIn = document.getElementById('newCatDefaultWithholdingValue');
+    const hintEl = document.getElementById('catDefaultWithholdingHint');
+    const bfRow = document.getElementById('catWithholdingBackfillRow');
+
+    if (valIn) {
+        const isDisabled = mode === 'none';
+        valIn.disabled = isDisabled;
+        valIn.classList.toggle('bg-slate-100', isDisabled);
+        valIn.classList.toggle('opacity-60', isDisabled);
+        valIn.classList.toggle('cursor-not-allowed', isDisabled);
+        valIn.classList.toggle('bg-white', !isDisabled);
+        if (mode === 'fixed') {
+            valIn.placeholder = 'Amount ($)...';
+            valIn.max = '';
+        } else if (mode === 'percent') {
+            valIn.placeholder = 'Rate (0-100%)...';
+            valIn.max = '100';
+        } else {
+            valIn.value = '';
+            valIn.placeholder = '0.00';
+            valIn.max = '';
+        }
+    }
+    if (hintEl) {
+        if (mode === 'fixed') {
+            hintEl.textContent = 'Pre-fills this fixed dollar amount into Tax Withheld ($) on new transactions & imports.';
+        } else if (mode === 'percent') {
+            hintEl.textContent = 'Pre-fills round(Amount × Rate%, 2) into Tax Withheld ($) on new transactions & imports.';
+        } else {
+            hintEl.textContent = 'Auto-fills Tax Withheld ($) on new transactions and CSV/AI imports when not explicitly provided.';
+        }
+    }
+    if (bfRow) {
+        bfRow.classList.toggle('hidden', !(isInc && editingCatIdx >= 0 && mode !== 'none'));
+    }
+}
+
+function applyCategoryWithholdingBackfill() {
+    if (editingCatIdx < 0 || !db.categories[editingCatIdx]) return;
+    const cat = db.categories[editingCatIdx];
+    const mode = document.getElementById('newCatDefaultWithholdingMode')?.value || 'none';
+    const rawVal = parseFloat(document.getElementById('newCatDefaultWithholdingValue')?.value);
+    const fromMonth = (document.getElementById('catWithholdingBackfillMonth')?.value || '').trim();
+
+    if (mode === 'none') return alert('Select Fixed $ or Estimated % before running backfill.');
+    if (isNaN(rawVal) || rawVal < 0) return alert('Enter a valid non-negative default withholding value.');
+    if (mode === 'percent' && rawVal > 100) return alert('Estimated % must be between 0 and 100.');
+    if (!/^\d{4}-\d{2}$/.test(fromMonth)) return alert('Please select a valid starting month (YYYY-MM).');
+
+    const cutoffDate = `${fromMonth}-01`;
+    const matching = db.transactions.filter(t => {
+        if (t.Category_ID !== cat.Category_ID) return false;
+        const tDate = t.Date || (t.Month ? `${t.Month}-01` : '');
+        return tDate >= cutoffDate;
+    });
+
+    if (matching.length === 0) {
+        return alert(`No existing transactions found for "${cat.Name}" on or after ${cutoffDate}.`);
+    }
+
+    const ok = confirm(
+        `Update Tax Withheld on ${matching.length} transaction${matching.length === 1 ? '' : 's'} for ${cat.Name} from ${fromMonth} onward?`
+    );
+    if (!ok) return;
+
+    pushUndoSnapshot(`Backfilled Tax Withheld on ${matching.length} "${cat.Name}" txn${matching.length === 1 ? '' : 's'} (${fromMonth}+)`);
+
+    // Also persist the updated default settings on the category
+    cat.defaultWithholdingMode = mode;
+    cat.defaultWithholdingValue = Number(rawVal.toFixed(2));
+
+    matching.forEach(t => {
+        const computed = calculateWithholdingAmount(mode, rawVal, t.Amount);
+        if (computed > 0) t.Tax_Withheld = computed;
+        else delete t.Tax_Withheld;
+    });
+
+    saveDataToLocal();
+    renderAll();
+    alert(`✓ Updated Tax Withheld on ${matching.length} transaction${matching.length === 1 ? '' : 's'} for "${cat.Name}" from ${fromMonth} onward.`);
 }
 function closeCategoryModal() { document.getElementById('categoryModal').classList.add('hidden'); document.getElementById('categoryModal').classList.remove('flex'); }
 function saveCategory() {
@@ -584,6 +693,20 @@ function saveCategory() {
     const impact = document.getElementById('newCatImpact').value;
     const budget = document.getElementById('newCatBudget').value;
     if(!name || !grpId) return alert('Enter a name and select a parent group');
+
+    let defMode = 'none';
+    let defVal = 0;
+    if (isIncomeGroupId(grpId)) {
+        const rawMode = document.getElementById('newCatDefaultWithholdingMode')?.value || 'none';
+        if (rawMode === 'fixed' || rawMode === 'percent') {
+            const parsedVal = parseFloat(document.getElementById('newCatDefaultWithholdingValue')?.value);
+            if (isNaN(parsedVal) || parsedVal < 0) return alert('Default Tax Withheld must be 0 or a positive number.');
+            if (rawMode === 'percent' && parsedVal > 100) return alert('Default Tax Withheld percentage must be between 0 and 100.');
+            defMode = rawMode;
+            defVal = Number(parsedVal.toFixed(2));
+        }
+    }
+
     pushUndoSnapshot(editingCatIdx >= 0 ? `Updated category "${name}"` : `Added category "${name}"`);
     
     let catId;
@@ -593,9 +716,11 @@ function saveCategory() {
         db.categories[editingCatIdx].Type = type;
         db.categories[editingCatIdx].Impact = impact;
         db.categories[editingCatIdx].Budget = budget;
+        db.categories[editingCatIdx].defaultWithholdingMode = defMode;
+        db.categories[editingCatIdx].defaultWithholdingValue = defVal;
     } else {
         catId = 'C_' + Math.random().toString(36).substr(2,6).toUpperCase();
-        db.categories.push({ Category_ID: catId, Name: name, Type: type, Impact: impact, Budget: budget });
+        db.categories.push({ Category_ID: catId, Name: name, Type: type, Impact: impact, Budget: budget, defaultWithholdingMode: defMode, defaultWithholdingValue: defVal });
     }
 
     const grp = db.groups.find(g => g.Group_ID === grpId);
@@ -768,8 +893,8 @@ function updateBudgetPctWarning() {
 
     if (isSelfRef || isTargetInc) {
         warnText.textContent = isSelfRef
-            ? 'Target Scope and Source Income point to the exact same item. Apply "% of Income" to an Operating expense category (such as Estimated Taxes), then pick your untaxed Income source above.'
-            : 'This Target Scope belongs to an Income group. Apply "% of Income" to an Operating expense category (such as Estimated Taxes) so it accrues in your Operating budget and tracks Tax Reserve Due.';
+            ? 'Target Scope and Source Income point to the exact same item. Apply an "Estimated Tax Reserve" rule to an Operating expense category (such as Saved Estimated Tax for Income), then pick your untaxed Income source above.'
+            : 'This Target Scope belongs to an Income group. Apply an "Estimated Tax Reserve" rule to an Operating expense category (such as Saved Estimated Tax for Income) so it accrues in your Operating budget and tracks Tax Reserve Due.';
         warnBox.classList.remove('hidden');
     } else {
         warnBox.classList.add('hidden');
@@ -837,7 +962,7 @@ function toggleBudgetTargetDate() {
     const srcBox = document.getElementById('budgIncomeSourceBox');
 
     if (srcBox) srcBox.classList.toggle('hidden', !isPct);
-    if (amtLabel) amtLabel.textContent = isPct ? 'Withholding Rate (%)' : 'Target Value ($)';
+    if (amtLabel) amtLabel.textContent = isPct ? 'Reserve Rate (%)' : 'Target Value ($)';
     if (amtInput) amtInput.placeholder = isPct ? 'e.g. 22 for 22%...' : 'Amount ($)...';
 
     if (isTotal) {
@@ -1030,11 +1155,11 @@ function saveBudget() {
     if (!scopeVal || !prio || !bType || isNaN(amt) || (!isTotal && !sMo)) return alert('Fill all required target fields.');
     if (bType === 'Target Month' && !tMo) return alert('Please select an End/Target Month when using the "Target Month (Spread)" rule.');
     if (isPct) {
-        if (amt <= 0 || amt > 100) return alert('Enter a withholding rate percentage between 0.01 and 100.');
-        if (!srcVal) return alert('Please select the Source Income Group or Category for this % of Income rule.');
+        if (amt <= 0 || amt > 100) return alert('Enter a reserve rate percentage between 0.01 and 100.');
+        if (!srcVal) return alert('Please select the Source Income Group or Category for this Estimated Tax Reserve rule.');
         if (scopeVal === srcVal || isTargetScopeInIncomeGroup(scopeVal)) {
             const ok = confirm(
-                '⚠ This "% of Income" rule is attached to an Income target instead of an Operating expense category (such as Estimated Taxes).\n\n' +
+                '⚠ This "Estimated Tax Reserve" rule is attached to an Income target instead of an Operating expense category (such as Saved Estimated Tax for Income).\n\n' +
                 'It will NOT appear in your Operating Budget or YTD Tax Summary while placed on an Income item.\n\n' +
                 'Click Cancel to switch Target Scope to an Operating expense category, or OK to save here anyway.'
             );
