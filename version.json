@@ -1,13 +1,13 @@
 {
   "app": "KTBudget",
-  "version": "5.9.0",
+  "version": "5.9.1",
   "released": "2026-12-12",
   "storage_key": "ktbudget_data_v2",
   "version_touchpoints": [
     "version.json",
     "index.html"
   ],
-  "notes": "v5.9.0: Split Budget vs Actual Category View into two independent collapsible cards below an always-visible Shared Filter & View Bar \u2014 'Operating Budget vs Actual (N)' (with live Actual \u00b7 Target \u00b7 Var header summary) and 'Goals vs Actual (N)' (with live Current \u00b7 YTD header summary), both defaulting to collapsed; extracted reusable renderBvaTable(rows, tableId) helper with shared column sorting and [12-Mo] drill-down triggers; added targeted-filter auto-expand (expands only matching cards without disturbing empty ones), preserved expand/collapse state across Reset Filters and Category \u2194 YTD View toggles, and kept YTD View (By Account) mixed with shared filter parity. Also includes the refreshed v5.8.1 demo dataset.",
+  "notes": "v5.9.1: Fixed Budget vs Actual Category View filter bug where zero-category groups (e.g., Investigate or direct-to-group Goal containers) with direct-to-group transactions were hidden whenever an Account filter was active.",
   "files": {
     "version.json": {
       "role": "Release version metadata and codebase manifest (upload on Turn 1 of a new chat to plan edits without guessing files)."

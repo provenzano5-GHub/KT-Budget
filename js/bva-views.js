@@ -980,8 +980,11 @@ function renderBudgetTable(autoExpandOnFilter = false) {
           `;
     }
 
-    if ((searchFilter || catFilter || acctFilter) && visibleChildrenCount === 0 && !(grpMatchesSearch && !catFilter && !acctFilter)) {
-      return;
+    const hasDirectActivity = (directActual !== 0 || directPrior !== 0 || directYtd !== 0);
+    if ((searchFilter || catFilter || acctFilter) && visibleChildrenCount === 0) {
+      const keepForDirect = !catFilter && hasDirectActivity && (!searchFilter || grpMatchesSearch);
+      const keepForSearchOnly = grpMatchesSearch && !catFilter && !acctFilter;
+      if (!keepForDirect && !keepForSearchOnly) return;
     }
     const grpBg = getEffectiveBudgetRule(g.Group_ID, appState.selectedMonth);
     const isGrpTotalTarget = isTotalTargetRule(grpBg);
