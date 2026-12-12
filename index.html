@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=5.5.0" />
+  <link rel="stylesheet" href="styles.css?v=5.6.0" />
 </head>
 <body class="min-h-screen flex flex-col">
 
@@ -27,7 +27,7 @@
           <div class="flex items-center gap-2.5 flex-wrap">
             <h1 class="text-xl font-extrabold tracking-tight text-white">KTBudget 5.0</h1>
             <span id="appVersionBadge" class="px-2.5 py-0.5 text-[11px] font-semibold rounded-full bg-indigo-950/90 text-indigo-300 border border-indigo-700/60">
-              Unified Relational Engine • v5.5.0
+              Unified Relational Engine • v5.6.0
             </span>
             <span id="localSandboxBadge" class="hidden px-2.5 py-0.5 text-[11px] font-extrabold rounded-full bg-amber-400 text-slate-950 border border-amber-300 shadow-sm" title="Running locally — browser storage here is separate from GitHub Pages">
               🧪 LOCAL SANDBOX
@@ -43,6 +43,10 @@
           <select id="monthSelect" onchange="handleMonthChange(this.value)" class="bg-transparent text-white font-semibold focus:outline-none cursor-pointer pr-1"></select>
           <button onclick="promptAddMonth()" class="ml-2 pl-2 border-l border-slate-700 text-indigo-300 hover:text-white font-bold text-[11px]">+ Month</button>
         </div>
+        <button id="topBarUndoBtn" type="button" onclick="performUniversalUndo()" disabled title="Undo last change (Ctrl+Z)" class="bg-[#1e2548] hover:bg-[#2a3466] disabled:opacity-40 disabled:cursor-not-allowed text-indigo-200 border border-slate-700/80 font-semibold text-xs px-3 py-2.5 rounded-lg shadow transition flex items-center gap-1.5 whitespace-nowrap">
+          <span>↩ Undo</span>
+          <span id="topBarUndoCount" class="font-mono-num text-[11px] text-indigo-300">(0)</span>
+        </button>
         <button onclick="openTransactionModal(-1)" class="bg-[#6c5ce7] hover:bg-[#5b4bc4] text-white font-semibold text-xs px-4 py-2.5 rounded-lg shadow transition flex items-center gap-1.5">
           <span class="text-base leading-none">+</span> Add Transaction
         </button>
@@ -363,17 +367,6 @@
             <p><strong class="text-slate-900">Refunds &amp; Reimbursements (Not Income):</strong> Retail returns (Amazon, Walmart, Menards) and peer reimbursements (Venmo/PayPal splits) should be entered as <strong>negative amounts (<code class="font-mono-num">-$</code>)</strong> under the <em>same expense Group &amp; Category</em> as the original purchase. This offsets your category spending rather than inflating Income.</p>
             <p><strong class="text-slate-900">Transfers &amp; Healing:</strong> Moving money between tracked accounts (like paying a credit card from checking) belongs in a 'Transfer' group. To split a purchase (e.g., at Menards) between a normal household category and a 🎯 Goal project, click the <strong>✂ Split</strong> icon.</p>
             <p class="pt-2 border-t border-slate-200"><strong class="text-slate-900">Color Guide:</strong> <span class="text-rose-600 font-bold">Red</span> = Expenses (+$ Out) &nbsp;|&nbsp; <span class="text-emerald-600 font-bold">Green</span> = True Income or Negative Expense Refunds/Offsets (-$) &nbsp;|&nbsp; <span class="text-slate-500 font-bold">Grey</span> = Transfers (Internal Move)</p>
-        </div>
-
-        <div id="bulkUndoBanner" class="hidden bg-emerald-50 border border-emerald-200 text-emerald-950 px-4 py-3 rounded-lg text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-                <div id="bulkUndoMessage" class="font-bold text-emerald-900"></div>
-                <div class="text-[11px] text-emerald-700 mt-0.5">Undo restores each edited row's previous Group, Category &amp; Amount. Expires if you perform another edit, delete/split a transaction, import data, or reload the app.</div>
-            </div>
-            <div class="flex items-center gap-2 shrink-0">
-                <button onclick="undoLastBulkEdit()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 rounded text-[11px] transition shadow-sm">↩ Undo Bulk Edit</button>
-                <button onclick="clearBulkUndo()" class="text-emerald-600 hover:text-emerald-900 font-bold text-lg leading-none px-1" title="Dismiss">&times;</button>
-            </div>
         </div>
 
         <div id="activeFilterNotice" class="hidden bg-amber-50 border border-amber-200 text-amber-900 px-3.5 py-2.5 rounded-lg text-xs space-y-2.5">
@@ -765,7 +758,7 @@
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
                 <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">App Version</div>
-                <div id="diagAppVersion" class="text-sm font-extrabold font-mono-num text-slate-900 mt-1">v5.5.0</div>
+                <div id="diagAppVersion" class="text-sm font-extrabold font-mono-num text-slate-900 mt-1">v5.6.0</div>
             </div>
             <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
                 <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Environment</div>
@@ -830,13 +823,39 @@
             </div>
             <div class="border border-slate-200 rounded-lg p-5 space-y-4">
                 <div>
-                    <h3 class="font-bold text-slate-800 text-sm">Restore Data</h3>
-                    <p class="text-xs text-slate-500 mt-1">Warning: Uploading a file will overwrite all current data on this device.</p>
+                    <h3 class="font-bold text-slate-800 text-sm">Restore Data or Scan Backup</h3>
+                    <p class="text-xs text-slate-500 mt-1"><strong>Restore</strong> overwrites all live data. <strong>Scan Backup</strong> inspects any JSON backup non-destructively to cherry-pick missing or deleted items.</p>
                 </div>
                 <input type="file" id="importFile" accept=".json" class="text-xs w-full text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 cursor-pointer" />
-                <button onclick="importData()" class="bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold px-4 py-2.5 rounded transition w-full">
-                    ⬆️ Restore from File
-                </button>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button onclick="importData()" class="bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold px-3 py-2.5 rounded transition w-full">
+                        ⬆️ Restore from File
+                    </button>
+                    <button type="button" onclick="scanBackupForRecoverableItems()" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold px-3 py-2.5 rounded transition w-full">
+                        🔍 Scan Backup for Recoverable Items
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Persisted Recently Deleted Collapsible Card (FIFO 25 items / 100 KB max) -->
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+            <div id="collapseHeader-admin-recently-deleted" onclick="toggleCollapsibleSection('admin-recently-deleted')" aria-expanded="false" class="px-5 py-3.5 flex items-center justify-between flex-wrap gap-3 cursor-pointer hover:bg-slate-50/70 transition select-none">
+                <div class="flex items-center gap-2.5 flex-wrap">
+                    <h3 class="text-sm font-bold text-slate-900">🗑 Recently Deleted <span id="recentlyDeletedCountBadge" class="text-xs text-slate-400 font-semibold font-mono-num ml-1">(0)</span></h3>
+                    <span id="recentlyDeletedSizePill" class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-mono-num font-bold">0.0 KB / 100 KB</span>
+                    <span class="text-[11px] text-slate-400 hidden sm:inline">Persisted in backups • FIFO cap: 25 items</span>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <button id="emptyTrashBtn" type="button" onclick="event.stopPropagation(); emptyRecentlyDeleted()" disabled class="px-2.5 py-1.5 border border-rose-200 bg-rose-50 hover:bg-rose-100 disabled:opacity-40 disabled:cursor-not-allowed text-rose-700 rounded text-[11px] font-bold transition">Empty Trash</button>
+                    <button type="button" onclick="event.stopPropagation(); toggleCollapsibleSection('admin-recently-deleted')" class="w-7 h-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 flex items-center justify-center text-sm font-bold transition" title="Expand or collapse Recently Deleted" aria-label="Toggle Recently Deleted">
+                        <span id="collapseChevron-admin-recently-deleted">▸</span>
+                    </button>
+                </div>
+            </div>
+            <div id="collapseBody-admin-recently-deleted" class="hidden px-5 pb-5 pt-3 border-t border-slate-100 space-y-2">
+                <p class="text-[11px] text-slate-500">Stores self-contained relational restore bundles (including parent links &amp; budget rules) for deleted Groups, Categories, Budget Rules, Accounts, Todos, and Ignored Transactions. Never auto-wiped on backup export.</p>
+                <div id="recentlyDeletedList" class="divide-y divide-slate-100 border border-slate-200 rounded-lg bg-slate-50/40 max-h-72 overflow-y-auto"></div>
             </div>
         </div>
 
@@ -1123,9 +1142,12 @@
         </select>
         <p id="grpGoalModeHelp" class="text-[10px] text-emerald-800/80 leading-snug">Tracks outlays against a project cap; staying under budget shows green.</p>
       </div>
-      <div class="flex justify-end gap-2 pt-2">
-        <button onclick="closeGroupModal()" class="px-3 py-1.5 border rounded hover:bg-slate-50">Cancel</button>
-        <button onclick="saveGroup()" class="px-3 py-1.5 bg-slate-800 text-white rounded">Save</button>
+      <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+        <button id="deleteGroupModalBtn" type="button" onclick="deleteGroup(editingGroupIdx, true)" class="hidden px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded font-semibold transition">🗑 Delete Group</button>
+        <div class="flex justify-end gap-2 ml-auto">
+          <button onclick="closeGroupModal()" class="px-3 py-1.5 border rounded hover:bg-slate-50">Cancel</button>
+          <button onclick="saveGroup()" class="px-3 py-1.5 bg-slate-800 text-white rounded">Save</button>
+        </div>
       </div>
     </div>
   </div>
@@ -1156,9 +1178,12 @@
           <select id="newCatBudget" class="w-full border rounded px-2 py-2"><option value="Yes">Yes</option><option value="No">No</option></select>
         </div>
       </div>
-      <div class="flex justify-end gap-2 pt-2">
-        <button onclick="closeCategoryModal()" class="px-3 py-1.5 border rounded hover:bg-slate-50">Cancel</button>
-        <button onclick="saveCategory()" class="px-3 py-1.5 bg-[#6c5ce7] hover:bg-[#5b4bc4] text-white rounded">Save</button>
+      <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+        <button id="deleteCatModalBtn" type="button" onclick="deleteCategory(editingCatIdx, true)" class="hidden px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded font-semibold transition">🗑 Delete</button>
+        <div class="flex justify-end gap-2 ml-auto">
+          <button onclick="closeCategoryModal()" class="px-3 py-1.5 border rounded hover:bg-slate-50">Cancel</button>
+          <button onclick="saveCategory()" class="px-3 py-1.5 bg-[#6c5ce7] hover:bg-[#5b4bc4] text-white rounded">Save</button>
+        </div>
       </div>
     </div>
   </div>
@@ -1211,16 +1236,23 @@
           <input id="newTxnTaxWithheld" type="number" step="0.01" min="0" placeholder="0.00 (leave blank if untaxed)" oninput="updateTxnGrossPreview()" class="w-full border border-sky-200 bg-white rounded px-3 py-1.5 font-mono-num text-xs" />
           <p class="text-[10px] text-sky-900/80 leading-snug">Keep <strong>Amount</strong> above equal to the actual <strong>Net bank deposit</strong> (e.g., $5,625) so bank balances &amp; AI Sync anchors stay exact. Enter custodian withholding here (e.g., $1,875) to track Gross ($7,500) and exclude this row from <code>% of Income</code> reserve accrual.</p>
       </div>
-      <div class="pt-1">
+      <div class="pt-1 space-y-1.5">
           <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer select-none">
-              <input id="newTxnInclude" type="checkbox" checked class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer" />
+              <input id="newTxnInclude" type="checkbox" checked onchange="updateTxnDeleteGateUI()" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer" />
               <span>Include in Budget calculations</span>
           </label>
+          <p id="txnDeleteGateHint" class="hidden text-[10px] text-slate-400 italic leading-snug">Uncheck Include to enable permanent delete — keep real bank items Ignored</p>
       </div>
       
-      <div class="flex justify-end gap-2 pt-2">
-        <button onclick="closeTransactionModal()" class="px-3 py-1.5 border rounded hover:bg-slate-50">Cancel</button>
-        <button id="saveTxnBtn" onclick="saveNewTransaction()" class="px-3 py-1.5 bg-[#6c5ce7] hover:bg-[#5b4bc4] text-white rounded">Save</button>
+      <div class="flex items-center justify-between gap-2 pt-3 border-t border-slate-100">
+        <div class="flex items-center gap-2">
+          <button id="deleteTxnModalBtn" type="button" onclick="deleteTransactionFromModal()" class="hidden px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded font-semibold shadow-sm transition">🗑 Permanently Delete</button>
+          <button id="deleteSplitLineModalBtn" type="button" onclick="deleteTransactionFromModal()" class="hidden px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded font-semibold transition">🗑 Delete Split Line...</button>
+        </div>
+        <div class="flex justify-end gap-2 ml-auto">
+          <button onclick="closeTransactionModal()" class="px-3 py-1.5 border rounded hover:bg-slate-50">Cancel</button>
+          <button id="saveTxnBtn" onclick="saveNewTransaction()" class="px-3 py-1.5 bg-[#6c5ce7] hover:bg-[#5b4bc4] text-white rounded">Save</button>
+        </div>
       </div>
     </div>
   </div>
@@ -1323,9 +1355,12 @@
         <option value="Bill">Bill</option><option value="Investment">Investment</option><option value="other">Other</option>
       </select>
       <input id="newAccBalance" type="number" step="0.01" placeholder="Starting Balance ($)..." class="w-full border rounded px-3 py-2 font-mono-num" />
-      <div class="flex justify-end gap-2 pt-2">
-        <button onclick="closeAccountModal()" class="px-3 py-1.5 border rounded hover:bg-slate-50">Cancel</button>
-        <button id="saveAccountBtn" onclick="saveAccount()" class="px-3 py-1.5 bg-slate-800 text-white rounded">Save Account</button>
+      <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+        <button id="deleteAccModalBtn" type="button" onclick="deleteAccount(editingAccIdx, true)" class="hidden px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded font-semibold transition">🗑 Delete Account</button>
+        <div class="flex justify-end gap-2 ml-auto">
+          <button onclick="closeAccountModal()" class="px-3 py-1.5 border rounded hover:bg-slate-50">Cancel</button>
+          <button id="saveAccountBtn" onclick="saveAccount()" class="px-3 py-1.5 bg-slate-800 text-white rounded">Save Account</button>
+        </div>
       </div>
     </div>
   </div>
@@ -1427,9 +1462,12 @@
         <div id="budgetHistoryList" class="space-y-1 max-h-28 overflow-y-auto"></div>
       </div>
 
-      <div class="flex justify-end gap-2 pt-3 border-t mt-2">
-        <button onclick="closeBudgetModal()" class="px-3 py-1.5 border rounded hover:bg-slate-50">Cancel</button>
-        <button id="saveBudgetBtn" onclick="saveBudget()" class="px-3 py-1.5 bg-[#6c5ce7] text-white rounded font-semibold">Save Target</button>
+      <div class="flex items-center justify-between gap-2 pt-3 border-t mt-2">
+        <button id="deleteBudgetModalBtn" type="button" onclick="deleteBudget(editingBudgIdx, true)" class="hidden px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded font-semibold transition">🗑 Delete Rule</button>
+        <div class="flex justify-end gap-2 ml-auto">
+          <button onclick="closeBudgetModal()" class="px-3 py-1.5 border rounded hover:bg-slate-50">Cancel</button>
+          <button id="saveBudgetBtn" onclick="saveBudget()" class="px-3 py-1.5 bg-[#6c5ce7] text-white rounded font-semibold">Save Target</button>
+        </div>
       </div>
     </div>
   </div>
@@ -1460,9 +1498,12 @@
         <label class="text-[10px] text-slate-500 font-bold uppercase">Due Date</label>
         <input id="newTodoDueDate" type="date" class="w-full border rounded px-3 py-2" />
       </div>
-      <div class="flex justify-end gap-2 pt-2">
-        <button onclick="closeTodoModal()" class="px-3 py-1.5 border rounded hover:bg-slate-50">Cancel</button>
-        <button onclick="saveTodo()" class="px-3 py-1.5 bg-[#6c5ce7] hover:bg-[#5b4bc4] text-white rounded font-semibold">Save Todo</button>
+      <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+        <button id="deleteTodoModalBtn" type="button" onclick="deleteTodo(editingTodoIdx, true)" class="hidden px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded font-semibold transition">🗑 Delete</button>
+        <div class="flex justify-end gap-2 ml-auto">
+          <button onclick="closeTodoModal()" class="px-3 py-1.5 border rounded hover:bg-slate-50">Cancel</button>
+          <button onclick="saveTodo()" class="px-3 py-1.5 bg-[#6c5ce7] hover:bg-[#5b4bc4] text-white rounded font-semibold">Save Todo</button>
+        </div>
       </div>
     </div>
   </div>
@@ -1480,15 +1521,46 @@
     </div>
   </div>
 
+  <!-- Non-Destructive Backup Scanner Modal -->
+  <div id="backupScanModal" class="fixed inset-0 bg-slate-900/70 hidden items-center justify-center p-4 z-[70]">
+    <div class="bg-white rounded-2xl max-w-3xl w-full p-6 shadow-2xl space-y-4 text-xs flex flex-col max-h-[90vh]">
+      <div class="flex items-start justify-between border-b border-slate-100 pb-3">
+        <div>
+          <h3 class="text-base font-extrabold text-slate-900">🔍 Recoverable Items in Backup File</h3>
+          <p id="backupScanSummary" class="text-[11px] text-slate-500 mt-0.5">Non-destructive scan — live data is untouched until you click Restore on an item.</p>
+        </div>
+        <button onclick="closeBackupScanModal()" class="text-slate-400 hover:text-rose-600 font-bold text-2xl leading-none">&times;</button>
+      </div>
+
+      <div class="flex items-center gap-2 flex-wrap">
+        <input id="backupScanFilterInput" type="text" placeholder="Filter recoverable items by name, merchant, type, or ID..." oninput="renderBackupScanResults()" class="border border-slate-300 rounded-lg px-3 py-1.5 text-xs flex-1 min-w-[200px]" />
+        <span id="backupScanCountPill" class="px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 text-[11px] font-bold font-mono-num">0 recoverable</span>
+      </div>
+
+      <div id="backupScanResultsContainer" class="flex-1 overflow-y-auto space-y-4 pr-1"></div>
+
+      <div class="flex justify-end pt-3 border-t border-slate-100">
+        <button onclick="closeBackupScanModal()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-lg font-bold transition">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Floating Universal Undo Toast (z-[80]) -->
+  <div id="undoToast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-[80] bg-[#141936] text-white border border-indigo-500/50 rounded-xl shadow-2xl px-4 py-2.5 text-xs items-center gap-3 max-w-[92vw]">
+    <span id="undoToastMessage" class="font-medium text-slate-100 truncate">Action saved</span>
+    <button id="undoToastBtn" type="button" onclick="performUniversalUndo()" class="bg-indigo-500 hover:bg-indigo-400 text-white font-bold px-3 py-1 rounded-lg text-[11px] transition shrink-0 shadow-sm">↩ Undo</button>
+    <button type="button" onclick="hideUndoToast()" class="text-slate-400 hover:text-white font-bold text-base leading-none px-1 shrink-0" title="Dismiss">&times;</button>
+  </div>
+
   <!-- SCRIPT ENGINE -->
-  <!-- MODULAR SCRIPT ENGINE v5.5.0 (Classic scripts: GitHub Pages + local file:// compatible) -->
-  <script>window.APP_VERSION = '5.5.0'; window.__ktLoadErrors = []; window.__ktModuleStatus = { ok: false, missing: [], expected: 6, loaded: 0 };</script>
-  <script src="js/state-storage.js?v=5.5.0" onerror="window.__ktLoadErrors.push('js/state-storage.js')"></script>
-  <script src="js/ui-core.js?v=5.5.0" onerror="window.__ktLoadErrors.push('js/ui-core.js')"></script>
-  <script src="js/bva-views.js?v=5.5.0" onerror="window.__ktLoadErrors.push('js/bva-views.js')"></script>
-  <script src="js/ledger.js?v=5.5.0" onerror="window.__ktLoadErrors.push('js/ledger.js')"></script>
-  <script src="js/canvas-structure.js?v=5.5.0" onerror="window.__ktLoadErrors.push('js/canvas-structure.js')"></script>
-  <script src="js/importer.js?v=5.5.0" onerror="window.__ktLoadErrors.push('js/importer.js')"></script>
+  <!-- MODULAR SCRIPT ENGINE v5.6.0 (Classic scripts: GitHub Pages + local file:// compatible) -->
+  <script>window.APP_VERSION = '5.6.0'; window.__ktLoadErrors = []; window.__ktModuleStatus = { ok: false, missing: [], expected: 6, loaded: 0 };</script>
+  <script src="js/state-storage.js?v=5.6.0" onerror="window.__ktLoadErrors.push('js/state-storage.js')"></script>
+  <script src="js/ui-core.js?v=5.6.0" onerror="window.__ktLoadErrors.push('js/ui-core.js')"></script>
+  <script src="js/bva-views.js?v=5.6.0" onerror="window.__ktLoadErrors.push('js/bva-views.js')"></script>
+  <script src="js/ledger.js?v=5.6.0" onerror="window.__ktLoadErrors.push('js/ledger.js')"></script>
+  <script src="js/canvas-structure.js?v=5.6.0" onerror="window.__ktLoadErrors.push('js/canvas-structure.js')"></script>
+  <script src="js/importer.js?v=5.6.0" onerror="window.__ktLoadErrors.push('js/importer.js')"></script>
   <script>
     (function verifyKtModules() {
       var checks = [

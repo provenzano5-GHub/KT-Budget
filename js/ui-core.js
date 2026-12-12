@@ -127,7 +127,8 @@ const COLLAPSIBLE_DEFAULTS = {
   'canvas-goals': false,
   'struct-std-groups': false,
   'struct-goal-groups': false,
-  'struct-categories': false
+  'struct-categories': false,
+  'admin-recently-deleted': false
 };
 
 const collapsibleState = { ...COLLAPSIBLE_DEFAULTS };
@@ -414,5 +415,7 @@ function renderAll() {
   renderStructure();
   updateSavedRulesBadge();
   applyAllCollapsibleSections();
+  if (typeof renderRecentlyDeleted === 'function') renderRecentlyDeleted();
+  if (typeof updateUndoUI === 'function') updateUndoUI();
   if (typeof renderSystemDiagnostics === 'function') renderSystemDiagnostics();
 }

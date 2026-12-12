@@ -387,6 +387,7 @@ function saveAllPendingImports() {
     let savedCount = 0;
     let errorCount = 0;
     const remaining = [];
+    const toInsert = [];
     
     pendingImports.forEach(p => {
         syncStagingRowState(p.id);
@@ -410,7 +411,7 @@ function saveAllPendingImports() {
             if (Number(p.Tax_Withheld) > 0 && isIncomeGroupId(groupId)) {
                 newTxnObj.Tax_Withheld = Number(Number(p.Tax_Withheld).toFixed(2));
             }
-            db.transactions.push(newTxnObj);
+            toInsert.push(newTxnObj);
             savedCount++;
         } else {
             errorCount++;
@@ -419,8 +420,9 @@ function saveAllPendingImports() {
     });
 
     if(savedCount > 0) {
+        pushUndoSnapshot(`Imported ${savedCount} transaction${savedCount === 1 ? '' : 's'}`);
+        toInsert.forEach(row => db.transactions.push(row));
         bulkSelectedIds.clear();
-        clearBulkUndo();
         saveDataToLocal();
         pendingImports = remaining;
         if (pendingImports.length === 0) {

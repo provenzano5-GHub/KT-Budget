@@ -9,7 +9,6 @@ function renderAccountsAndTodos() {
         <div class="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-2 relative group">
           <div class="absolute top-3 right-3 flex items-center gap-2 opacity-0 group-hover:opacity-100 transition">
             <button onclick="openAccountModal(${a.origIdx})" class="text-indigo-600 hover:text-indigo-800 text-xs font-bold">✎ Edit</button>
-            <button onclick="deleteAccount(${a.origIdx})" class="text-slate-400 hover:text-rose-600 text-sm font-bold leading-none">&times;</button>
           </div>
           <div class="flex justify-between items-center pr-14"><h3 class="font-bold text-slate-900">${a.Name}</h3><span class="text-xs px-2 py-0.5 rounded bg-slate-200 text-slate-800 font-semibold">${a.Type}</span></div>
           <div class="text-2xl font-extrabold font-mono-num text-slate-900">${fmtCurrency(a.Balance)}</div>
@@ -31,7 +30,7 @@ function renderAccountsAndTodos() {
                 <td class="py-3 font-mono-num text-slate-600">${td.Due_Date || '-'}</td>
                 <td class="py-3"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${prioColor}">${td.Priority || 'Medium'}</span></td>
                 <td class="py-3 pl-2 pr-4 text-right whitespace-nowrap">
-                  <button onclick="openTodoModal(${idx})" class="text-indigo-600 hover:text-indigo-800 font-bold text-sm mr-3" title="Edit">✎</button>
+                  <button onclick="openTodoModal(${idx})" class="text-indigo-600 hover:text-indigo-800 font-bold text-sm mr-6" title="Edit">✎</button>
                   <button onclick="deleteTodo(${idx})" class="text-slate-400 hover:text-rose-600 font-bold text-lg leading-none align-middle" title="Delete">&times;</button>
                 </td>
               </tr>`;
@@ -132,8 +131,7 @@ function renderUnifiedCanvasRows(isGoalSection) {
       const cNotes = (catBg && catBg.Notes) ? catBg.Notes : '';
 
       const editBtnHtml = catBgIdx >= 0
-        ? `<button onclick="openBudgetModal(${catBgIdx}, ${isGoalSection})" class="text-indigo-600 hover:text-indigo-800 font-bold text-xs mr-3" title="Edit Category Target">✎ Edit Target</button>
-               <button onclick="deleteBudget(${catBgIdx})" class="text-slate-400 hover:text-rose-600 font-bold text-base leading-none align-middle" title="Clear Category Target">&times;</button>`
+        ? `<button onclick="openBudgetModal(${catBgIdx}, ${isGoalSection})" class="text-indigo-600 hover:text-indigo-800 font-bold text-xs" title="Edit Category Target">✎ Edit Target</button>`
         : `<button onclick="openBudgetModal(-1, ${isGoalSection}, 'Category|${catObj.Category_ID}')" class="text-emerald-600 hover:text-emerald-800 font-bold text-xs">+ Set Target</button>`;
 
       return `
@@ -196,8 +194,7 @@ function renderUnifiedCanvasRows(isGoalSection) {
 
     const parentActionsHtml = grpBgIdx >= 0
       ? `<button onclick="openBudgetModal(${grpBgIdx}, ${isGoalSection})" class="${isGoalSection ? 'text-emerald-800 hover:text-emerald-950' : 'text-indigo-700 hover:text-indigo-900'} font-bold text-xs mr-2" title="Edit Group/Goal Target">✎ Edit Target</button>
-             <button onclick="openGroupModal(${grpIdx})" class="text-slate-600 hover:text-slate-900 font-semibold text-[11px] mr-2" title="Edit Group Properties">⚙ Props</button>
-             <button onclick="deleteBudget(${grpBgIdx})" class="text-slate-400 hover:text-rose-600 font-bold text-base leading-none align-middle" title="Delete Target Rule">&times;</button>`
+             <button onclick="openGroupModal(${grpIdx})" class="text-slate-600 hover:text-slate-900 font-semibold text-[11px]" title="Edit Group Properties">⚙ Props</button>`
       : `<button onclick="openBudgetModal(-1, ${isGoalSection}, 'Group|${g.Group_ID}')" class="${isGoalSection ? 'text-emerald-700 hover:text-emerald-950' : 'text-indigo-600 hover:text-indigo-800'} font-bold text-xs mr-2">+ Set Group Target</button>
              <button onclick="openGroupModal(${grpIdx})" class="text-slate-600 hover:text-slate-900 font-semibold text-[11px]">⚙ Props</button>`;
 
@@ -285,8 +282,7 @@ function renderStructure() {
                     <td class="py-2.5"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${impBadge}">${imp}</span></td>
                     <td class="py-2.5 text-slate-500">${g.Budget || 'Yes'}</td>
                     <td class="py-2.5 pr-3 text-right whitespace-nowrap">
-                        <button onclick="openGroupModal(${g.origIdx})" class="text-indigo-600 hover:text-indigo-800 font-bold mr-3" title="Edit">✎</button>
-                        <button onclick="deleteGroup(${g.origIdx})" class="text-slate-400 hover:text-rose-500 font-bold text-lg leading-none align-middle" title="Delete">&times;</button>
+                        <button onclick="openGroupModal(${g.origIdx})" class="text-indigo-600 hover:text-indigo-800 font-bold" title="Edit">✎ Edit</button>
                     </td>
                 </tr>`;
         }).join('') || `<tr><td colspan="6" class="py-4 text-center text-slate-400 italic">No standard groups found.</td></tr>`;
@@ -323,8 +319,7 @@ function renderStructure() {
                     <td class="py-2.5"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${impBadge}">${imp}</span></td>
                     <td class="py-2.5 text-slate-500">${g.Budget || 'Yes'}</td>
                     <td class="py-2.5 pr-3 text-right whitespace-nowrap">
-                        <button onclick="openGroupModal(${g.origIdx})" class="text-indigo-600 hover:text-indigo-800 font-bold mr-3" title="Edit">✎</button>
-                        <button onclick="deleteGroup(${g.origIdx})" class="text-slate-400 hover:text-rose-500 font-bold text-lg leading-none align-middle" title="Delete">&times;</button>
+                        <button onclick="openGroupModal(${g.origIdx})" class="text-indigo-600 hover:text-indigo-800 font-bold" title="Edit">✎ Edit</button>
                     </td>
                 </tr>`;
         }).join('') || `<tr><td colspan="6" class="py-4 text-center text-slate-400 italic">No goal groups found.</td></tr>`;
@@ -387,8 +382,7 @@ function renderStructure() {
                   <span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${impBadge}">${imp}</span>
                 </td>
                 <td class="py-2.5 pr-3 text-right whitespace-nowrap">
-                    <button onclick="openCategoryModal(${c.origIdx})" class="text-indigo-600 hover:text-indigo-800 font-bold mr-3" title="Edit">✎</button>
-                    <button onclick="deleteCategory(${c.origIdx})" class="text-slate-400 hover:text-rose-500 font-bold text-lg leading-none align-middle" title="Delete">&times;</button>
+                    <button onclick="openCategoryModal(${c.origIdx})" class="text-indigo-600 hover:text-indigo-800 font-bold" title="Edit">✎ Edit</button>
                 </td>
             </tr>`;
     }).join('');
@@ -471,6 +465,8 @@ function openGroupModal(idx, defaultGoalFlag = 'No') {
         document.getElementById('newGrpGoal').value = defaultGoalFlag === 'Yes' ? 'Yes' : 'No';
         document.getElementById('newGrpGoalMode').value = 'cap';
     }
+    const delBtn = document.getElementById('deleteGroupModalBtn');
+    if (delBtn) delBtn.classList.toggle('hidden', idx < 0);
     toggleGroupGoalOptions();
     document.getElementById('groupModal').classList.remove('hidden'); document.getElementById('groupModal').classList.add('flex');
 }
@@ -485,6 +481,7 @@ function saveGroup() {
     const goalMode = isGoal === 'Yes' ? (document.getElementById('newGrpGoalMode').value || 'cap') : '';
     const isInflow = goalMode === 'repayment';
     if(!name) return alert('Enter a group name');
+    pushUndoSnapshot(editingGroupIdx >= 0 ? `Updated group "${name}"` : `Added group "${name}"`);
     
     if(editingGroupIdx >= 0) {
         db.groups[editingGroupIdx].Name = name;
@@ -507,14 +504,42 @@ function saveGroup() {
     }
     saveDataToLocal(); populateDropdowns(); renderAll(); closeGroupModal();
 }
-function deleteGroup(idx) {
-    if(confirm('Are you sure you want to delete this group? Any categories mapped to it will become unlinked.')) {
-        const gId = db.groups[idx].Group_ID;
-        db.groups.splice(idx, 1); 
-        db.group_category = db.group_category.filter(gc => gc.Group_ID !== gId);
-        db.budgets = db.budgets.filter(b => b.Target_Ref_ID !== gId);
-        saveDataToLocal(); populateDropdowns(); renderAll();
+function deleteGroup(idx, fromModal = false) {
+    const grp = db.groups[idx];
+    if (!grp) return;
+    const gId = grp.Group_ID;
+    const linkedLinks = db.group_category.filter(gc => gc.Group_ID === gId);
+    const linkedBudgets = db.budgets.filter(b => b.Target_Ref_ID === gId);
+    const linkedTxnCount = db.transactions.filter(t => t.Group_ID === gId).length;
+
+    if (linkedLinks.length > 0 || linkedTxnCount > 0) {
+        const parts = [];
+        if (linkedLinks.length > 0) parts.push(`${linkedLinks.length} linked categor${linkedLinks.length === 1 ? 'y' : 'ies'}`);
+        if (linkedTxnCount > 0) parts.push(`${linkedTxnCount} transaction${linkedTxnCount === 1 ? '' : 's'}`);
+        const ok = confirm(
+            `Delete group "${grp.Name}"?
+
+` +
+            `This group currently has ${parts.join(' and ')}. Any linked categories will become unlinked.
+
+` +
+            `(You can still undo or restore the full group bundle from Admin & Backup → Recently Deleted.)`
+        );
+        if (!ok) return;
     }
+
+    pushUndoSnapshot(`Deleted group "${grp.Name}"`);
+    pushRecentlyDeleted(
+        'group',
+        `${grp.Goal === 'Yes' ? '🎯 ' : ''}${grp.Name}`,
+        `ID: ${gId} • ${grp.Impact || 'personal'} • ${linkedLinks.length} link(s), ${linkedBudgets.length} budget rule(s)`,
+        { group: grp, group_category: linkedLinks, budgets: linkedBudgets }
+    );
+    db.groups.splice(idx, 1);
+    db.group_category = db.group_category.filter(gc => gc.Group_ID !== gId);
+    db.budgets = db.budgets.filter(b => b.Target_Ref_ID !== gId);
+    if (fromModal) closeGroupModal();
+    saveDataToLocal(); populateDropdowns(); renderAll();
 }
 
 let editingCatIdx = -1;
@@ -547,6 +572,8 @@ function openCategoryModal(idx) {
         document.getElementById('newCatImpact').value = 'personal';
         document.getElementById('newCatBudget').value = 'Yes';
     }
+    const delBtn = document.getElementById('deleteCatModalBtn');
+    if (delBtn) delBtn.classList.toggle('hidden', idx < 0);
     document.getElementById('categoryModal').classList.remove('hidden'); document.getElementById('categoryModal').classList.add('flex');
 }
 function closeCategoryModal() { document.getElementById('categoryModal').classList.add('hidden'); document.getElementById('categoryModal').classList.remove('flex'); }
@@ -557,6 +584,7 @@ function saveCategory() {
     const impact = document.getElementById('newCatImpact').value;
     const budget = document.getElementById('newCatBudget').value;
     if(!name || !grpId) return alert('Enter a name and select a parent group');
+    pushUndoSnapshot(editingCatIdx >= 0 ? `Updated category "${name}"` : `Added category "${name}"`);
     
     let catId;
     if(editingCatIdx >= 0) {
@@ -583,13 +611,26 @@ function saveCategory() {
     
     saveDataToLocal(); populateDropdowns(); renderAll(); closeCategoryModal();
 }
-function deleteCategory(idx) {
-    if(confirm('Are you sure you want to delete this category?')) {
-        const catId = db.categories[idx].Category_ID;
-        db.categories.splice(idx, 1);
-        db.group_category = db.group_category.filter(x => x.Category_ID !== catId);
-        saveDataToLocal(); populateDropdowns(); renderAll();
-    }
+function deleteCategory(idx, fromModal = false) {
+    const cat = db.categories[idx];
+    if (!cat) return;
+    const catId = cat.Category_ID;
+    const linkedLinks = db.group_category.filter(x => x.Category_ID === catId);
+    const linkedBudgets = db.budgets.filter(b => b.Target_Ref_ID === catId);
+    const parentGrp = linkedLinks[0] ? db.groups.find(g => g.Group_ID === linkedLinks[0].Group_ID) : null;
+
+    pushUndoSnapshot(`Deleted category "${cat.Name}"`);
+    pushRecentlyDeleted(
+        'category',
+        cat.Name,
+        `ID: ${catId}${parentGrp ? ` • Parent: ${parentGrp.Name}` : ''} • ${linkedBudgets.length} budget rule(s)`,
+        { category: cat, group_category: linkedLinks, budgets: linkedBudgets }
+    );
+    db.categories.splice(idx, 1);
+    db.group_category = db.group_category.filter(x => x.Category_ID !== catId);
+    db.budgets = db.budgets.filter(b => b.Target_Ref_ID !== catId);
+    if (fromModal) closeCategoryModal();
+    saveDataToLocal(); populateDropdowns(); renderAll();
 }
 
 
@@ -606,6 +647,8 @@ function openAccountModal(idx) {
         document.getElementById('newAccType').value = '';
         document.getElementById('newAccBalance').value = '';
     }
+    const delBtn = document.getElementById('deleteAccModalBtn');
+    if (delBtn) delBtn.classList.toggle('hidden', idx < 0);
     document.getElementById('accountModal').classList.remove('hidden'); document.getElementById('accountModal').classList.add('flex');
 }
 function closeAccountModal() { document.getElementById('accountModal').classList.add('hidden'); document.getElementById('accountModal').classList.remove('flex'); }
@@ -614,6 +657,7 @@ function saveAccount() {
     const type = document.getElementById('newAccType').value;
     const bal = parseFloat(document.getElementById('newAccBalance').value);
     if(!name || !type || isNaN(bal)) return alert('Fill all account fields.');
+    pushUndoSnapshot(editingAccIdx >= 0 ? `Updated account "${name}"` : `Added account "${name}"`);
     
     if(editingAccIdx >= 0) {
         db.accounts[editingAccIdx].Name = name; db.accounts[editingAccIdx].Type = type; db.accounts[editingAccIdx].Balance = bal;
@@ -622,11 +666,19 @@ function saveAccount() {
     }
     saveDataToLocal(); populateDropdowns(); renderAll(); closeAccountModal();
 }
-function deleteAccount(idx) {
-    if(confirm('Delete this account?')) {
-        db.accounts.splice(idx, 1);
-        saveDataToLocal(); populateDropdowns(); renderAll();
-    }
+function deleteAccount(idx, fromModal = false) {
+    const acc = db.accounts[idx];
+    if (!acc) return;
+    pushUndoSnapshot(`Deleted account "${acc.Name}"`);
+    pushRecentlyDeleted(
+        'account',
+        `${acc.Name} (${acc.Type || 'Account'})`,
+        `ID: ${acc.Account_ID} • Balance: ${fmtCurrency(acc.Balance)}`,
+        { account: acc }
+    );
+    db.accounts.splice(idx, 1);
+    if (fromModal) closeAccountModal();
+    saveDataToLocal(); populateDropdowns(); renderAll();
 }
 
 // TODOS CRUD
@@ -646,6 +698,8 @@ function openTodoModal(idx) {
         document.getElementById('newTodoPriority').value = 'Medium';
         document.getElementById('newTodoDueDate').value = '';
     }
+    const delBtn = document.getElementById('deleteTodoModalBtn');
+    if (delBtn) delBtn.classList.toggle('hidden', idx < 0);
     document.getElementById('todoModal').classList.remove('hidden'); document.getElementById('todoModal').classList.add('flex');
 }
 function closeTodoModal() { document.getElementById('todoModal').classList.add('hidden'); document.getElementById('todoModal').classList.remove('flex'); }
@@ -655,6 +709,7 @@ function saveTodo() {
     const prio = document.getElementById('newTodoPriority').value;
     const due = document.getElementById('newTodoDueDate').value;
     if(!task) return alert('Please enter a task description.');
+    pushUndoSnapshot(editingTodoIdx >= 0 ? `Updated todo "${task}"` : `Added todo "${task}"`);
 
     if(editingTodoIdx >= 0) {
         db.todos[editingTodoIdx] = { ...db.todos[editingTodoIdx], Task: task, Type: type, Priority: prio, Due_Date: due };
@@ -665,15 +720,24 @@ function saveTodo() {
 }
 function toggleTodoComplete(idx, isChecked) {
     if (db.todos[idx]) {
+        pushUndoSnapshot(`${isChecked ? 'Completed' : 'Reopened'} todo "${db.todos[idx].Task || 'Item'}"`);
         db.todos[idx].Completed = isChecked ? '1' : '0';
         saveDataToLocal(); renderAll();
     }
 }
-function deleteTodo(idx) {
-    if(confirm('Delete this Todo item?')) {
-        db.todos.splice(idx, 1);
-        saveDataToLocal(); renderAll();
-    }
+function deleteTodo(idx, fromModal = false) {
+    const td = db.todos[idx];
+    if (!td) return;
+    pushUndoSnapshot(`Deleted todo "${td.Task || 'Item'}"`);
+    pushRecentlyDeleted(
+        'todo',
+        td.Task || 'Todo Item',
+        `${td.Type || 'General'} • Priority: ${td.Priority || 'Medium'}${td.Due_Date ? ` • Due ${td.Due_Date}` : ''}`,
+        { todo: td }
+    );
+    db.todos.splice(idx, 1);
+    if (fromModal) closeTodoModal();
+    saveDataToLocal(); renderAll();
 }
 
 // UNIFIED BUDGET & GOAL TARGETS CRUD
@@ -890,6 +954,8 @@ function openBudgetModal(idx = -1, isGoalContext = null, preselectScopeVal = '')
         : (preselectScopeVal ? preselectScopeVal.split('|')[1] : '');
     renderBudgetModalHistory(activeRefId, idx, isGoalContext);
 
+    const delBtn = document.getElementById('deleteBudgetModalBtn');
+    if (delBtn) delBtn.classList.toggle('hidden', !(idx >= 0 && db.budgets[idx]));
     handleBudgetScopeChange();
     toggleBudgetTargetDate();
     document.getElementById('budgetModal').classList.remove('hidden');
@@ -925,7 +991,16 @@ function renderBudgetModalHistory(refId, currentIdx, isGoalContext) {
 }
 
 function deleteBudgetFromModal(idx, refId, isGoalContext) {
-    if (!confirm('Delete this historical budget rule?')) return;
+    const b = db.budgets[idx];
+    if (!b) return;
+    const desc = describeBudgetForBundle(b, db);
+    pushUndoSnapshot(`Deleted budget rule: ${desc}`);
+    pushRecentlyDeleted(
+        'budget',
+        desc,
+        `ID: ${b.Budget_ID || ''} • ${b.Start_Month || 'All-time'} → ${b.Target_Month || 'Continuous'}`,
+        { budget: b }
+    );
     db.budgets.splice(idx, 1);
     saveDataToLocal();
     renderAll();
@@ -970,6 +1045,39 @@ function saveBudget() {
     const [scopeLevel, targetRef] = scopeVal.split('|');
     const [srcScope, srcRef] = srcVal ? srcVal.split('|') : ['', ''];
 
+    const modeEl = document.querySelector('input[name="budgetSaveMode"]:checked');
+    const saveMode = modeEl ? modeEl.value : 'overwrite';
+
+    // Duplicate Start_Month guard: prevent shadowed rules sharing the exact same Target_Ref_ID & Start_Month
+    const dupIdx = db.budgets.findIndex((b, idx) => {
+        if (idx === editingBudgIdx && saveMode !== 'version') return false;
+        if (b.Target_Ref_ID !== targetRef) return false;
+        return (b.Start_Month || '') === (isTotal ? (sMo || '') : sMo);
+    });
+
+    if (dupIdx >= 0) {
+        const dupRule = db.budgets[dupIdx];
+        const dupAmtStr = isPctIncomeRule(dupRule) ? `${dupRule.Amount}%` : fmtCurrency(dupRule.Amount);
+        const dupDesc = `${dupRule.Start_Month || 'All-time'}: ${dupAmtStr} (${formatRuleTypeLabel(dupRule.Rule_Type || 'Each Month')})`;
+        const replaceDup = confirm(
+            `A budget rule already exists for this target with the same Start Month (${dupDesc}).
+
+` +
+            `Click OK to replace that existing rule (preventing a shadowed duplicate), or Cancel to change the Start Month.`
+        );
+        if (!replaceDup) return;
+    } else if (editingBudgIdx >= 0 && saveMode === 'version') {
+        const prevRule = db.budgets[editingBudgIdx];
+        if (!sMo) {
+            return alert('To save a new versioned rule, please specify a Start Month (or choose "Overwrite existing rule").');
+        }
+        if (prevRule.Start_Month && sMo <= prevRule.Start_Month) {
+            return alert(`To preserve history, set Start Month later than the existing rule's Start Month (${prevRule.Start_Month}).`);
+        }
+    }
+
+    pushUndoSnapshot(editingBudgIdx >= 0 ? 'Updated budget target rule' : 'Added budget target rule');
+
     if (scopeLevel === 'Group') {
         const grp = db.groups.find(g => g.Group_ID === targetRef);
         if (grp) {
@@ -999,38 +1107,13 @@ function saveBudget() {
         Notes: notes
     };
 
-    const modeEl = document.querySelector('input[name="budgetSaveMode"]:checked');
-    const saveMode = modeEl ? modeEl.value : 'overwrite';
-
-    // Duplicate Start_Month guard: prevent shadowed rules sharing the exact same Target_Ref_ID & Start_Month
-    const dupIdx = db.budgets.findIndex((b, idx) => {
-        if (idx === editingBudgIdx && saveMode !== 'version') return false;
-        if (b.Target_Ref_ID !== targetRef) return false;
-        return (b.Start_Month || '') === (payload.Start_Month || '');
-    });
-
     if (dupIdx >= 0) {
-        const dupRule = db.budgets[dupIdx];
-        const dupAmtStr = isPctIncomeRule(dupRule) ? `${dupRule.Amount}%` : fmtCurrency(dupRule.Amount);
-        const dupDesc = `${dupRule.Start_Month || 'All-time'}: ${dupAmtStr} (${formatRuleTypeLabel(dupRule.Rule_Type || 'Each Month')})`;
-        const replaceDup = confirm(
-            `A budget rule already exists for this target with the same Start Month (${dupDesc}).\n\n` +
-            `Click OK to replace that existing rule (preventing a shadowed duplicate), or Cancel to change the Start Month.`
-        );
-        if (!replaceDup) return;
-
         db.budgets[dupIdx] = { ...db.budgets[dupIdx], ...payload };
         if (editingBudgIdx >= 0 && saveMode !== 'version' && editingBudgIdx !== dupIdx) {
             db.budgets.splice(editingBudgIdx, 1);
         }
     } else if (editingBudgIdx >= 0 && saveMode === 'version') {
         const prevRule = db.budgets[editingBudgIdx];
-        if (!sMo) {
-            return alert('To save a new versioned rule, please specify a Start Month (or choose "Overwrite existing rule").');
-        }
-        if (prevRule.Start_Month && sMo <= prevRule.Start_Month) {
-            return alert(`To preserve history, set Start Month later than the existing rule's Start Month (${prevRule.Start_Month}).`);
-        }
         prevRule.Target_Month = getPriorMonth(sMo);
         db.budgets.push({ Budget_ID: 'B_' + Math.floor(Math.random()*10000), ...payload });
     } else if (editingBudgIdx >= 0) {
@@ -1045,19 +1128,24 @@ function saveBudget() {
     saveDataToLocal(); renderAll(); closeBudgetModal();
 }
 
-function deleteBudget(idx) {
-    if (confirm('Remove this budget target rule?')) {
-        db.budgets.splice(idx, 1);
-        saveDataToLocal();
-        renderAll();
-    }
+function deleteBudget(idx, fromModal = false) {
+    const b = db.budgets[idx];
+    if (!b) return;
+    const desc = describeBudgetForBundle(b, db);
+    pushUndoSnapshot(`Deleted budget rule: ${desc}`);
+    pushRecentlyDeleted(
+        'budget',
+        desc,
+        `ID: ${b.Budget_ID || ''} • ${b.Start_Month || 'All-time'} → ${b.Target_Month || 'Continuous'}`,
+        { budget: b }
+    );
+    db.budgets.splice(idx, 1);
+    if (fromModal) closeBudgetModal();
+    saveDataToLocal();
+    renderAll();
 }
 
 function deleteGoal(groupId) {
-    if(confirm('Delete this Goal Group and its Group-level budget rule? (Any linked categories will become unlinked).')) {
-        db.groups = db.groups.filter(g => g.Group_ID !== groupId);
-        db.group_category = db.group_category.filter(gc => gc.Group_ID !== groupId);
-        db.budgets = db.budgets.filter(b => b.Target_Ref_ID !== groupId);
-        saveDataToLocal(); populateDropdowns(); renderAll();
-    }
+    const idx = db.groups.findIndex(g => g.Group_ID === groupId);
+    if (idx >= 0) deleteGroup(idx, false);
 }

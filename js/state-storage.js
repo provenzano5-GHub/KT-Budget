@@ -3,14 +3,539 @@
 const APP_VERSION = window.APP_VERSION || '0.0.0';
 const STORAGE_KEY = 'ktbudget_data_v2';
 const DEFAULT_BACKUP_THRESHOLDS = { low: 6, medium: 10, high: 25 };
-let db = { groups: [], categories: [], group_category: [], accounts: [], budgets: [], goals: [], todos: [], transactions: [], split_groups: [], lastModified: 0, lastBackup: 0, backupThresholds: { ...DEFAULT_BACKUP_THRESHOLDS } };
+let db = { groups: [], categories: [], group_category: [], accounts: [], budgets: [], goals: [], todos: [], transactions: [], split_groups: [], recentlyDeleted: [], lastModified: 0, lastBackup: 0, backupThresholds: { ...DEFAULT_BACKUP_THRESHOLDS } };
 let appState = { selectedMonth: '2026-10', customMonths: ['2026-10', '2026-09'], show12Mo: false };
 
 let ledgerState = { search: '', month: '', account: '', group: '', category: '', sortCol: 'Date', sortDir: 'desc' };
 let bulkSelectedIds = new Set();
 let lastVisibleTxnIds = [];
-let lastBulkEditUndo = null;
 let pendingImports = [];
+
+// --- 15-STEP IN-MEMORY UNIVERSAL SNAPSHOT UNDO ---
+const MAX_UNDO_STEPS = 15;
+let undoStack = [];
+let undoToastTimer = null;
+
+function updateUndoUI() {
+    const btn = document.getElementById('topBarUndoBtn');
+    const countEl = document.getElementById('topBarUndoCount');
+    const count = undoStack.length;
+    if (countEl) countEl.textContent = `(${count})`;
+    if (btn) {
+        btn.disabled = count === 0;
+        btn.title = count > 0
+            ? `Undo: ${undoStack[count - 1].label} (Ctrl+Z)`
+            : 'Nothing to undo (Ctrl+Z)';
+    }
+}
+
+function showUndoToast(message, showUndoBtn = true) {
+    const toast = document.getElementById('undoToast');
+    const msgEl = document.getElementById('undoToastMessage');
+    const btnEl = document.getElementById('undoToastBtn');
+    if (!toast || !msgEl) return;
+    msgEl.textContent = message || 'Change saved';
+    if (btnEl) btnEl.classList.toggle('hidden', !(showUndoBtn && undoStack.length > 0));
+    toast.classList.remove('hidden');
+    toast.classList.add('flex');
+    if (undoToastTimer) clearTimeout(undoToastTimer);
+    undoToastTimer = setTimeout(hideUndoToast, 7000);
+}
+
+function hideUndoToast() {
+    const toast = document.getElementById('undoToast');
+    if (toast) {
+        toast.classList.add('hidden');
+        toast.classList.remove('flex');
+    }
+    if (undoToastTimer) {
+        clearTimeout(undoToastTimer);
+        undoToastTimer = null;
+    }
+}
+
+function pushUndoSnapshot(label) {
+    const desc = label || 'Change';
+    try {
+        undoStack.push({
+            label: desc,
+            snapshot: JSON.stringify(db),
+            timestamp: Date.now()
+        });
+        while (undoStack.length > MAX_UNDO_STEPS) undoStack.shift();
+        updateUndoUI();
+        showUndoToast(desc, true);
+    } catch (err) {
+        console.error('Failed to capture undo snapshot:', err);
+    }
+}
+
+function clearUndoStack() {
+    undoStack = [];
+    updateUndoUI();
+    hideUndoToast();
+}
+
+function performUniversalUndo() {
+    if (undoStack.length === 0) return;
+    const entry = undoStack.pop();
+    const preservedLastBackup = db.lastBackup || 0;
+    const preservedChanges = db.changesSinceBackup || 0;
+    try {
+        const restored = JSON.parse(entry.snapshot);
+        db = {
+            groups: [], categories: [], group_category: [], accounts: [],
+            budgets: [], goals: [], todos: [], transactions: [], split_groups: [],
+            recentlyDeleted: [],
+            ...restored
+        };
+        db.lastBackup = preservedLastBackup;
+        db.changesSinceBackup = preservedChanges;
+        normalizeAndMigrateDatabase();
+
+        const mSet = new Set(appState.customMonths);
+        db.transactions.forEach(t => { if (t.Month) mSet.add(t.Month); });
+        appState.customMonths = Array.from(mSet).sort().reverse();
+        if (!appState.customMonths.includes(appState.selectedMonth)) {
+            appState.selectedMonth = appState.customMonths[0];
+        }
+
+        bulkSelectedIds.clear();
+        saveDataToLocal(true);
+        populateDropdowns();
+        renderAll();
+        updateUndoUI();
+        showUndoToast(`↩ Undid: ${entry.label}`, undoStack.length > 0);
+    } catch (err) {
+        console.error('Universal Undo failed:', err);
+        alert('Could not restore previous snapshot.');
+    }
+}
+
+// --- PERSISTED RECENTLY DELETED (FIFO 25 ITEMS / 100 KB MAX) ---
+const RECENTLY_DELETED_MAX_ITEMS = 25;
+const RECENTLY_DELETED_MAX_BYTES = 100 * 1024;
+
+function getUtf8ByteLength(str) {
+    try {
+        if (typeof TextEncoder !== 'undefined') return new TextEncoder().encode(str).length;
+    } catch (e) {}
+    return str.length * 2;
+}
+
+function enforceRecentlyDeletedCap() {
+    if (!Array.isArray(db.recentlyDeleted)) db.recentlyDeleted = [];
+    while (db.recentlyDeleted.length > RECENTLY_DELETED_MAX_ITEMS) {
+        db.recentlyDeleted.pop();
+    }
+    while (db.recentlyDeleted.length > 0 && getUtf8ByteLength(JSON.stringify(db.recentlyDeleted)) > RECENTLY_DELETED_MAX_BYTES) {
+        db.recentlyDeleted.pop();
+    }
+}
+
+function pushRecentlyDeleted(entityType, label, subtitle, bundle) {
+    if (!Array.isArray(db.recentlyDeleted)) db.recentlyDeleted = [];
+    const clonedBundle = JSON.parse(JSON.stringify(bundle || {}));
+    db.recentlyDeleted.unshift({
+        id: 'RD_' + Date.now().toString(36) + '_' + Math.random().toString(36).substr(2, 5),
+        entityType: entityType,
+        label: label || 'Deleted Item',
+        subtitle: subtitle || '',
+        deletedAt: new Date().toISOString(),
+        bundle: clonedBundle
+    });
+    enforceRecentlyDeletedCap();
+}
+
+function formatEntityTypeBadge(entityType) {
+    const map = {
+        group: ['Group', 'bg-slate-200 text-slate-800'],
+        category: ['Category', 'bg-indigo-100 text-indigo-800'],
+        budget: ['Budget Rule', 'bg-emerald-100 text-emerald-800'],
+        account: ['Account', 'bg-sky-100 text-sky-800'],
+        todo: ['Todo', 'bg-amber-100 text-amber-900'],
+        transaction: ['Transaction', 'bg-rose-100 text-rose-800']
+    };
+    const [txt, cls] = map[entityType] || [entityType || 'Item', 'bg-slate-100 text-slate-700'];
+    return `<span class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider ${cls}">${txt}</span>`;
+}
+
+function escapeHtmlAttr(str) {
+    return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function restoreEntityBundle(entityType, rawBundle) {
+    if (!rawBundle || typeof rawBundle !== 'object') return false;
+    const bundle = JSON.parse(JSON.stringify(rawBundle));
+    let restoredAny = false;
+
+    if (entityType === 'group' && bundle.group) {
+        if (!db.groups.some(g => g.Group_ID === bundle.group.Group_ID)) {
+            db.groups.push(bundle.group);
+            restoredAny = true;
+        }
+        (bundle.group_category || []).forEach(gc => {
+            if (!gc || !gc.Group_ID || !gc.Category_ID) return;
+            const exists = db.group_category.some(x => x.Group_ID === gc.Group_ID && x.Category_ID === gc.Category_ID);
+            if (!exists && db.categories.some(c => c.Category_ID === gc.Category_ID)) {
+                db.group_category.push(gc);
+                restoredAny = true;
+            }
+        });
+        (bundle.budgets || []).forEach(b => {
+            if (!b || !b.Budget_ID) return;
+            if (!db.budgets.some(x => x.Budget_ID === b.Budget_ID)) {
+                db.budgets.push(b);
+                restoredAny = true;
+            }
+        });
+    } else if (entityType === 'category' && bundle.category) {
+        if (!db.categories.some(c => c.Category_ID === bundle.category.Category_ID)) {
+            db.categories.push(bundle.category);
+            restoredAny = true;
+        }
+        (bundle.group_category || []).forEach(gc => {
+            if (!gc || !gc.Group_ID || !gc.Category_ID) return;
+            const hasLink = db.group_category.some(x => x.Category_ID === gc.Category_ID);
+            if (!hasLink && db.groups.some(g => g.Group_ID === gc.Group_ID)) {
+                db.group_category.push(gc);
+                restoredAny = true;
+            }
+        });
+        (bundle.budgets || []).forEach(b => {
+            if (!b || !b.Budget_ID) return;
+            if (!db.budgets.some(x => x.Budget_ID === b.Budget_ID)) {
+                db.budgets.push(b);
+                restoredAny = true;
+            }
+        });
+    } else if (entityType === 'budget' && bundle.budget) {
+        if (!db.budgets.some(b => b.Budget_ID === bundle.budget.Budget_ID)) {
+            db.budgets.push(bundle.budget);
+            restoredAny = true;
+        }
+    } else if (entityType === 'account' && bundle.account) {
+        if (!db.accounts.some(a => a.Account_ID === bundle.account.Account_ID)) {
+            db.accounts.push(bundle.account);
+            restoredAny = true;
+        }
+    } else if (entityType === 'todo' && bundle.todo) {
+        if (!db.todos.some(td => td.Todo_ID === bundle.todo.Todo_ID)) {
+            db.todos.push(bundle.todo);
+            restoredAny = true;
+        }
+    } else if (entityType === 'transaction' && bundle.transaction) {
+        const txn = bundle.transaction;
+        if (!db.transactions.some(t => t.Txn_ID === txn.Txn_ID)) {
+            if (bundle.split_group && bundle.split_group.Split_Group_ID) {
+                if (!Array.isArray(db.split_groups)) db.split_groups = [];
+                if (!db.split_groups.some(sg => sg.Split_Group_ID === bundle.split_group.Split_Group_ID)) {
+                    db.split_groups.push(bundle.split_group);
+                }
+            }
+            db.transactions.push(txn);
+            if (txn.Month && !appState.customMonths.includes(txn.Month)) {
+                appState.customMonths.push(txn.Month);
+                appState.customMonths.sort().reverse();
+            }
+            restoredAny = true;
+        }
+    }
+
+    normalizeAndMigrateDatabase();
+    return restoredAny;
+}
+
+function renderRecentlyDeleted() {
+    const listEl = document.getElementById('recentlyDeletedList');
+    const countEl = document.getElementById('recentlyDeletedCountBadge');
+    const sizeEl = document.getElementById('recentlyDeletedSizePill');
+    const emptyBtn = document.getElementById('emptyTrashBtn');
+    const items = Array.isArray(db.recentlyDeleted) ? db.recentlyDeleted : [];
+
+    if (countEl) countEl.textContent = `(${items.length})`;
+    if (sizeEl) {
+        const bytes = items.length ? getUtf8ByteLength(JSON.stringify(items)) : 0;
+        sizeEl.textContent = `${(bytes / 1024).toFixed(1)} KB / 100 KB`;
+    }
+    if (emptyBtn) emptyBtn.disabled = items.length === 0;
+    if (!listEl) return;
+
+    if (items.length === 0) {
+        listEl.innerHTML = `<div class="py-5 px-4 text-center text-slate-400 italic text-xs">Trash is empty. Deleted items appear here for one-click recovery.</div>`;
+        return;
+    }
+
+    listEl.innerHTML = items.map(item => {
+        const dt = item.deletedAt ? new Date(item.deletedAt).toLocaleString() : '';
+        const safeId = escapeHtmlAttr(item.id);
+        return `
+            <div class="px-3.5 py-2.5 flex items-center justify-between gap-3 bg-white hover:bg-slate-50 transition">
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        ${formatEntityTypeBadge(item.entityType)}
+                        <span class="font-bold text-slate-800 text-xs truncate">${escapeHtmlAttr(item.label)}</span>
+                    </div>
+                    <div class="text-[11px] text-slate-500 mt-0.5 truncate">${escapeHtmlAttr(item.subtitle)}${dt ? ` • Deleted ${escapeHtmlAttr(dt)}` : ''}</div>
+                </div>
+                <button type="button" onclick="restoreRecentlyDeletedItem('${safeId}')" class="px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-lg font-bold text-[11px] transition shrink-0">↩ Restore</button>
+            </div>
+        `;
+    }).join('');
+}
+
+function restoreRecentlyDeletedItem(rdId) {
+    if (!Array.isArray(db.recentlyDeleted)) return;
+    const idx = db.recentlyDeleted.findIndex(x => x.id === rdId);
+    if (idx < 0) return;
+    const item = db.recentlyDeleted[idx];
+    pushUndoSnapshot(`Restored ${item.label}`);
+    restoreEntityBundle(item.entityType, item.bundle);
+    db.recentlyDeleted.splice(idx, 1);
+    saveDataToLocal();
+    populateDropdowns();
+    renderAll();
+}
+
+function emptyRecentlyDeleted() {
+    const items = Array.isArray(db.recentlyDeleted) ? db.recentlyDeleted : [];
+    if (items.length === 0) return;
+    if (!confirm(`Permanently empty Trash (${items.length} item${items.length === 1 ? '' : 's'})? You can still undo immediately during this session.`)) return;
+    pushUndoSnapshot(`Emptied Trash (${items.length} item${items.length === 1 ? '' : 's'})`);
+    db.recentlyDeleted = [];
+    saveDataToLocal();
+    renderAll();
+}
+
+// --- NON-DESTRUCTIVE BACKUP SCANNER FOR RECOVERABLE ITEMS ---
+let backupScanState = null;
+
+function describeBudgetForBundle(b, refDb) {
+    if (!b) return 'Budget Rule';
+    const amtStr = isPctIncomeRule(b) ? `${b.Amount}%` : fmtCurrency(b.Amount);
+    let targetName = b.Target_Ref_ID || '';
+    if (b.Scope_Level === 'Group') {
+        const g = (refDb.groups || []).find(x => x.Group_ID === b.Target_Ref_ID);
+        if (g) targetName = g.Name;
+    } else {
+        const c = (refDb.categories || []).find(x => x.Category_ID === b.Target_Ref_ID);
+        if (c) targetName = c.Name;
+    }
+    return `${targetName} (${amtStr}, ${formatRuleTypeLabel(b.Rule_Type || b.Type || 'Each Month')})`;
+}
+
+function scanBackupForRecoverableItems() {
+    const fileInput = document.getElementById('importFile');
+    const file = fileInput && fileInput.files ? fileInput.files[0] : null;
+    if (!file) return alert('Please select a JSON backup file first using the file picker above.');
+
+    const reader = new FileReader();
+    reader.onload = function(e) {
+        try {
+            const parsed = JSON.parse(e.target.result);
+            if (!parsed || !Array.isArray(parsed.accounts) || !Array.isArray(parsed.transactions)) {
+                return alert('Invalid backup file structure.');
+            }
+
+            const liveGroupIds = new Set(db.groups.map(g => g.Group_ID));
+            const liveCatIds = new Set(db.categories.map(c => c.Category_ID));
+            const liveBudgIds = new Set(db.budgets.map(b => b.Budget_ID));
+            const liveAccIds = new Set(db.accounts.map(a => a.Account_ID));
+            const liveTodoIds = new Set(db.todos.map(td => td.Todo_ID));
+            const liveTxnIds = new Set(db.transactions.map(t => t.Txn_ID));
+
+            const fromTrash = [];
+            (Array.isArray(parsed.recentlyDeleted) ? parsed.recentlyDeleted : []).forEach((rd, i) => {
+                if (!rd || !rd.entityType || !rd.bundle) return;
+                fromTrash.push({
+                    scanId: `trash_${i}_${rd.id || i}`,
+                    entityType: rd.entityType,
+                    label: rd.label || 'Deleted Item',
+                    subtitle: (rd.subtitle || '') + (rd.deletedAt ? ` • Deleted ${new Date(rd.deletedAt).toLocaleDateString()}` : ''),
+                    bundle: rd.bundle,
+                    restored: false
+                });
+            });
+
+            const missingActive = [];
+            (parsed.groups || []).forEach((g, i) => {
+                if (!g || !g.Group_ID || liveGroupIds.has(g.Group_ID)) return;
+                const links = (parsed.group_category || []).filter(gc => gc.Group_ID === g.Group_ID);
+                const budgs = (parsed.budgets || []).filter(b => b.Target_Ref_ID === g.Group_ID);
+                missingActive.push({
+                    scanId: `grp_${i}_${g.Group_ID}`,
+                    entityType: 'group',
+                    label: `${g.Goal === 'Yes' ? '🎯 ' : ''}${g.Name || g.Group_ID}`,
+                    subtitle: `ID: ${g.Group_ID} • ${g.Impact || 'personal'} • ${links.length} link(s), ${budgs.length} budget rule(s)`,
+                    bundle: { group: g, group_category: links, budgets: budgs },
+                    restored: false
+                });
+            });
+
+            (parsed.categories || []).forEach((c, i) => {
+                if (!c || !c.Category_ID || liveCatIds.has(c.Category_ID)) return;
+                const links = (parsed.group_category || []).filter(gc => gc.Category_ID === c.Category_ID);
+                const budgs = (parsed.budgets || []).filter(b => b.Target_Ref_ID === c.Category_ID);
+                const parentGrp = links[0] ? (parsed.groups || []).find(g => g.Group_ID === links[0].Group_ID) : null;
+                missingActive.push({
+                    scanId: `cat_${i}_${c.Category_ID}`,
+                    entityType: 'category',
+                    label: c.Name || c.Category_ID,
+                    subtitle: `ID: ${c.Category_ID}${parentGrp ? ` • Parent: ${parentGrp.Name}` : ''} • ${budgs.length} budget rule(s)`,
+                    bundle: { category: c, group_category: links, budgets: budgs },
+                    restored: false
+                });
+            });
+
+            (parsed.budgets || []).forEach((b, i) => {
+                if (!b || !b.Budget_ID || liveBudgIds.has(b.Budget_ID)) return;
+                missingActive.push({
+                    scanId: `budg_${i}_${b.Budget_ID}`,
+                    entityType: 'budget',
+                    label: describeBudgetForBundle(b, parsed),
+                    subtitle: `ID: ${b.Budget_ID} • ${b.Start_Month || 'All-time'} → ${b.Target_Month || 'Continuous'}`,
+                    bundle: { budget: b },
+                    restored: false
+                });
+            });
+
+            (parsed.accounts || []).forEach((a, i) => {
+                if (!a || !a.Account_ID || liveAccIds.has(a.Account_ID)) return;
+                missingActive.push({
+                    scanId: `acc_${i}_${a.Account_ID}`,
+                    entityType: 'account',
+                    label: `${a.Name || a.Account_ID} (${a.Type || 'Account'})`,
+                    subtitle: `ID: ${a.Account_ID} • Balance: ${fmtCurrency(a.Balance)}`,
+                    bundle: { account: a },
+                    restored: false
+                });
+            });
+
+            (parsed.todos || []).forEach((td, i) => {
+                if (!td || !td.Todo_ID || liveTodoIds.has(td.Todo_ID)) return;
+                missingActive.push({
+                    scanId: `todo_${i}_${td.Todo_ID}`,
+                    entityType: 'todo',
+                    label: td.Task || td.Todo_ID,
+                    subtitle: `${td.Type || 'General'} • Priority: ${td.Priority || 'Medium'}${td.Due_Date ? ` • Due ${td.Due_Date}` : ''}`,
+                    bundle: { todo: td },
+                    restored: false
+                });
+            });
+
+            (parsed.transactions || []).forEach((t, i) => {
+                if (!t || !t.Txn_ID || liveTxnIds.has(t.Txn_ID)) return;
+                const sg = t.Split_Group_ID ? ((parsed.split_groups || []).find(x => x.Split_Group_ID === t.Split_Group_ID) || null) : null;
+                missingActive.push({
+                    scanId: `txn_${i}_${t.Txn_ID}`,
+                    entityType: 'transaction',
+                    label: `${t.Merchant || 'Transaction'} (${fmtCurrency(t.Amount)})`,
+                    subtitle: `${t.Date || t.Month || ''} • ${t.Account_ID || ''} • ID: ${t.Txn_ID}${t.Include !== '1' ? ' • Ignored' : ''}`,
+                    bundle: { transaction: t, split_group: sg },
+                    restored: false
+                });
+            });
+
+            backupScanState = {
+                filename: file.name,
+                fromTrash,
+                missingActive
+            };
+
+            const filterEl = document.getElementById('backupScanFilterInput');
+            if (filterEl) filterEl.value = '';
+            renderBackupScanResults();
+            document.getElementById('backupScanModal').classList.remove('hidden');
+            document.getElementById('backupScanModal').classList.add('flex');
+        } catch (err) {
+            console.error('Backup scan failed:', err);
+            alert('Error parsing JSON backup file.');
+        }
+    };
+    reader.readAsText(file);
+}
+
+function renderBackupScanResults() {
+    if (!backupScanState) return;
+    const container = document.getElementById('backupScanResultsContainer');
+    const summaryEl = document.getElementById('backupScanSummary');
+    const countPill = document.getElementById('backupScanCountPill');
+    const q = (document.getElementById('backupScanFilterInput')?.value || '').toLowerCase().trim();
+
+    const matches = (item) => !q ||
+        (item.label || '').toLowerCase().includes(q) ||
+        (item.subtitle || '').toLowerCase().includes(q) ||
+        (item.entityType || '').toLowerCase().includes(q);
+
+    const trashFiltered = backupScanState.fromTrash.filter(matches);
+    const activeFiltered = backupScanState.missingActive.filter(matches);
+    const totalPending = [...backupScanState.fromTrash, ...backupScanState.missingActive].filter(x => !x.restored).length;
+
+    if (summaryEl) {
+        summaryEl.textContent = `Scanned "${backupScanState.filename}" (non-destructive) — ${backupScanState.fromTrash.length} in backup Trash, ${backupScanState.missingActive.length} active item(s) missing from live DB.`;
+    }
+    if (countPill) countPill.textContent = `${totalPending} recoverable`;
+
+    const renderList = (items, sourceKey, emptyText) => {
+        if (items.length === 0) {
+            return `<div class="py-4 px-3 text-center text-slate-400 italic text-xs">${emptyText}</div>`;
+        }
+        return items.map(item => {
+            const safeId = escapeHtmlAttr(item.scanId);
+            const btnHtml = item.restored
+                ? `<span class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 font-bold text-[11px] shrink-0">✓ Restored</span>`
+                : `<button type="button" onclick="restoreBackupScanItem('${sourceKey}', '${safeId}')" class="px-2.5 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 rounded-lg font-bold text-[11px] transition shrink-0">↩ Restore</button>`;
+            return `
+                <div class="px-3.5 py-2.5 flex items-center justify-between gap-3 bg-white hover:bg-slate-50 transition ${item.restored ? 'opacity-60' : ''}">
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            ${formatEntityTypeBadge(item.entityType)}
+                            <span class="font-bold text-slate-800 text-xs truncate">${escapeHtmlAttr(item.label)}</span>
+                        </div>
+                        <div class="text-[11px] text-slate-500 mt-0.5 truncate">${escapeHtmlAttr(item.subtitle)}</div>
+                    </div>
+                    ${btnHtml}
+                </div>
+            `;
+        }).join('');
+    };
+
+    container.innerHTML = `
+        <div class="border border-slate-200 rounded-xl overflow-hidden">
+            <div class="px-3.5 py-2 bg-slate-100 border-b border-slate-200 flex items-center justify-between">
+                <span class="font-bold text-slate-800 text-xs">1. Backup File's Recently Deleted (${trashFiltered.length})</span>
+                <span class="text-[10px] text-slate-500">From backup's persisted Trash</span>
+            </div>
+            <div class="divide-y divide-slate-100">${renderList(trashFiltered, 'fromTrash', 'No Recently Deleted items in this backup file (older backups have none).')}</div>
+        </div>
+        <div class="border border-indigo-200 rounded-xl overflow-hidden">
+            <div class="px-3.5 py-2 bg-indigo-50 border-b border-indigo-200 flex items-center justify-between">
+                <span class="font-bold text-indigo-950 text-xs">2. Active Items in Backup Missing from Live DB (${activeFiltered.length})</span>
+                <span class="text-[10px] text-indigo-700">Cherry-pick restore without overwriting live data</span>
+            </div>
+            <div class="divide-y divide-slate-100">${renderList(activeFiltered, 'missingActive', 'No missing active items found — your live DB already contains all items from this backup.')}</div>
+        </div>
+    `;
+}
+
+function restoreBackupScanItem(sourceKey, scanId) {
+    if (!backupScanState || !Array.isArray(backupScanState[sourceKey])) return;
+    const item = backupScanState[sourceKey].find(x => x.scanId === scanId);
+    if (!item || item.restored) return;
+    pushUndoSnapshot(`Restored ${item.label} from backup`);
+    restoreEntityBundle(item.entityType, item.bundle);
+    item.restored = true;
+    saveDataToLocal();
+    populateDropdowns();
+    renderAll();
+    renderBackupScanResults();
+}
+
+function closeBackupScanModal() {
+    backupScanState = null;
+    document.getElementById('backupScanModal').classList.add('hidden');
+    document.getElementById('backupScanModal').classList.remove('flex');
+}
 
 function checkInstallMode() {
     const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
@@ -277,6 +802,7 @@ function importData() {
         try {
             const importedDb = JSON.parse(e.target.result);
             if(importedDb && importedDb.accounts && importedDb.transactions) {
+                clearUndoStack();
                 db = importedDb;
                 db.lastBackup = Date.now();
                 db.changesSinceBackup = 0; saveDataToLocal(false);
@@ -334,12 +860,14 @@ function getEffectiveMerchantRules() {
 }
 
 function toggleUseAiHints(isChecked) {
+    pushUndoSnapshot(isChecked ? 'Enabled Merchant Hints' : 'Disabled Merchant Hints');
     db.useCategorizationHints = Boolean(isChecked);
     saveDataToLocal();
     updateSavedRulesBadge();
 }
 function clearSavedMerchantHints() {
     if (confirm('Clear all saved Merchant Rules / AI categorization hints? (Your Accounts, Groups, Categories, Budgets, and Transactions will not be touched.)')) {
+        pushUndoSnapshot('Cleared Merchant Hints');
         db.merchant_rules = [];
         saveDataToLocal();
         updateSavedRulesBadge();
@@ -363,11 +891,11 @@ function wipeTransactionsOnly() {
     const txnCount = db.transactions.length;
 
     if (confirm(`🧹 SMART TRANSACTION WIPE:\n\nThis will remove all ${txnCount} transaction(s) from your ledger so you can load a fresh transaction set.\n\n✓ Preserves all Accounts, Groups, Goal Groups, Categories, Budgets, and Todos.\n✓ Preserves ${ruleCount} unique Merchant -> (Account, Group, Category) mapping hint(s) to assist AI Sync and CSV imports.\n\nProceed with wiping transactions only?`)) {
+        pushUndoSnapshot(`Wiped ${txnCount} transaction(s)`);
         db.transactions = [];
         db.split_groups = [];
         pendingImports = [];
         bulkSelectedIds.clear();
-        clearBulkUndo();
         saveDataToLocal();
         populateDropdowns();
         renderAll();
@@ -378,6 +906,7 @@ function wipeTransactionsOnly() {
 
 function wipeAllData() {
     if (confirm("⚠️ WARNING: This will permanently delete ALL local data (including Accounts, Groups, Categories, Budgets, and Transactions) and restore the initial demo state.\n\nPlease ensure you have downloaded a backup if you wish to keep your current data.\n\nProceed with Full Factory Reset?")) {
+        clearUndoStack();
         localStorage.removeItem(STORAGE_KEY);
         alert("Data wiped successfully. The app will now reload into Demo mode.");
         location.reload();
@@ -640,6 +1169,8 @@ function normalizeAndMigrateDatabase() {
         }
     });
 
+    if (!Array.isArray(db.recentlyDeleted)) db.recentlyDeleted = [];
+    enforceRecentlyDeletedCap();
     db.backupThresholds = getBackupThresholds();
 }
 
@@ -748,6 +1279,7 @@ function reloadDataFromStorage() {
         db = {
             groups: [], categories: [], group_category: [], accounts: [],
             budgets: [], goals: [], todos: [], transactions: [], split_groups: [],
+            recentlyDeleted: [],
             ...parsedDb
         };
         normalizeAndMigrateDatabase();
@@ -759,7 +1291,7 @@ function reloadDataFromStorage() {
         }
         hasStaleMultiTabState = false;
         bulkSelectedIds.clear();
-        if (typeof clearBulkUndo === 'function') clearBulkUndo();
+        clearUndoStack();
         dismissMultiTabBanner();
         populateDropdowns();
         renderAll();
@@ -819,6 +1351,7 @@ async function initApp() {
           db = { 
               groups: [], categories: [], group_category: [], accounts: [], 
               budgets: [], goals: [], todos: [], transactions: [], split_groups: [], 
+              recentlyDeleted: [],
               ...parsedDb 
           };
           normalizeAndMigrateDatabase();
@@ -842,6 +1375,7 @@ async function initApp() {
   renderAll();
   renderSystemDiagnostics();
   renderBackupThresholdControls(true);
+  updateUndoUI();
   checkRemoteVersion(false);
 }
 
@@ -860,6 +1394,18 @@ window.addEventListener('storage', (e) => {
     if (e.key === STORAGE_KEY) {
         hasStaleMultiTabState = true;
         showMultiTabSyncBanner();
+    }
+});
+
+window.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key && e.key.toLowerCase() === 'z') {
+        const el = document.activeElement;
+        const tag = el ? el.tagName : '';
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (el && el.isContentEditable)) return;
+        if (undoStack.length > 0) {
+            e.preventDefault();
+            performUniversalUndo();
+        }
     }
 });
 

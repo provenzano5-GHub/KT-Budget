@@ -85,27 +85,6 @@ function updateBulkEditButton() {
     }
 }
 
-function renderBulkUndoBanner() {
-    const banner = document.getElementById('bulkUndoBanner');
-    const msg = document.getElementById('bulkUndoMessage');
-    if (!banner || !msg) return;
-    if (lastBulkEditUndo && lastBulkEditUndo.changes.length > 0) {
-        if (lastBulkEditUndo.type === 'sign_flip') {
-            msg.textContent = `✓ Flipped sign (±) on ${lastBulkEditUndo.count} transaction${lastBulkEditUndo.count === 1 ? '' : 's'}. Rows remain selected so you can immediately recategorize them.`;
-        } else {
-            msg.textContent = `✓ Updated ${lastBulkEditUndo.count} transaction${lastBulkEditUndo.count === 1 ? '' : 's'} to [${lastBulkEditUndo.targetLabel}].`;
-        }
-        banner.classList.remove('hidden');
-    } else {
-        banner.classList.add('hidden');
-    }
-}
-
-function clearBulkUndo() {
-    lastBulkEditUndo = null;
-    renderBulkUndoBanner();
-}
-
 function performBulkEdit() {
     if (bulkSelectedIds.size === 0) return;
     const grpId = document.getElementById('bulkEditGroup').value;
@@ -123,27 +102,22 @@ function performBulkEdit() {
 
     if (!confirm(`Perform bulk edit on ${bulkSelectedIds.size} selected transaction(s) and move them to [${targetLabel}]?`)) return;
 
-    const changes = [];
+    const count = bulkSelectedIds.size;
+    pushUndoSnapshot(`Bulk edited ${count} txn${count === 1 ? '' : 's'} → ${targetLabel}`);
+
     db.transactions.forEach(t => {
         if (bulkSelectedIds.has(t.Txn_ID)) {
-            changes.push({
-                Txn_ID: t.Txn_ID,
-                oldGroupId: t.Group_ID || '',
-                oldCategoryId: t.Category_ID || ''
-            });
             t.Group_ID = grpId;
             t.Category_ID = catId;
         }
     });
 
-    lastBulkEditUndo = { type: 'category', count: changes.length, targetLabel, changes, splitGroupChanges: [] };
     bulkSelectedIds.clear();
     document.getElementById('bulkEditGroup').value = '';
     document.getElementById('bulkEditCategory').innerHTML = '<option value="" disabled selected>Select Category / Goal...</option>';
 
     saveDataToLocal();
     renderAll();
-    renderBulkUndoBanner();
 }
 
 function performBulkSignFlip() {
@@ -177,14 +151,13 @@ function performBulkSignFlip() {
 
     if (!confirm(`Flip the sign (+ / -) on ${bulkSelectedIds.size} selected transaction(s)?\n\nRows will remain checked afterward so you can immediately recategorize them.`)) return;
 
-    const changes = [];
-    const splitGroupChanges = [];
+    const count = bulkSelectedIds.size;
+    pushUndoSnapshot(`Flipped sign (±) on ${count} transaction${count === 1 ? '' : 's'}`);
+
     db.transactions.forEach(t => {
         if (bulkSelectedIds.has(t.Txn_ID)) {
             const oldAmt = parseFloat(t.Amount) || 0;
-            const flipped = fromCents(-toCents(oldAmt));
-            changes.push({ Txn_ID: t.Txn_ID, oldAmount: oldAmt });
-            t.Amount = flipped;
+            t.Amount = fromCents(-toCents(oldAmt));
         }
     });
 
@@ -192,35 +165,11 @@ function performBulkSignFlip() {
         const sg = getSplitGroup(sgId);
         if (sg) {
             const oldOrig = parseFloat(sg.Original_Total) || 0;
-            splitGroupChanges.push({ Split_Group_ID: sgId, oldOriginalTotal: oldOrig });
             sg.Original_Total = fromCents(-toCents(oldOrig));
         }
     });
 
-    lastBulkEditUndo = { type: 'sign_flip', count: changes.length, targetLabel: 'Sign Flip (±)', changes, splitGroupChanges };
     // Intentionally keep bulkSelectedIds intact for immediate follow-up recategorization
-    saveDataToLocal();
-    renderAll();
-    renderBulkUndoBanner();
-}
-
-function undoLastBulkEdit() {
-    if (!lastBulkEditUndo || !lastBulkEditUndo.changes.length) return;
-    lastBulkEditUndo.changes.forEach(item => {
-        const txn = db.transactions.find(t => t.Txn_ID === item.Txn_ID);
-        if (txn) {
-            if (item.oldGroupId !== undefined) txn.Group_ID = item.oldGroupId;
-            if (item.oldCategoryId !== undefined) txn.Category_ID = item.oldCategoryId;
-            if (item.oldAmount !== undefined) txn.Amount = item.oldAmount;
-        }
-    });
-    if (Array.isArray(lastBulkEditUndo.splitGroupChanges)) {
-        lastBulkEditUndo.splitGroupChanges.forEach(sgc => {
-            const sg = getSplitGroup(sgc.Split_Group_ID);
-            if (sg) sg.Original_Total = sgc.oldOriginalTotal;
-        });
-    }
-    clearBulkUndo();
     saveDataToLocal();
     renderAll();
 }
@@ -371,9 +320,8 @@ function renderLedger() {
           <td class="py-3 text-slate-600 font-medium">${t.TargetName}</td>
           <td class="py-3 text-right font-mono-num font-bold ${amountColor}" title="${Number(t.Tax_Withheld) > 0 ? `Net Deposit: ${fmtCurrency(t.Amount)} | Tax Withheld: ${fmtCurrency(t.Tax_Withheld)} | Gross: ${fmtCurrency((Number(t.Amount) || 0) + Number(t.Tax_Withheld))}` : `Amount: ${fmtCurrency(t.Amount)}`}">${fmtCurrency(t.Amount)}${Number(t.Tax_Withheld) > 0 ? `<span class="block text-[9px] font-semibold text-sky-700 mt-0.5">Withheld: ${fmtCurrency(t.Tax_Withheld)}</span>` : ''}</td>
           <td class="py-3 pl-2 pr-4 text-right whitespace-nowrap">
-             <button onclick="openTransactionModal(${t.originalIndex})" class="text-indigo-600 hover:text-indigo-800 font-bold text-sm mr-2" title="Edit">✎</button>
-             <button onclick="openSplitModal(${t.originalIndex})" class="text-slate-500 hover:text-indigo-700 font-bold text-sm mr-2" title="${t.Split_Group_ID ? 'Edit Full Split Group' : 'Split Transaction'}">✂</button>
-             <button onclick="deleteTransaction(${t.originalIndex})" class="text-slate-400 hover:text-rose-600 font-bold text-lg leading-none align-middle" title="Delete">&times;</button>
+             <button onclick="openTransactionModal(${t.originalIndex})" class="text-indigo-600 hover:text-indigo-800 font-bold text-sm mr-2.5" title="Edit">✎</button>
+             <button onclick="openSplitModal(${t.originalIndex})" class="text-slate-500 hover:text-indigo-700 font-bold text-sm" title="${t.Split_Group_ID ? 'Edit Full Split Group' : 'Split Transaction'}">✂</button>
           </td>
         </tr>
       `}).join('');
@@ -385,10 +333,52 @@ function renderLedger() {
 
 function toggleTransactionInclude(idx, isChecked) {
     if (db.transactions[idx]) {
+        pushUndoSnapshot(`${isChecked ? 'Included' : 'Ignored'} "${db.transactions[idx].Merchant || 'Transaction'}"`);
         db.transactions[idx].Include = isChecked ? '1' : '0';
         saveDataToLocal();
         renderAll();
     }
+}
+
+function updateTxnDeleteGateUI() {
+    const hintEl = document.getElementById('txnDeleteGateHint');
+    const delBtn = document.getElementById('deleteTxnModalBtn');
+    const splitDelBtn = document.getElementById('deleteSplitLineModalBtn');
+    const incChk = document.getElementById('newTxnInclude');
+
+    if (editingTxnIdx < 0 || !db.transactions[editingTxnIdx]) {
+        if (hintEl) hintEl.classList.add('hidden');
+        if (delBtn) delBtn.classList.add('hidden');
+        if (splitDelBtn) splitDelBtn.classList.add('hidden');
+        return;
+    }
+
+    const t = db.transactions[editingTxnIdx];
+    if (t.Split_Group_ID) {
+        if (hintEl) hintEl.classList.add('hidden');
+        if (delBtn) delBtn.classList.add('hidden');
+        if (splitDelBtn) splitDelBtn.classList.remove('hidden');
+        return;
+    }
+
+    if (splitDelBtn) splitDelBtn.classList.add('hidden');
+    const isIncluded = Boolean(incChk && incChk.checked);
+    if (isIncluded) {
+        if (hintEl) hintEl.classList.remove('hidden');
+        if (delBtn) delBtn.classList.add('hidden');
+    } else {
+        if (hintEl) hintEl.classList.add('hidden');
+        if (delBtn) delBtn.classList.remove('hidden');
+    }
+}
+
+function deleteTransactionFromModal() {
+    if (editingTxnIdx < 0 || !db.transactions[editingTxnIdx]) return;
+    const idx = editingTxnIdx;
+    const t = db.transactions[idx];
+    if (!t.Split_Group_ID && document.getElementById('newTxnInclude')?.checked) return;
+    closeTransactionModal();
+    deleteTransaction(idx);
 }
 
 
@@ -468,6 +458,7 @@ function openTransactionModal(idx = -1) {
         document.getElementById('newTxnInclude').checked = true;
     }
     toggleTxnTaxWithheldField();
+    updateTxnDeleteGateUI();
     document.getElementById('txnModal').classList.remove('hidden'); document.getElementById('txnModal').classList.add('flex');
 }
 
@@ -523,6 +514,7 @@ function saveNewTransaction() {
             }
         }
 
+        pushUndoSnapshot(`Updated "${merchant}" (${fmtCurrency(amount)})`);
         existing.Date = txnDate;
         existing.Month = txnMonth;
         existing.Account_ID = acc;
@@ -534,6 +526,7 @@ function saveNewTransaction() {
         if (taxWithheld > 0) existing.Tax_Withheld = Number(taxWithheld.toFixed(2));
         else delete existing.Tax_Withheld;
     } else {
+        pushUndoSnapshot(`Added "${merchant}" (${fmtCurrency(amount)})`);
         const newRow = {
             Txn_ID: 'T' + Math.floor(Math.random()*10000),
             Date: txnDate, Month: txnMonth, Account_ID: acc, Merchant: merchant, Amount: amount,
@@ -542,7 +535,6 @@ function saveNewTransaction() {
         if (taxWithheld > 0) newRow.Tax_Withheld = Number(taxWithheld.toFixed(2));
         db.transactions.push(newRow);
     }
-    clearBulkUndo();
     saveDataToLocal(); closeTransactionModal(); renderAll(); switchTab('ledger');
 }
 
@@ -572,23 +564,31 @@ function deleteTransaction(idx) {
                 });
                 return;
             }
-            if (confirm(`Delete split line (${t.Merchant}, ${fmtCurrency(t.Amount)})?`)) {
-                db.transactions.splice(idx, 1);
-                cleanupSplitGroupIfSingleton(t.Split_Group_ID);
-                bulkSelectedIds.clear();
-                clearBulkUndo();
-                saveDataToLocal(); renderAll();
-            }
+            pushUndoSnapshot(`Deleted split line "${t.Merchant}" (${fmtCurrency(t.Amount)})`);
+            pushRecentlyDeleted(
+                'transaction',
+                `${t.Merchant || 'Split Line'} (${fmtCurrency(t.Amount)})`,
+                `${t.Date || t.Month || ''} • ${t.Account_ID || ''} • ID: ${t.Txn_ID}`,
+                { transaction: t, split_group: sg || null }
+            );
+            db.transactions.splice(idx, 1);
+            cleanupSplitGroupIfSingleton(t.Split_Group_ID);
+            bulkSelectedIds.clear();
+            saveDataToLocal(); renderAll();
             return;
         }
     }
 
-    if (confirm('Delete transaction?')) {
-        db.transactions.splice(idx, 1);
-        bulkSelectedIds.clear();
-        clearBulkUndo();
-        saveDataToLocal(); renderAll();
-    }
+    pushUndoSnapshot(`Deleted "${t.Merchant || 'Transaction'}" (${fmtCurrency(t.Amount)})`);
+    pushRecentlyDeleted(
+        'transaction',
+        `${t.Merchant || 'Transaction'} (${fmtCurrency(t.Amount)})`,
+        `${t.Date || t.Month || ''} • ${t.Account_ID || ''} • ID: ${t.Txn_ID}${t.Include !== '1' ? ' • Ignored' : ''}`,
+        { transaction: t, split_group: null }
+    );
+    db.transactions.splice(idx, 1);
+    bulkSelectedIds.clear();
+    saveDataToLocal(); renderAll();
 }
 
 // --- SPLIT REMEDIATION MODAL (3-PATH INTERCEPT FLOW) ---
@@ -657,18 +657,30 @@ function remediateAbsorbIntoSibling() {
     const absorbTxn = db.transactions.find(t => t.Txn_ID === absorbTxnId);
     if (!absorbTxn) return alert('Select a remaining split to absorb the delta.');
 
+    const targetTxn = db.transactions[ctx.targetTxnIdx];
+    const sg = getSplitGroup(ctx.splitGroupId);
+    pushUndoSnapshot(ctx.mode === 'delete'
+        ? `Deleted split line & absorbed delta (${targetTxn ? targetTxn.Merchant : ''})`
+        : `Edited split & absorbed delta (${targetTxn ? targetTxn.Merchant : ''})`);
+
     absorbTxn.Amount = fromCents(toCents(absorbTxn.Amount) + ctx.deltaCents);
 
     if (ctx.mode === 'delete') {
+        if (targetTxn) {
+            pushRecentlyDeleted(
+                'transaction',
+                `${targetTxn.Merchant || 'Split Line'} (${fmtCurrency(targetTxn.Amount)})`,
+                `${targetTxn.Date || targetTxn.Month || ''} • ${targetTxn.Account_ID || ''} • ID: ${targetTxn.Txn_ID}`,
+                { transaction: targetTxn, split_group: sg || null }
+            );
+        }
         db.transactions.splice(ctx.targetTxnIdx, 1);
         cleanupSplitGroupIfSingleton(ctx.splitGroupId);
     } else if (ctx.mode === 'edit' && ctx.pendingEdit) {
-        const target = db.transactions[ctx.targetTxnIdx];
-        Object.assign(target, ctx.pendingEdit);
+        Object.assign(targetTxn, ctx.pendingEdit);
     }
 
     bulkSelectedIds.clear();
-    clearBulkUndo();
     closeRemediationModal();
     saveDataToLocal();
     renderAll();
@@ -722,18 +734,29 @@ function remediateUpdateOriginalTotal() {
     const sg = getSplitGroup(ctx.splitGroupId);
     if (!sg) return closeRemediationModal();
 
+    const targetTxn = db.transactions[ctx.targetTxnIdx];
+    pushUndoSnapshot(ctx.mode === 'delete'
+        ? `Deleted split line & updated original total (${sg.Merchant || ''})`
+        : `Edited split & updated original total (${sg.Merchant || ''})`);
+
     sg.Original_Total = fromCents(ctx.newSumCents);
 
     if (ctx.mode === 'delete') {
+        if (targetTxn) {
+            pushRecentlyDeleted(
+                'transaction',
+                `${targetTxn.Merchant || 'Split Line'} (${fmtCurrency(targetTxn.Amount)})`,
+                `${targetTxn.Date || targetTxn.Month || ''} • ${targetTxn.Account_ID || ''} • ID: ${targetTxn.Txn_ID}`,
+                { transaction: targetTxn, split_group: sg || null }
+            );
+        }
         db.transactions.splice(ctx.targetTxnIdx, 1);
         cleanupSplitGroupIfSingleton(ctx.splitGroupId);
     } else if (ctx.mode === 'edit' && ctx.pendingEdit) {
-        const target = db.transactions[ctx.targetTxnIdx];
-        Object.assign(target, ctx.pendingEdit);
+        Object.assign(targetTxn, ctx.pendingEdit);
     }
 
     bulkSelectedIds.clear();
-    clearBulkUndo();
     closeRemediationModal();
     saveDataToLocal();
     renderAll();
@@ -950,6 +973,7 @@ function processSplitTransaction() {
 
     // Case 1: Editing an existing split group and reduced cleanly to 1 balanced line -> collapse to standard single transaction
     if (state.mode === 'group' && lines.length === 1) {
+        pushUndoSnapshot(`Collapsed split "${base.Merchant || 'Transaction'}" to single line`);
         const firstIdx = db.transactions.findIndex(t => t.Split_Group_ID === state.splitGroupId);
         const single = lines[0];
         const collapsedTxn = {
@@ -969,7 +993,6 @@ function processSplitTransaction() {
         db.split_groups = (db.split_groups || []).filter(sg => sg.Split_Group_ID !== state.splitGroupId);
 
         bulkSelectedIds.clear();
-        clearBulkUndo();
         saveDataToLocal(); closeSplitModal(); renderAll(); switchTab('ledger');
         return;
     }
@@ -977,6 +1000,8 @@ function processSplitTransaction() {
     if (lines.length < 2) {
         return alert('A split transaction requires at least 2 lines.');
     }
+
+    pushUndoSnapshot(`${state.mode === 'new' ? 'Split' : 'Updated split'} "${base.Merchant || 'Transaction'}" (${lines.length} lines)`);
 
     let sgId = state.splitGroupId;
     if (!sgId) {
@@ -1022,7 +1047,6 @@ function processSplitTransaction() {
     }
 
     bulkSelectedIds.clear();
-    clearBulkUndo();
     saveDataToLocal(); closeSplitModal(); renderAll(); switchTab('ledger');
 }
 
