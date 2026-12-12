@@ -1,13 +1,13 @@
 {
   "app": "KTBudget",
-  "version": "5.7.2",
+  "version": "5.7.3",
   "released": "2026-12-11",
   "storage_key": "ktbudget_data_v2",
   "version_touchpoints": [
     "version.json",
     "index.html"
   ],
-  "notes": "v5.7.2: Fixed Edit Transaction modal re-filling default Tax Withheld when reopening an existing transaction that was explicitly set to $0; upgraded YTD Tax Summary Missing Withholding nudges to scan all YTD months through the active Budget Month (catching missed withholding in prior catch-up months) and jump directly to the exact offending month in Transactions Ledger.",
+  "notes": "v5.7.3: Extended 12-Month Drill-Down modal and ledger jumps to Budget vs Actual YTD View (By Account) \u2014 added [12-Mo] buttons on Account header rows (showing monthly transaction counts, net activity, avg/txn, '\u270e Edit Account', and '\ud83d\udccb All in Ledger') and Category child rows (account-filtered drill-down with global target context), made non-zero YTD month cells directly clickable to jump into Transactions Ledger pre-filtered to Month + Account (+ Category/Group), and guarded synthetic UNASSIGNED_ACCT rows.",
   "files": {
     "version.json": {
       "role": "Release version metadata and codebase manifest (upload on Turn 1 of a new chat to plan edits without guessing files)."

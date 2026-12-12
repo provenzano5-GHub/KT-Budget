@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=5.7.2" />
+  <link rel="stylesheet" href="styles.css?v=5.7.3" />
 </head>
 <body class="min-h-screen flex flex-col">
 
@@ -27,7 +27,7 @@
           <div class="flex items-center gap-2.5 flex-wrap">
             <h1 class="text-xl font-extrabold tracking-tight text-white">KTBudget 5.0</h1>
             <span id="appVersionBadge" class="px-2.5 py-0.5 text-[11px] font-semibold rounded-full bg-indigo-950/90 text-indigo-300 border border-indigo-700/60">
-              Unified Relational Engine • v5.7.2
+              Unified Relational Engine • v5.7.3
             </span>
             <span id="localSandboxBadge" class="hidden px-2.5 py-0.5 text-[11px] font-extrabold rounded-full bg-amber-400 text-slate-950 border border-amber-300 shadow-sm" title="Running locally — browser storage here is separate from GitHub Pages">
               🧪 LOCAL SANDBOX
@@ -772,7 +772,7 @@
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
                 <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">App Version</div>
-                <div id="diagAppVersion" class="text-sm font-extrabold font-mono-num text-slate-900 mt-1">v5.7.2</div>
+                <div id="diagAppVersion" class="text-sm font-extrabold font-mono-num text-slate-900 mt-1">v5.7.3</div>
             </div>
             <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
                 <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Environment</div>
@@ -1072,12 +1072,14 @@
       <div class="flex justify-between items-start border-b border-slate-100 pb-3">
         <div class="flex-1 pr-3">
           <h3 id="drillDownTitle" class="text-base font-bold text-slate-900 mb-1">12-Month View</h3>
-          <div class="flex items-center gap-3 flex-wrap">
-            <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Budget: <span id="drillDownBudget" class="text-indigo-600 font-mono-num ml-0.5">$0.00</span></span>
+          <div class="flex items-center gap-2.5 flex-wrap">
+            <span id="drillDownBudgetWrap" class="text-[10px] font-bold text-slate-500 uppercase tracking-wider"><span id="drillDownBudgetLabel">Budget:</span> <span id="drillDownBudget" class="text-indigo-600 font-mono-num ml-0.5">$0.00</span></span>
             <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Average: <span id="drillDownAvg" class="text-emerald-600 font-mono-num ml-0.5">$0.00</span></span>
             <span id="drillDownTotalTargetWrap" class="hidden text-[10px] font-bold text-emerald-700 uppercase tracking-wider">Total Target: <span id="drillDownTotalTarget" class="font-mono-num ml-0.5">$0.00</span></span>
-            <button id="drillDownEditBudgetBtn" class="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold px-2.5 py-1 rounded transition ml-1 border border-indigo-100 text-[10px]">✎ Adjust Target</button>
+            <button id="drillDownEditBudgetBtn" class="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold px-2.5 py-1 rounded transition border border-indigo-100 text-[10px]">✎ Adjust Target</button>
+            <button id="drillDownLedgerBtn" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold px-2.5 py-1 rounded transition border border-slate-200 text-[10px]">📋 All in Ledger</button>
           </div>
+          <div id="drillDownAccountBadge" class="hidden mt-1.5 px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-[10px] font-semibold text-amber-900"></div>
           <div id="drillDownTaxReserveWrap" class="hidden mt-2 px-2.5 py-1.5 rounded-lg bg-indigo-50 border border-indigo-200 text-[11px] font-semibold text-indigo-950 flex flex-wrap items-center gap-3 font-mono-num">
             <span id="drillDownTaxSourceLabel" class="font-sans font-bold text-indigo-700"></span>
             <span>YTD Accrued: <strong id="drillDownTaxAccrued">$0.00</strong></span>
@@ -1095,9 +1097,9 @@
             <thead class="sticky top-0 bg-slate-100 z-10">
               <tr class="text-[10px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200">
                 <th class="py-3 px-4">Month</th>
-                <th class="py-3 px-4 text-right">Target</th>
-                <th class="py-3 px-4 text-right">Actual</th>
-                <th class="py-3 px-4 text-right">Variance</th>
+                <th id="drillDownCol2Head" class="py-3 px-4 text-right">Target</th>
+                <th id="drillDownCol3Head" class="py-3 px-4 text-right">Actual</th>
+                <th id="drillDownCol4Head" class="py-3 px-4 text-right">Variance</th>
               </tr>
             </thead>
             <tbody id="drillDownTableBody" class="divide-y divide-slate-100 text-xs"></tbody>
@@ -1642,14 +1644,14 @@
   </div>
 
   <!-- SCRIPT ENGINE -->
-  <!-- MODULAR SCRIPT ENGINE v5.7.2 (Classic scripts: GitHub Pages + local file:// compatible) -->
-  <script>window.APP_VERSION = '5.7.2'; window.__ktLoadErrors = []; window.__ktModuleStatus = { ok: false, missing: [], expected: 6, loaded: 0 };</script>
-  <script src="js/state-storage.js?v=5.7.2" onerror="window.__ktLoadErrors.push('js/state-storage.js')"></script>
-  <script src="js/ui-core.js?v=5.7.2" onerror="window.__ktLoadErrors.push('js/ui-core.js')"></script>
-  <script src="js/bva-views.js?v=5.7.2" onerror="window.__ktLoadErrors.push('js/bva-views.js')"></script>
-  <script src="js/ledger.js?v=5.7.2" onerror="window.__ktLoadErrors.push('js/ledger.js')"></script>
-  <script src="js/canvas-structure.js?v=5.7.2" onerror="window.__ktLoadErrors.push('js/canvas-structure.js')"></script>
-  <script src="js/importer.js?v=5.7.2" onerror="window.__ktLoadErrors.push('js/importer.js')"></script>
+  <!-- MODULAR SCRIPT ENGINE v5.7.3 (Classic scripts: GitHub Pages + local file:// compatible) -->
+  <script>window.APP_VERSION = '5.7.3'; window.__ktLoadErrors = []; window.__ktModuleStatus = { ok: false, missing: [], expected: 6, loaded: 0 };</script>
+  <script src="js/state-storage.js?v=5.7.3" onerror="window.__ktLoadErrors.push('js/state-storage.js')"></script>
+  <script src="js/ui-core.js?v=5.7.3" onerror="window.__ktLoadErrors.push('js/ui-core.js')"></script>
+  <script src="js/bva-views.js?v=5.7.3" onerror="window.__ktLoadErrors.push('js/bva-views.js')"></script>
+  <script src="js/ledger.js?v=5.7.3" onerror="window.__ktLoadErrors.push('js/ledger.js')"></script>
+  <script src="js/canvas-structure.js?v=5.7.3" onerror="window.__ktLoadErrors.push('js/canvas-structure.js')"></script>
+  <script src="js/importer.js?v=5.7.3" onerror="window.__ktLoadErrors.push('js/importer.js')"></script>
   <script>
     (function verifyKtModules() {
       var checks = [

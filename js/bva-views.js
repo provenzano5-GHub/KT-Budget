@@ -648,7 +648,7 @@ function setBvaViewMode(mode) {
     : 'px-3 py-1.5 rounded-md text-xs font-bold transition text-slate-600 hover:text-slate-900';
 
   document.getElementById('bvaSubtitle').textContent = isYtd
-    ? '12-Month YTD View by Account & Category. Hover over any Category to see its Group::Category mapping. Click any column header to sort.'
+    ? '12-Month YTD View by Account & Category. Click [12-Mo] for a vertical breakdown or click any month amount to jump directly to Transactions Ledger.'
     : 'Group rows dynamically show the higher of the explicit Group budget or the sum of its Category targets. Click any column header to sort.';
 
   renderBudgetTable();
@@ -1331,6 +1331,13 @@ function renderBvaYtdTable() {
       const impactBadge = r.Impact === 'business' ? `<span class="ml-1.5 text-[9px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-1 py-0.2 rounded">biz</span>` : '';
       const goalBadge = r.IsGoalGroup ? `<span class="inline-block mr-1 px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[9px] font-extrabold uppercase tracking-wider">🎯 Goal</span>` : '';
 
+      const realAcctId = r.Account_ID === 'UNASSIGNED_ACCT' ? '' : (r.Account_ID || '');
+      const rowScope = r.Category_ID ? 'Category' : 'Group';
+      const rowRefId = r.Category_ID || r.Group_ID;
+      const safeRowRef = String(rowRefId || '').replace(/'/g, "\'");
+      const safeRealAcct = String(realAcctId).replace(/'/g, "\'");
+      const safeRowTitle = (realAcctId ? `${r.AccountName} • ${r.CategoryName}` : r.CategoryName).replace(/'/g, "\'");
+
       let monthCells = '';
       for (let m = 1; m <= 12; m++) {
         const mVal = r[`M_${m}`];
@@ -1338,16 +1345,23 @@ function renderBvaYtdTable() {
         totMonths[m] += mVal;
         const monthStr = `${currYear}-${String(m).padStart(2, '0')}`;
         const isSel = monthStr === appState.selectedMonth;
+        const isClickable = Math.abs(mVal) > 0.004 && Boolean(rowRefId);
         const cellColor = mVal === 0 ? 'text-slate-300' : (mVal < 0 ? 'text-emerald-600 font-semibold' : 'text-slate-800');
-        monthCells += `<td class="py-2 px-2.5 text-right font-mono-num ${cellColor} ${isSel ? 'bg-indigo-50/40 font-bold' : ''}" title="${r.CategoryName.replace(/"/g, '&quot;')} • ${monthNames[m - 1]} ${currYear}: ${fmtCurrency(mVal)}">${mVal === 0 ? '-' : fmtCurrency(mVal)}</td>`;
+        const clickAttr = isClickable ? `onclick="jumpToLedger('${monthStr}', '${rowScope}', '${safeRowRef}', '${safeRealAcct}')"` : '';
+        const hoverCls = isClickable ? 'cursor-pointer hover:bg-indigo-100/70 hover:underline transition' : '';
+        const tipSuffix = isClickable ? ' — Click to inspect in Ledger' : '';
+        monthCells += `<td ${clickAttr} class="py-2 px-2.5 text-right font-mono-num ${cellColor} ${isSel ? 'bg-indigo-50/40 font-bold' : ''} ${hoverCls}" title="${r.CategoryName.replace(/"/g, '&quot;')} • ${monthNames[m - 1]} ${currYear}: ${fmtCurrency(mVal)}${tipSuffix}">${mVal === 0 ? '-' : fmtCurrency(mVal)}</td>`;
       }
 
       const rowBgClass = r.IsGoalGroup ? 'bg-emerald-50/20 hover:bg-emerald-50/60' : 'hover:bg-slate-50';
       const stickyFirstBg = r.IsGoalGroup ? 'bg-emerald-50' : 'bg-white';
+      const rowDrillBtn = rowRefId
+        ? `<button type="button" onclick="openDrillDown('${rowScope}', '${safeRowRef}', '${safeRowTitle}', '${safeRealAcct}')" class="ml-2 px-1.5 py-0.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded text-[9px] font-bold transition" title="Open 12-Month Breakdown">[12-Mo]</button>`
+        : '';
       return `
             <tr class="${rowBgClass}">
               <td class="py-2 pl-8 pr-3 text-slate-700 font-medium text-[11px] whitespace-nowrap ${stickyFirstBg}">
-                ${priorityBadge}${goalBadge}<span title="${escapedHover}" class="cursor-help border-b border-dotted border-slate-400 hover:text-indigo-700">${r.CategoryName}</span>${impactBadge}
+                ${priorityBadge}${goalBadge}<span title="${escapedHover}" class="cursor-help border-b border-dotted border-slate-400 hover:text-indigo-700">${r.CategoryName}</span>${impactBadge}${rowDrillBtn}
               </td>
               <td class="py-2 px-3 text-right font-mono-num text-slate-600" title="Monthly Target: ${fmtCurrency(r.MonthlyTarget)}">${fmtCurrency(r.MonthlyTarget)}</td>
               <td class="py-2 px-3 text-right font-mono-num font-bold text-indigo-700 bg-slate-50/60" title="YTD Actual (${currYear}): ${fmtCurrency(r.YtdActual)}">${fmtCurrency(r.YtdActual)}</td>
@@ -1356,22 +1370,33 @@ function renderBvaYtdTable() {
           `;
     }).join('');
 
+    const isRealAcct = grp.Account_ID && grp.Account_ID !== 'UNASSIGNED_ACCT';
+    const safeGrpAcctId = String(grp.Account_ID || '').replace(/'/g, "\'");
+    const safeGrpAcctName = String(grp.AccountName || '').replace(/'/g, "\'");
+
     let acctMonthCells = '';
     for (let m = 1; m <= 12; m++) {
       const mSum = acctMonthSums[m];
       const monthStr = `${currYear}-${String(m).padStart(2, '0')}`;
       const isSel = monthStr === appState.selectedMonth;
-      acctMonthCells += `<td class="py-3 px-2.5 text-right font-mono-num ${mSum === 0 ? 'text-slate-400' : 'text-slate-900'} ${isSel ? 'bg-indigo-100/50 text-indigo-950' : ''}" title="${grp.AccountName.replace(/"/g, '&quot;')} • ${monthNames[m - 1]} ${currYear}: ${fmtCurrency(mSum)}">${fmtCurrency(mSum)}</td>`;
+      const isClickable = isRealAcct && Math.abs(mSum) > 0.004;
+      const clickAttr = isClickable ? `onclick="jumpToLedger('${monthStr}', 'Account', '${safeGrpAcctId}', '${safeGrpAcctId}')"` : '';
+      const hoverCls = isClickable ? 'cursor-pointer hover:bg-indigo-200/70 hover:underline transition' : '';
+      const tipSuffix = isClickable ? ' — Click to inspect account transactions in Ledger' : '';
+      acctMonthCells += `<td ${clickAttr} class="py-3 px-2.5 text-right font-mono-num ${mSum === 0 ? 'text-slate-400' : 'text-slate-900'} ${isSel ? 'bg-indigo-100/50 text-indigo-950' : ''} ${hoverCls}" title="${grp.AccountName.replace(/"/g, '&quot;')} • ${monthNames[m - 1]} ${currYear}: ${fmtCurrency(mSum)}${tipSuffix}">${fmtCurrency(mSum)}</td>`;
     }
 
     const typeBadge = grp.AccountType
       ? `<span class="ml-2 text-[9px] font-semibold px-1.5 py-0.5 rounded bg-slate-200 text-slate-600">${grp.AccountType}</span>`
       : '';
+    const acctDrillBtn = isRealAcct
+      ? `<button type="button" onclick="openDrillDown('Account', '${safeGrpAcctId}', '${safeGrpAcctName}', '${safeGrpAcctId}')" class="ml-2 px-2 py-0.5 bg-slate-200 hover:bg-indigo-100 hover:text-indigo-800 text-slate-700 rounded text-[10px] font-bold normal-case tracking-normal transition" title="Open 12-Month Account Activity">[12-Mo]</button>`
+      : '';
 
     const acctHeaderHtml = `
           <tr class="bg-slate-100 font-bold text-slate-900 border-t-2 border-slate-300">
             <td class="py-3 pl-4 pr-3 uppercase tracking-wide text-xs whitespace-nowrap bg-slate-100">
-              ${grp.AccountName}${typeBadge}
+              ${grp.AccountName}${typeBadge}${acctDrillBtn}
             </td>
             <td class="py-3 px-3 text-right font-mono-num" title="Account Monthly Target Sum: ${fmtCurrency(acctTargetSum)}">${fmtCurrency(acctTargetSum)}</td>
             <td class="py-3 px-3 text-right font-mono-num text-indigo-900 bg-slate-200/50" title="Account YTD Actual: ${fmtCurrency(acctYtdSum)}">${fmtCurrency(acctYtdSum)}</td>
@@ -1422,23 +1447,30 @@ function formatDrillDownVariance(grpClass, goalMode, target, actual, isMuted = f
     return { text: fmtCurrency(variance, true), cls };
 }
 
-function openDrillDown(scope, refId, displayName) {
-    document.getElementById('drillDownTitle').textContent = `12-Month Trend: ${displayName}`;
+function openDrillDown(scope, refId, displayName, accountId = '') {
+    const isAcctScope = scope === 'Account';
+    const filterAcctId = (accountId && accountId !== 'UNASSIGNED_ACCT') ? accountId : (isAcctScope && refId !== 'UNASSIGNED_ACCT' ? refId : '');
+    const safeRefId = String(refId || '').replace(/'/g, "\'");
+    const safeFilterAcct = String(filterAcctId).replace(/'/g, "\'");
+
+    document.getElementById('drillDownTitle').textContent = isAcctScope
+        ? `12-Month Account Activity: ${displayName}`
+        : `12-Month Trend: ${displayName}`;
     const [currYear, selMonthStr] = appState.selectedMonth.split('-');
     const selMonthNum = parseInt(selMonthStr, 10) || 1;
     const monthNamesShort = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     const selMonthShort = monthNamesShort[Math.max(0, Math.min(11, selMonthNum - 1))] || selMonthStr;
 
-    // Resolve parent group to determine explicit Class & Goal Mode
-    let parentGrp = null;
-    if (scope === 'Group') {
-        parentGrp = db.groups.find(g => g.Group_ID === refId) || null;
-    } else {
-        const gc = db.group_category.find(x => x.Category_ID === refId);
-        if (gc) parentGrp = db.groups.find(g => g.Group_ID === gc.Group_ID) || null;
-    }
-    const grpClass = getGroupClass(parentGrp);
-    const goalMode = parentGrp && parentGrp.Goal === 'Yes' ? getGroupGoalMode(parentGrp) : '';
+    const col2Head = document.getElementById('drillDownCol2Head');
+    const col3Head = document.getElementById('drillDownCol3Head');
+    const col4Head = document.getElementById('drillDownCol4Head');
+    const budgetLbl = document.getElementById('drillDownBudgetLabel');
+    const acctBadgeEl = document.getElementById('drillDownAccountBadge');
+
+    if (col2Head) col2Head.textContent = isAcctScope ? 'Txns' : 'Target';
+    if (col3Head) col3Head.textContent = isAcctScope ? 'Activity' : 'Actual';
+    if (col4Head) col4Head.textContent = isAcctScope ? 'Avg / Txn' : 'Variance';
+    if (budgetLbl) budgetLbl.textContent = isAcctScope ? 'Balance:' : 'Budget:';
 
     // Determine latest posted month in currYear across the ledger so earlier-month views don't falsely mark posted months as Proj
     let latestLedgerMonth = '';
@@ -1451,12 +1483,119 @@ function openDrillDown(scope, refId, displayName) {
     const effectivePostedCutoff = latestLedgerMonth;
 
     let html = '';
-    let totalTarget = 0, totalActual = 0;
-    let ytdTarget = 0, ytdActual = 0;
-    let currentMonthBudget = 0;
     let sumForAverage = 0;
     let monthsWithDataCount = 0;
     let hasProjMonths = false;
+
+    if (isAcctScope) {
+        let ytdTxns = 0, ytdActual = 0;
+        let totalTxns = 0, totalActual = 0;
+
+        for (let m = 1; m <= 12; m++) {
+            const monthStr = `${currYear}-${m.toString().padStart(2, '0')}`;
+            const monthTxns = db.transactions.filter(t => t.Include === '1' && t.Month === monthStr && t.Account_ID === refId);
+            const txnCount = monthTxns.length;
+            const actual = monthTxns.reduce((s, t) => s + (Number(t.Amount) || 0), 0);
+            const avgPerTxn = txnCount > 0 ? (actual / txnCount) : 0;
+
+            const isProj = monthStr > effectivePostedCutoff && txnCount === 0;
+            const isLaterPosted = monthStr > appState.selectedMonth && !isProj;
+            const isCurrent = monthStr === appState.selectedMonth;
+            if (isProj) hasProjMonths = true;
+
+            if (!isProj) {
+                sumForAverage += actual;
+                monthsWithDataCount++;
+            }
+            if (monthStr <= appState.selectedMonth) {
+                ytdTxns += txnCount;
+                ytdActual += actual;
+            }
+            totalTxns += txnCount;
+            totalActual += actual;
+
+            const rowClass = isProj
+                ? 'opacity-65 bg-slate-50'
+                : (isCurrent ? 'bg-indigo-50/70 font-semibold' : (isLaterPosted ? 'bg-slate-50/40' : ''));
+            const monthTag = isProj
+                ? '<span class="text-[9px] uppercase tracking-wide text-slate-400 ml-1">Proj</span>'
+                : (isLaterPosted ? '<span class="text-[9px] uppercase tracking-wide text-indigo-400 ml-1" title="Posted month after your selected Budget Month">Posted</span>' : '');
+
+            html += `<tr onclick="jumpToLedger('${monthStr}', 'Account', '${safeRefId}', '${safeRefId}')" class="border-b border-slate-100 ${rowClass} hover:bg-indigo-50 cursor-pointer transition" title="Click to view ${displayName.replace(/"/g, '&quot;')} transactions for ${monthStr}">
+                    <td class="py-2.5 px-4">${monthStr} ${monthTag}</td>
+                    <td class="py-2.5 px-4 text-right font-mono-num ${txnCount === 0 ? 'text-slate-400' : 'text-slate-700'}">${txnCount} txn${txnCount === 1 ? '' : 's'}</td>
+                    <td class="py-2.5 px-4 text-right font-mono-num text-slate-800 ${isCurrent ? 'font-bold' : ''}">${fmtCurrency(actual)}</td>
+                    <td class="py-2.5 px-4 text-right font-mono-num text-slate-500">${txnCount > 0 ? fmtCurrency(avgPerTxn) : '—'}</td>
+                </tr>`;
+        }
+
+        const ytdAvgTxn = ytdTxns > 0 ? fmtCurrency(ytdActual / ytdTxns) : '—';
+        const yrAvgTxn = totalTxns > 0 ? fmtCurrency(totalActual / totalTxns) : '—';
+
+        html += `<tr class="bg-indigo-50/70 font-bold border-t-2 border-indigo-200">
+                <td class="py-2.5 px-4 uppercase text-[10px] tracking-widest text-indigo-800">YTD (Jan–${selMonthShort})</td>
+                <td class="py-2.5 px-4 text-right font-mono-num text-slate-900">${ytdTxns} txns</td>
+                <td class="py-2.5 px-4 text-right font-mono-num text-slate-900">${fmtCurrency(ytdActual)}</td>
+                <td class="py-2.5 px-4 text-right font-mono-num text-slate-600">${ytdAvgTxn}</td>
+            </tr>`;
+        html += `<tr class="bg-slate-100 font-bold border-t border-slate-300">
+                <td class="py-2.5 px-4 uppercase text-[10px] tracking-widest text-slate-500">Full Year (12-Mo)${hasProjMonths ? ' <span class="text-[9px] font-normal normal-case text-slate-400">(incl. Proj)</span>' : ''}</td>
+                <td class="py-2.5 px-4 text-right font-mono-num">${totalTxns} txns</td>
+                <td class="py-2.5 px-4 text-right font-mono-num">${fmtCurrency(totalActual)}</td>
+                <td class="py-2.5 px-4 text-right font-mono-num text-slate-600">${yrAvgTxn}</td>
+            </tr>`;
+
+        const accIdx = db.accounts.findIndex(a => a.Account_ID === refId);
+        const accObj = accIdx >= 0 ? db.accounts[accIdx] : null;
+        document.getElementById('drillDownBudget').textContent = accObj ? fmtCurrency(accObj.Balance) : '—';
+        const avgActual = monthsWithDataCount > 0 ? (sumForAverage / monthsWithDataCount) : 0;
+        const ddAvgEl = document.getElementById('drillDownAvg');
+        ddAvgEl.textContent = fmtCurrency(avgActual);
+        ddAvgEl.title = `Average monthly activity across ${monthsWithDataCount} posted month${monthsWithDataCount === 1 ? '' : 's'} in ${currYear}`;
+
+        if (acctBadgeEl) acctBadgeEl.classList.add('hidden');
+        document.getElementById('drillDownTotalTargetWrap')?.classList.add('hidden');
+        document.getElementById('drillDownNotesBox')?.classList.add('hidden');
+        document.getElementById('drillDownTaxReserveWrap')?.classList.add('hidden');
+
+        const editBtn = document.getElementById('drillDownEditBudgetBtn');
+        if (editBtn) {
+            if (accIdx >= 0) {
+                editBtn.textContent = '✎ Edit Account';
+                editBtn.classList.remove('hidden');
+                editBtn.onclick = function() {
+                    closeDrillDown();
+                    openAccountModal(accIdx);
+                };
+            } else {
+                editBtn.classList.add('hidden');
+            }
+        }
+        const ledgerBtn = document.getElementById('drillDownLedgerBtn');
+        if (ledgerBtn) {
+            ledgerBtn.onclick = function() { jumpToLedger('', 'Account', refId, refId); };
+        }
+
+        document.getElementById('drillDownTableBody').innerHTML = html;
+        document.getElementById('drillDownModal').classList.remove('hidden');
+        document.getElementById('drillDownModal').classList.add('flex');
+        return;
+    }
+
+    // Resolve parent group to determine explicit Class & Goal Mode
+    let parentGrp = null;
+    if (scope === 'Group') {
+        parentGrp = db.groups.find(g => g.Group_ID === refId) || null;
+    } else {
+        const gc = db.group_category.find(x => x.Category_ID === refId);
+        if (gc) parentGrp = db.groups.find(g => g.Group_ID === gc.Group_ID) || null;
+    }
+    const grpClass = getGroupClass(parentGrp);
+    const goalMode = parentGrp && parentGrp.Goal === 'Yes' ? getGroupGoalMode(parentGrp) : '';
+
+    let totalTarget = 0, totalActual = 0;
+    let ytdTarget = 0, ytdActual = 0;
+    let currentMonthBudget = 0;
     
     for(let m = 1; m <= 12; m++) {
         const monthStr = `${currYear}-${m.toString().padStart(2, '0')}`;
@@ -1477,11 +1616,11 @@ function openDrillDown(scope, refId, displayName) {
             target = Math.max(grpTarget, childrenTargetsTotal);
 
             const catIds = groupGc.map(x => x.Category_ID);
-            actual = db.transactions.filter(t => t.Include === '1' && t.Month === monthStr && (t.Group_ID === refId || (t.Category_ID && catIds.includes(t.Category_ID)))).reduce((s,t) => s + (Number(t.Amount)||0), 0);
+            actual = db.transactions.filter(t => t.Include === '1' && t.Month === monthStr && (!filterAcctId || t.Account_ID === filterAcctId) && (t.Group_ID === refId || (t.Category_ID && catIds.includes(t.Category_ID)))).reduce((s,t) => s + (Number(t.Amount)||0), 0);
         } else {
             const bg = getEffectiveBudgetRule(refId, monthStr);
             target = getMonthlyTargetCalculation(bg, monthStr);
-            actual = db.transactions.filter(t => t.Include === '1' && t.Category_ID === refId && t.Month === monthStr).reduce((s,t) => s + (Number(t.Amount)||0), 0);
+            actual = db.transactions.filter(t => t.Include === '1' && t.Category_ID === refId && t.Month === monthStr && (!filterAcctId || t.Account_ID === filterAcctId)).reduce((s,t) => s + (Number(t.Amount)||0), 0);
         }
         
         if (monthStr === appState.selectedMonth) {
@@ -1513,7 +1652,7 @@ function openDrillDown(scope, refId, displayName) {
             ? '<span class="text-[9px] uppercase tracking-wide text-slate-400 ml-1">Proj</span>'
             : (isLaterPosted ? '<span class="text-[9px] uppercase tracking-wide text-indigo-400 ml-1" title="Posted month after your selected Budget Month">Posted</span>' : '');
         
-        html += `<tr onclick="jumpToLedger('${monthStr}', '${scope}', '${refId}')" class="border-b border-slate-100 ${rowClass} hover:bg-indigo-50 cursor-pointer transition" title="Click to view ledger for this month">
+        html += `<tr onclick="jumpToLedger('${monthStr}', '${scope}', '${safeRefId}', '${safeFilterAcct}')" class="border-b border-slate-100 ${rowClass} hover:bg-indigo-50 cursor-pointer transition" title="Click to view ledger for this month">
                 <td class="py-2.5 px-4">${monthStr} ${monthTag}</td>
                 <td class="py-2.5 px-4 text-right font-mono-num text-slate-800">${fmtCurrency(target)}</td>
                 <td class="py-2.5 px-4 text-right font-mono-num text-slate-800 ${isCurrent ? 'font-bold' : ''}">${fmtCurrency(actual)}</td>
@@ -1542,6 +1681,17 @@ function openDrillDown(scope, refId, displayName) {
     const ddAvgEl = document.getElementById('drillDownAvg');
     ddAvgEl.textContent = fmtCurrency(avgActual);
     ddAvgEl.title = `Average across ${monthsWithDataCount} posted month${monthsWithDataCount === 1 ? '' : 's'} in ${currYear}`;
+
+    if (acctBadgeEl) {
+        if (filterAcctId) {
+            const accObj = db.accounts.find(a => a.Account_ID === filterAcctId);
+            const accLabel = accObj ? accObj.Name : filterAcctId;
+            acctBadgeEl.textContent = `Filtered to account: ${accLabel} (Target column reflects the global budget across all accounts)`;
+            acctBadgeEl.classList.remove('hidden');
+        } else {
+            acctBadgeEl.classList.add('hidden');
+        }
+    }
 
     const ddTotWrap = document.getElementById('drillDownTotalTargetWrap');
     const ddTotEl = document.getElementById('drillDownTotalTarget');
@@ -1601,25 +1751,35 @@ function openDrillDown(scope, refId, displayName) {
         }
     }
 
+    const editBtn = document.getElementById('drillDownEditBudgetBtn');
+    if (editBtn) {
+        editBtn.textContent = '✎ Adjust Target';
+        editBtn.classList.remove('hidden');
+        editBtn.onclick = function() {
+            closeDrillDown();
+            let isGoalContext = false;
+            if (scope === 'Group') {
+                const grp = db.groups.find(g => g.Group_ID === refId);
+                isGoalContext = Boolean(grp && grp.Goal === 'Yes');
+            } else {
+                const gc = db.group_category.find(x => x.Category_ID === refId);
+                const grp = gc ? db.groups.find(g => g.Group_ID === gc.Group_ID) : null;
+                isGoalContext = Boolean(grp && grp.Goal === 'Yes');
+            }
+            const activeRule = getEffectiveBudgetRule(refId, appState.selectedMonth);
+            const existingIdx = activeRule ? db.budgets.indexOf(activeRule) : db.budgets.findIndex(b => b.Target_Ref_ID === refId);
+            openBudgetModal(existingIdx, isGoalContext, `${scope}|${refId}`);
+        };
+    }
+
+    const ledgerBtn = document.getElementById('drillDownLedgerBtn');
+    if (ledgerBtn) {
+        ledgerBtn.onclick = function() { jumpToLedger('', scope, refId, filterAcctId); };
+    }
+
     document.getElementById('drillDownTableBody').innerHTML = html;
     document.getElementById('drillDownModal').classList.remove('hidden');
     document.getElementById('drillDownModal').classList.add('flex');
-
-    document.getElementById('drillDownEditBudgetBtn').onclick = function() {
-        closeDrillDown();
-        let isGoalContext = false;
-        if (scope === 'Group') {
-            const grp = db.groups.find(g => g.Group_ID === refId);
-            isGoalContext = Boolean(grp && grp.Goal === 'Yes');
-        } else {
-            const gc = db.group_category.find(x => x.Category_ID === refId);
-            const grp = gc ? db.groups.find(g => g.Group_ID === gc.Group_ID) : null;
-            isGoalContext = Boolean(grp && grp.Goal === 'Yes');
-        }
-        const activeRule = getEffectiveBudgetRule(refId, appState.selectedMonth);
-        const existingIdx = activeRule ? db.budgets.indexOf(activeRule) : db.budgets.findIndex(b => b.Target_Ref_ID === refId);
-        openBudgetModal(existingIdx, isGoalContext, `${scope}|${refId}`);
-    };
 }
 
 function closeDrillDown() {
@@ -1627,11 +1787,11 @@ function closeDrillDown() {
     document.getElementById('drillDownModal').classList.remove('flex');
 }
 
-function jumpToLedger(month, scope, refId) {
+function jumpToLedger(month, scope, refId, accountId = '') {
     closeDrillDown();
     
     const monthSelect = document.getElementById('filterMonth');
-    if (!Array.from(monthSelect.options).some(opt => opt.value === month)) {
+    if (month && !Array.from(monthSelect.options).some(opt => opt.value === month)) {
         monthSelect.innerHTML += `<option value="${month}">${month}</option>`;
     }
     
@@ -1640,11 +1800,20 @@ function jumpToLedger(month, scope, refId) {
     document.getElementById('filterGroup').value = '';
     document.getElementById('filterCategory').value = '';
     
-    document.getElementById('filterMonth').value = month;
-    if (scope === 'Group') {
-        document.getElementById('filterGroup').value = refId;
-    } else if (scope === 'Category') {
-        document.getElementById('filterCategory').value = refId;
+    document.getElementById('filterMonth').value = month || '';
+    const filterAcctId = (accountId && accountId !== 'UNASSIGNED_ACCT') ? accountId : '';
+    if (scope === 'Account') {
+        const targetAcct = (refId && refId !== 'UNASSIGNED_ACCT') ? refId : filterAcctId;
+        if (targetAcct) document.getElementById('filterAccount').value = targetAcct;
+    } else {
+        if (scope === 'Group') {
+            document.getElementById('filterGroup').value = refId;
+        } else if (scope === 'Category') {
+            document.getElementById('filterCategory').value = refId;
+        }
+        if (filterAcctId) {
+            document.getElementById('filterAccount').value = filterAcctId;
+        }
     }
     
     updateLedgerFilters();
