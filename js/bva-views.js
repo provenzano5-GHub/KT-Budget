@@ -867,7 +867,7 @@ function renderBudgetTable(autoExpandOnFilter = false) {
         const pctRules = catActiveRules.filter(isPctIncomeRule);
         const rate = Number(bg.Amount) || 0;
         const srcLabel = getPctIncomeSourceLabel(bg);
-        const hasNegSrc = pctRules.some(r => getSourceIncomeBreakdown(r, appState.selectedMonth).untaxedNet < -0.004 || hasNegativeSourceIncomeYtd(r, appState.selectedMonth));
+        const hasNegSrc = pctRules.some(r => getSourceIncomeActual(r, appState.selectedMonth) < -0.004 || hasNegativeSourceIncomeYtd(r, appState.selectedMonth));
         const ytdAccrued = pctRules.reduce((s, r) => s + getRuleYtdTargetPace(r, appState.selectedMonth), 0);
         const reserveDue = ytdAccrued - ytdActual;
         variance = target - actual;
@@ -1839,7 +1839,7 @@ function openDrillDown(scope, refId, displayName, accountId = '') {
                 : db.transactions.filter(t => t.Include === '1' && t.Category_ID === refId && t.Month && t.Month.startsWith(currYear) && t.Month <= appState.selectedMonth).reduce((s, t) => s + (Number(t.Amount) || 0), 0);
             const reserveDue = ytdAccrued - ytdPaid;
 
-            const hasNegSrc = hasNegativeSourceIncomeYtd(refRule, appState.selectedMonth);
+            const hasNegSrc = activePctRules.some(r => hasNegativeSourceIncomeYtd(r, appState.selectedMonth));
             document.getElementById('drillDownTaxSourceLabel').textContent = `💰 ${rate}% of ${srcLabel}${hasNegSrc ? ' (⚠ Neg. income detected)' : ''}`;
             document.getElementById('drillDownTaxAccrued').textContent = fmtCurrency(ytdAccrued);
             document.getElementById('drillDownTaxPaid').textContent = fmtCurrency(ytdPaid);

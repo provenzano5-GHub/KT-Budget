@@ -429,22 +429,25 @@ function getSourceIncomeBreakdown(item, calcMonthStr) {
 }
 
 function getSourceIncomeActual(item, calcMonthStr) {
-    // Excludes transactions with Tax_Withheld > 0 so already-withheld withdrawals (e.g. Vanguard/LPL) aren't double-reserved
-    return getSourceIncomeBreakdown(item, calcMonthStr).untaxedNet;
+    const bd = getSourceIncomeBreakdown(item, calcMonthStr);
+    // Category-level rules apply to totalNet (allowing top-up reserves on partially withheld income like 7.65% FICA + 14%);
+    // Group-level rules use untaxedNet to automatically skip already-withheld pensions/IRA withdrawals.
+    if (item && item.Source_Scope === 'Category') return bd.totalNet;
+    return bd.untaxedNet;
 }
 
 function hasNegativeSourceIncomeYtd(item, selectedMonthStr) {
     if (!item || !isPctIncomeRule(item) || !selectedMonthStr) return false;
     const [yr, moStr] = selectedMonthStr.split('-');
     const M = parseInt(moStr, 10) || 1;
-    let ytdUntaxed = 0;
+    let ytdNet = 0;
     for (let m = 1; m <= M; m++) {
         const mStr = `${yr}-${String(m).padStart(2, '0')}`;
-        const bd = getSourceIncomeBreakdown(item, mStr);
-        if (bd.untaxedNet < -0.004) return true;
-        ytdUntaxed += bd.untaxedNet;
+        const val = getSourceIncomeActual(item, mStr);
+        if (val < -0.004) return true;
+        ytdNet += val;
     }
-    return ytdUntaxed < -0.004;
+    return ytdNet < -0.004;
 }
 
 function getMonthlyTargetCalculation(item, calcMonthStr) {

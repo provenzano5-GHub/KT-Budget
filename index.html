@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=5.9.3" />
+  <link rel="stylesheet" href="styles.css?v=5.9.4" />
 </head>
 <body class="min-h-screen flex flex-col">
 
@@ -27,7 +27,7 @@
           <div class="flex items-center gap-2.5 flex-wrap">
             <h1 class="text-xl font-extrabold tracking-tight text-white">KTBudget 5.0</h1>
             <span id="appVersionBadge" class="px-2.5 py-0.5 text-[11px] font-semibold rounded-full bg-indigo-950/90 text-indigo-300 border border-indigo-700/60">
-              Unified Relational Engine • v5.9.3
+              Unified Relational Engine • v5.9.4
             </span>
             <span id="localSandboxBadge" class="hidden px-2.5 py-0.5 text-[11px] font-extrabold rounded-full bg-amber-400 text-slate-950 border border-amber-300 shadow-sm" title="Running locally — browser storage here is separate from GitHub Pages">
               🧪 LOCAL SANDBOX
@@ -263,7 +263,7 @@
           <div id="taxBreakdownWrap" class="bg-white rounded-lg border border-sky-200/80 overflow-hidden">
             <div class="px-3.5 py-2 bg-sky-50/70 border-b border-sky-100 flex items-center justify-between gap-2 flex-wrap">
               <span class="text-[11px] font-bold uppercase tracking-wider text-sky-900">YTD Income &amp; Tax Withholding Breakdown</span>
-              <span class="text-[10px] text-slate-500">Income rows with <code>Tax Withheld &gt; $0</code> are automatically excluded from <code>% of Income</code> accrual to avoid double-reserving.</span>
+              <span class="text-[10px] text-slate-500">Group-level <code>% of Income</code> rules auto-skip rows with <code>Tax Withheld &gt; $0</code>; Category-level rules include all net deposits (supporting top-up reserves).</span>
             </div>
             <div class="overflow-x-auto">
               <table class="w-full text-left border-collapse text-xs min-w-[680px]">
@@ -791,7 +791,7 @@
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
                 <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">App Version</div>
-                <div id="diagAppVersion" class="text-sm font-extrabold font-mono-num text-slate-900 mt-1">v5.9.3</div>
+                <div id="diagAppVersion" class="text-sm font-extrabold font-mono-num text-slate-900 mt-1">v5.9.4</div>
             </div>
             <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
                 <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Environment</div>
@@ -1493,7 +1493,7 @@
           <option value="" disabled selected>Select Income Source...</option>
         </select>
         <div id="budgSourceStatusPill" class="hidden text-[10px] font-semibold px-2 py-1 rounded"></div>
-        <p class="text-[10px] text-indigo-800/80 leading-snug">Calculates monthly target dynamically as <strong>Rate% &times; Untaxed Monthly Source Income</strong> (auto-skipping rows with <code>Tax Withheld &gt; $0</code>) and tracks <strong>YTD Accrued &minus; YTD Paid = Tax Reserve Due</strong>. Need different rates for multiple untaxed streams? Save the first source, then click <strong>+ Add Income Source</strong>.</p>
+        <p class="text-[10px] text-indigo-800/80 leading-snug">Calculates monthly target dynamically as <strong>Rate% &times; Monthly Source Income</strong> (Group sources auto-skip rows with <code>Tax Withheld &gt; $0</code>; Category sources include all net deposits so you can add top-up reserves like 7.65% FICA + 14%). Tracks <strong>YTD Accrued &minus; YTD Paid = Tax Reserve Due</strong>. Need different rates for multiple streams? Save the first source, then click <strong>+ Add Income Source</strong>.</p>
       </div>
       <div id="budgPctWarningBox" class="hidden bg-amber-50 border border-amber-300 rounded-lg p-3 text-[11px] text-amber-950 leading-snug">
         <strong class="text-amber-900">⚠ Check Target Scope:</strong> <span id="budgPctWarningText"></span>
@@ -1652,7 +1652,7 @@
             <li><strong>Different rates per stream:</strong> Pick a specific income category, save, then click <strong>+ Add Income Source</strong> to stack additional sources (e.g., 22% Pension + 20% Bank Dividends) inside the same reserve category. All configured sources appear in <strong>Configured Income Sources &amp; Rules</strong> at the bottom of the modal.</li>
           </ul>
           <p class="text-[11px] text-indigo-900/90 leading-relaxed">
-            <strong>Behavior:</strong> Automatically skips any income transaction that already has <code>Tax Withheld &gt; $0</code> so you never double-reserve.
+            <strong>Behavior:</strong> Group-level sources automatically skip rows with <code>Tax Withheld &gt; $0</code> so you never double-reserve. Category-level sources apply to all net deposits in that category — letting you stack a top-up reserve on partially withheld income (e.g., 7.65% FICA + 14% reserve, or 22% + 2% Roth conversion).
           </p>
         </div>
       </div>
@@ -1671,14 +1671,14 @@
   </div>
 
   <!-- SCRIPT ENGINE -->
-  <!-- MODULAR SCRIPT ENGINE v5.9.3 (Classic scripts: GitHub Pages + local file:// compatible) -->
-  <script>window.APP_VERSION = '5.9.3'; window.__ktLoadErrors = []; window.__ktModuleStatus = { ok: false, missing: [], expected: 6, loaded: 0 };</script>
-  <script src="js/state-storage.js?v=5.9.3" onerror="window.__ktLoadErrors.push('js/state-storage.js')"></script>
-  <script src="js/ui-core.js?v=5.9.3" onerror="window.__ktLoadErrors.push('js/ui-core.js')"></script>
-  <script src="js/bva-views.js?v=5.9.3" onerror="window.__ktLoadErrors.push('js/bva-views.js')"></script>
-  <script src="js/ledger.js?v=5.9.3" onerror="window.__ktLoadErrors.push('js/ledger.js')"></script>
-  <script src="js/canvas-structure.js?v=5.9.3" onerror="window.__ktLoadErrors.push('js/canvas-structure.js')"></script>
-  <script src="js/importer.js?v=5.9.3" onerror="window.__ktLoadErrors.push('js/importer.js')"></script>
+  <!-- MODULAR SCRIPT ENGINE v5.9.4 (Classic scripts: GitHub Pages + local file:// compatible) -->
+  <script>window.APP_VERSION = '5.9.4'; window.__ktLoadErrors = []; window.__ktModuleStatus = { ok: false, missing: [], expected: 6, loaded: 0 };</script>
+  <script src="js/state-storage.js?v=5.9.4" onerror="window.__ktLoadErrors.push('js/state-storage.js')"></script>
+  <script src="js/ui-core.js?v=5.9.4" onerror="window.__ktLoadErrors.push('js/ui-core.js')"></script>
+  <script src="js/bva-views.js?v=5.9.4" onerror="window.__ktLoadErrors.push('js/bva-views.js')"></script>
+  <script src="js/ledger.js?v=5.9.4" onerror="window.__ktLoadErrors.push('js/ledger.js')"></script>
+  <script src="js/canvas-structure.js?v=5.9.4" onerror="window.__ktLoadErrors.push('js/canvas-structure.js')"></script>
+  <script src="js/importer.js?v=5.9.4" onerror="window.__ktLoadErrors.push('js/importer.js')"></script>
   <script>
     (function verifyKtModules() {
       var checks = [
