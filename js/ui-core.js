@@ -249,17 +249,47 @@ function getPriorMonth(yyyy_mm) {
     return `${y}-${m.toString().padStart(2, '0')}`;
 }
 
-function getEffectiveBudgetRule(refId, monthStr) {
-    if (!refId) return null;
+function getEffectiveBudgetRules(refId, monthStr) {
+    if (!refId) return [];
     const matches = db.budgets.filter(b => {
         if (b.Target_Ref_ID !== refId) return false;
         if (b.Start_Month && monthStr < b.Start_Month) return false;
         if (b.Target_Month && monthStr > b.Target_Month) return false;
         return true;
     });
-    if (matches.length === 0) return null;
-    if (matches.length === 1) return matches[0];
-    return matches.sort((a, b) => (b.Start_Month || '').localeCompare(a.Start_Month || ''))[0];
+    if (matches.length <= 1) return matches;
+
+    // If all matching rules are pct_income, allow one active rule per unique Source_Scope|Source_Ref_ID
+    const pctMatches = matches.filter(isPctIncomeRule);
+    if (pctMatches.length === matches.length) {
+        const bySource = new Map();
+        pctMatches.forEach(b => {
+            const key = `${b.Source_Scope || ''}|${b.Source_Ref_ID || ''}`;
+            const existing = bySource.get(key);
+            if (!existing || (b.Start_Month || '').localeCompare(existing.Start_Month || '') > 0) {
+                bySource.set(key, b);
+            }
+        });
+        return Array.from(bySource.values());
+    }
+
+    const latest = matches.sort((a, b) => (b.Start_Month || '').localeCompare(a.Start_Month || ''))[0];
+    return latest ? [latest] : [];
+}
+
+function getEffectiveBudgetRule(refId, monthStr) {
+    const rules = getEffectiveBudgetRules(refId, monthStr);
+    return rules.length > 0 ? rules[0] : null;
+}
+
+function getEffectiveMonthlyTarget(refId, monthStr) {
+    const rules = getEffectiveBudgetRules(refId, monthStr);
+    return rules.reduce((sum, r) => sum + getMonthlyTargetCalculation(r, monthStr), 0);
+}
+
+function getEffectiveYtdTargetPace(refId, selectedMonthStr) {
+    const rules = getEffectiveBudgetRules(refId, selectedMonthStr);
+    return rules.reduce((sum, r) => sum + getRuleYtdTargetPace(r, selectedMonthStr), 0);
 }
 
 function getBudgetRuleHistory(refId) {
@@ -445,11 +475,13 @@ function getRuleYtdTargetPace(item, selectedMonthStr) {
     const [yr, moStr] = selectedMonthStr.split('-');
     const M = parseInt(moStr, 10) || 1;
     if (isPctIncomeRule(item)) {
+        const srcKey = `${item.Source_Scope || ''}|${item.Source_Ref_ID || ''}`;
         let sum = 0;
         for (let m = 1; m <= M; m++) {
             const mStr = `${yr}-${String(m).padStart(2, '0')}`;
-            const ruleForMo = getEffectiveBudgetRule(item.Target_Ref_ID, mStr);
-            sum += getMonthlyTargetCalculation(ruleForMo, mStr);
+            const activeForMo = getEffectiveBudgetRules(item.Target_Ref_ID, mStr);
+            const matched = activeForMo.find(r => isPctIncomeRule(r) && `${r.Source_Scope || ''}|${r.Source_Ref_ID || ''}` === srcKey);
+            sum += getMonthlyTargetCalculation(matched || null, mStr);
         }
         return sum;
     }

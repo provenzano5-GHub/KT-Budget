@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=5.9.1" />
+  <link rel="stylesheet" href="styles.css?v=5.9.3" />
 </head>
 <body class="min-h-screen flex flex-col">
 
@@ -27,7 +27,7 @@
           <div class="flex items-center gap-2.5 flex-wrap">
             <h1 class="text-xl font-extrabold tracking-tight text-white">KTBudget 5.0</h1>
             <span id="appVersionBadge" class="px-2.5 py-0.5 text-[11px] font-semibold rounded-full bg-indigo-950/90 text-indigo-300 border border-indigo-700/60">
-              Unified Relational Engine • v5.9.1
+              Unified Relational Engine • v5.9.3
             </span>
             <span id="localSandboxBadge" class="hidden px-2.5 py-0.5 text-[11px] font-extrabold rounded-full bg-amber-400 text-slate-950 border border-amber-300 shadow-sm" title="Running locally — browser storage here is separate from GitHub Pages">
               🧪 LOCAL SANDBOX
@@ -791,7 +791,7 @@
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
                 <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">App Version</div>
-                <div id="diagAppVersion" class="text-sm font-extrabold font-mono-num text-slate-900 mt-1">v5.9.1</div>
+                <div id="diagAppVersion" class="text-sm font-extrabold font-mono-num text-slate-900 mt-1">v5.9.3</div>
             </div>
             <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
                 <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Environment</div>
@@ -1222,13 +1222,13 @@
         </div>
         <div class="grid grid-cols-2 gap-2">
           <select id="newCatDefaultWithholdingMode" onchange="updateCategoryDefaultWithholdingInputs()" class="w-full border border-sky-200 bg-white rounded px-2 py-1.5 text-xs font-semibold text-slate-800">
-            <option value="none">None</option>
-            <option value="fixed">Fixed $</option>
-            <option value="percent">Estimated %</option>
+            <option value="none">Path B - None taken</option>
+            <option value="fixed">Path A - Fixed $</option>
+            <option value="percent">Path A - Estimated %</option>
           </select>
           <input id="newCatDefaultWithholdingValue" type="number" step="0.01" min="0" placeholder="0.00" disabled class="w-full border border-sky-200 bg-slate-100 rounded px-2.5 py-1.5 text-xs font-mono-num opacity-60 cursor-not-allowed" />
         </div>
-        <p id="catDefaultWithholdingHint" class="text-[10px] text-sky-900/80 leading-snug">Auto-fills Tax Withheld ($) on new transactions and CSV/AI imports when not explicitly provided.</p>
+        <p id="catDefaultWithholdingHint" class="text-[10px] text-sky-900/80 leading-snug">Use Path B when the payer does not withhold taxes — set up a % of Income (Estimated Tax Reserve) rule in Budget Canvas &amp; Goals instead.</p>
         <div id="catWithholdingBackfillRow" class="hidden pt-2 border-t border-sky-200/80 space-y-1.5">
           <label class="text-[10px] text-sky-900 font-bold uppercase block">Apply to existing transactions from:</label>
           <div class="flex items-center gap-2">
@@ -1485,11 +1485,15 @@
       <p id="newBudgDateHelp" class="text-[10px] text-slate-400 leading-tight">Leave End Month blank for continuous monthly/annual budgets. Required when spreading a Target Month goal across a date range.</p>
 
       <div id="budgIncomeSourceBox" class="hidden bg-indigo-50/60 border border-indigo-200 rounded-lg p-3 space-y-1.5">
-        <label class="text-[10px] text-indigo-800 font-bold uppercase">Source Income Group or Category</label>
-        <select id="newBudgSourceScope" onchange="updateBudgetPctWarning()" class="w-full border border-indigo-200 bg-white rounded px-2.5 py-2 text-xs">
+        <div class="flex items-center justify-between gap-2">
+          <label class="text-[10px] text-indigo-800 font-bold uppercase">Source Income Group or Category</label>
+          <button id="addBudgIncomeSourceBtn" type="button" onclick="startAddBudgetIncomeSource()" class="hidden px-2 py-0.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[10px] transition shadow-sm">+ Add Income Source</button>
+        </div>
+        <select id="newBudgSourceScope" onchange="handleBudgetSourceScopeChange()" class="w-full border border-indigo-200 bg-white rounded px-2.5 py-2 text-xs">
           <option value="" disabled selected>Select Income Source...</option>
         </select>
-        <p class="text-[10px] text-indigo-800/80 leading-snug">Calculates monthly target dynamically as <strong>Rate% &times; Untaxed Monthly Source Income</strong> (auto-skipping rows with <code>Tax Withheld &gt; $0</code>) and tracks <strong>YTD Accrued &minus; YTD Paid = Tax Reserve Due</strong>.</p>
+        <div id="budgSourceStatusPill" class="hidden text-[10px] font-semibold px-2 py-1 rounded"></div>
+        <p class="text-[10px] text-indigo-800/80 leading-snug">Calculates monthly target dynamically as <strong>Rate% &times; Untaxed Monthly Source Income</strong> (auto-skipping rows with <code>Tax Withheld &gt; $0</code>) and tracks <strong>YTD Accrued &minus; YTD Paid = Tax Reserve Due</strong>. Need different rates for multiple untaxed streams? Save the first source, then click <strong>+ Add Income Source</strong>.</p>
       </div>
       <div id="budgPctWarningBox" class="hidden bg-amber-50 border border-amber-300 rounded-lg p-3 text-[11px] text-amber-950 leading-snug">
         <strong class="text-amber-900">⚠ Check Target Scope:</strong> <span id="budgPctWarningText"></span>
@@ -1523,7 +1527,7 @@
       </div>
 
       <div id="budgetHistoryListBox" class="hidden bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-1.5">
-        <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Effective-Dated Target History</div>
+        <div id="budgetHistoryListTitle" class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Effective-Dated Target History</div>
         <div id="budgetHistoryList" class="space-y-1 max-h-28 overflow-y-auto"></div>
       </div>
 
@@ -1628,7 +1632,7 @@
             <span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 text-[9px] font-bold uppercase">Pre-Withheld</span>
           </div>
           <p class="text-[11px] text-slate-700 leading-relaxed">
-            <strong>Where:</strong> Go to <strong>Groups &amp; Categories</strong> &rarr; edit your Income category to set an optional <strong>Default Tax Withheld</strong> (Fixed $ or Estimated %), or enter <strong>Tax Withheld ($)</strong> directly on the transaction.
+            <strong>Where:</strong> Go to <strong>Groups &amp; Categories</strong> &rarr; edit your Income category and choose <strong>Path A - Fixed $</strong> or <strong>Path A - Estimated %</strong> under <strong>Default Tax Withheld</strong> (leave untaxed categories on <strong>Path B - None taken</strong>), or enter <strong>Tax Withheld ($)</strong> directly on the transaction.
           </p>
           <p class="text-[11px] text-sky-900/90 leading-relaxed">
             <strong>Budget Rule:</strong> <em>None needed</em> — the payer already withheld the cash before it hit your bank.
@@ -1637,12 +1641,16 @@
 
         <div class="border border-indigo-200 bg-indigo-50/50 rounded-xl p-4 space-y-2">
           <div class="flex items-center justify-between gap-2">
-            <h4 class="font-extrabold text-indigo-950 text-xs">Path B — Untaxed Income (1099, Salon LLC, Untaxed Distributions)</h4>
+            <h4 class="font-extrabold text-indigo-950 text-xs">Path B — Untaxed Income (1099, Salon LLC, Dividends, Untaxed Distributions)</h4>
             <span class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-[9px] font-bold uppercase">Estimated Reserve</span>
           </div>
           <p class="text-[11px] text-slate-700 leading-relaxed">
-            <strong>Where:</strong> Go to <strong>Budget Canvas &amp; Goals</strong> &rarr; create a <strong>% of Income (Estimated Tax Reserve)</strong> rule on an Operating Expense category (e.g., <em>Saved Estimated Tax for Income</em>) and point <strong>Source Income</strong> to the untaxed income category or group.
+            <strong>Where:</strong> Go to <strong>Budget Canvas &amp; Goals</strong> &rarr; create a <strong>% of Income (Estimated Tax Reserve)</strong> rule on an Operating Expense category (e.g., <em>Saved Estimated Tax for Income</em>):
           </p>
+          <ul class="list-disc pl-4 space-y-1 text-[11px] text-slate-700 leading-snug">
+            <li><strong>Single blended rate:</strong> Point <strong>Source Income</strong> to your whole <strong>Income group</strong> (automatically skips any row with <code>Tax Withheld &gt; $0</code>).</li>
+            <li><strong>Different rates per stream:</strong> Pick a specific income category, save, then click <strong>+ Add Income Source</strong> to stack additional sources (e.g., 22% Pension + 20% Bank Dividends) inside the same reserve category. All configured sources appear in <strong>Configured Income Sources &amp; Rules</strong> at the bottom of the modal.</li>
+          </ul>
           <p class="text-[11px] text-indigo-900/90 leading-relaxed">
             <strong>Behavior:</strong> Automatically skips any income transaction that already has <code>Tax Withheld &gt; $0</code> so you never double-reserve.
           </p>
@@ -1663,14 +1671,14 @@
   </div>
 
   <!-- SCRIPT ENGINE -->
-  <!-- MODULAR SCRIPT ENGINE v5.9.1 (Classic scripts: GitHub Pages + local file:// compatible) -->
-  <script>window.APP_VERSION = '5.9.1'; window.__ktLoadErrors = []; window.__ktModuleStatus = { ok: false, missing: [], expected: 6, loaded: 0 };</script>
-  <script src="js/state-storage.js?v=5.9.1" onerror="window.__ktLoadErrors.push('js/state-storage.js')"></script>
-  <script src="js/ui-core.js?v=5.9.1" onerror="window.__ktLoadErrors.push('js/ui-core.js')"></script>
-  <script src="js/bva-views.js?v=5.9.1" onerror="window.__ktLoadErrors.push('js/bva-views.js')"></script>
-  <script src="js/ledger.js?v=5.9.1" onerror="window.__ktLoadErrors.push('js/ledger.js')"></script>
-  <script src="js/canvas-structure.js?v=5.9.1" onerror="window.__ktLoadErrors.push('js/canvas-structure.js')"></script>
-  <script src="js/importer.js?v=5.9.1" onerror="window.__ktLoadErrors.push('js/importer.js')"></script>
+  <!-- MODULAR SCRIPT ENGINE v5.9.3 (Classic scripts: GitHub Pages + local file:// compatible) -->
+  <script>window.APP_VERSION = '5.9.3'; window.__ktLoadErrors = []; window.__ktModuleStatus = { ok: false, missing: [], expected: 6, loaded: 0 };</script>
+  <script src="js/state-storage.js?v=5.9.3" onerror="window.__ktLoadErrors.push('js/state-storage.js')"></script>
+  <script src="js/ui-core.js?v=5.9.3" onerror="window.__ktLoadErrors.push('js/ui-core.js')"></script>
+  <script src="js/bva-views.js?v=5.9.3" onerror="window.__ktLoadErrors.push('js/bva-views.js')"></script>
+  <script src="js/ledger.js?v=5.9.3" onerror="window.__ktLoadErrors.push('js/ledger.js')"></script>
+  <script src="js/canvas-structure.js?v=5.9.3" onerror="window.__ktLoadErrors.push('js/canvas-structure.js')"></script>
+  <script src="js/importer.js?v=5.9.3" onerror="window.__ktLoadErrors.push('js/importer.js')"></script>
   <script>
     (function verifyKtModules() {
       var checks = [

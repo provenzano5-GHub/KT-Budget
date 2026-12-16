@@ -67,17 +67,16 @@ function renderKpis() {
       let childrenYtdPaceTotal = 0;
 
       groupGc.forEach(gc => {
-          const bg = getEffectiveBudgetRule(gc.Category_ID, appState.selectedMonth);
-          childrenTargetsTotal += getMonthlyTargetCalculation(bg, appState.selectedMonth);
-          childrenYtdPaceTotal += getRuleYtdTargetPace(bg, appState.selectedMonth);
+          childrenTargetsTotal += getEffectiveMonthlyTarget(gc.Category_ID, appState.selectedMonth);
+          childrenYtdPaceTotal += getEffectiveYtdTargetPace(gc.Category_ID, appState.selectedMonth);
       });
 
       const grpBg = getEffectiveBudgetRule(g.Group_ID, appState.selectedMonth);
       if (isTotalTargetRule(grpBg)) {
           bucket.totalTargetPool += Number(grpBg.Amount !== undefined ? grpBg.Amount : grpBg.Target_Value) || 0;
       }
-      const grpTarget = getMonthlyTargetCalculation(grpBg, appState.selectedMonth);
-      const grpYtdPace = getRuleYtdTargetPace(grpBg, appState.selectedMonth);
+      const grpTarget = getEffectiveMonthlyTarget(g.Group_ID, appState.selectedMonth);
+      const grpYtdPace = getEffectiveYtdTargetPace(g.Group_ID, appState.selectedMonth);
       bucket.target += Math.max(grpTarget, childrenTargetsTotal);
       bucket.ytdTargetPace += Math.max(grpYtdPace, childrenYtdPaceTotal);
   });
@@ -366,53 +365,57 @@ function renderTaxSummary() {
 
   db.budgets.forEach(b => {
     if (!isPctIncomeRule(b) || !b.Target_Ref_ID || seenRuleTargets.has(b.Target_Ref_ID)) return;
-    const activeRule = getEffectiveBudgetRule(b.Target_Ref_ID, appState.selectedMonth);
-    if (!activeRule || !isPctIncomeRule(activeRule)) return;
+    const activeRules = getEffectiveBudgetRules(b.Target_Ref_ID, appState.selectedMonth).filter(isPctIncomeRule);
+    if (activeRules.length === 0) return;
+    const primaryRule = activeRules[0];
 
-    let targetName = activeRule.Target_Ref_ID;
+    let targetName = primaryRule.Target_Ref_ID;
     let impact = 'personal';
-    let isGroupScope = activeRule.Scope_Level === 'Group';
+    let isGroupScope = primaryRule.Scope_Level === 'Group';
     if (isGroupScope) {
-      const g = db.groups.find(x => x.Group_ID === activeRule.Target_Ref_ID);
+      const g = db.groups.find(x => x.Group_ID === primaryRule.Target_Ref_ID);
       if (g) {
-        if (isIncomeGroupId(g.Group_ID)) return; // ignore misplaced rule on Income group
+        if (isIncomeGroupId(g.Group_ID)) return;
         targetName = g.Name;
         impact = g.Impact || 'personal';
       }
     } else {
-      const c = db.categories.find(x => x.Category_ID === activeRule.Target_Ref_ID);
-      const gc = db.group_category.find(x => x.Category_ID === activeRule.Target_Ref_ID);
+      const c = db.categories.find(x => x.Category_ID === primaryRule.Target_Ref_ID);
+      const gc = db.group_category.find(x => x.Category_ID === primaryRule.Target_Ref_ID);
       const pg = gc ? db.groups.find(x => x.Group_ID === gc.Group_ID) : null;
-      if (pg && isIncomeGroupId(pg.Group_ID)) return; // ignore misplaced rule under Income group
+      if (pg && isIncomeGroupId(pg.Group_ID)) return;
       if (c) {
         targetName = c.Name;
         impact = c.Impact || (pg && pg.Impact) || 'personal';
       }
     }
     if (!matchesScope(impact)) return;
-    seenRuleTargets.add(activeRule.Target_Ref_ID);
+    seenRuleTargets.add(primaryRule.Target_Ref_ID);
 
-    const accrued = getRuleYtdTargetPace(activeRule, appState.selectedMonth);
+    const accrued = activeRules.reduce((s, r) => s + getRuleYtdTargetPace(r, appState.selectedMonth), 0);
     let paid = 0;
     if (isGroupScope) {
-      const catIds = db.group_category.filter(x => x.Group_ID === activeRule.Target_Ref_ID).map(x => x.Category_ID);
+      const catIds = db.group_category.filter(x => x.Group_ID === primaryRule.Target_Ref_ID).map(x => x.Category_ID);
       paid = db.transactions
-        .filter(t => t.Include === '1' && t.Month && t.Month.startsWith(`${currYear}-`) && t.Month <= appState.selectedMonth && (t.Group_ID === activeRule.Target_Ref_ID || (t.Category_ID && catIds.includes(t.Category_ID))))
+        .filter(t => t.Include === '1' && t.Month && t.Month.startsWith(`${currYear}-`) && t.Month <= appState.selectedMonth && (t.Group_ID === primaryRule.Target_Ref_ID || (t.Category_ID && catIds.includes(t.Category_ID))))
         .reduce((s, t) => s + (Number(t.Amount) || 0), 0);
     } else {
       paid = db.transactions
-        .filter(t => t.Include === '1' && t.Category_ID === activeRule.Target_Ref_ID && t.Month && t.Month.startsWith(`${currYear}-`) && t.Month <= appState.selectedMonth)
+        .filter(t => t.Include === '1' && t.Category_ID === primaryRule.Target_Ref_ID && t.Month && t.Month.startsWith(`${currYear}-`) && t.Month <= appState.selectedMonth)
         .reduce((s, t) => s + (Number(t.Amount) || 0), 0);
     }
-    const negWarn = hasNegativeSourceIncomeYtd(activeRule, appState.selectedMonth);
+    const negWarn = activeRules.some(r => hasNegativeSourceIncomeYtd(r, appState.selectedMonth));
     if (negWarn) hasNegIncomeAny = true;
+
+    const sourceBadgeText = activeRules.length === 1
+      ? `${Number(primaryRule.Amount) || 0}% of ${getPctIncomeSourceLabel(primaryRule)}`
+      : activeRules.map(r => `${Number(r.Amount) || 0}% ${getPctIncomeSourceLabel(r)}`).join(' + ');
 
     ytdEstAccrued += accrued;
     ytdEstPaid += paid;
     taxRuleRows.push({
       label: targetName,
-      rate: Number(activeRule.Amount) || 0,
-      sourceLabel: getPctIncomeSourceLabel(activeRule),
+      sourceBadgeText,
       accrued,
       paid,
       reserveDue: accrued - paid,
@@ -480,7 +483,7 @@ function renderTaxSummary() {
     rowsHtml += `
       <tr class="bg-indigo-50/20 hover:bg-indigo-50/50">
         <td class="py-2 pl-3.5 pr-2 font-semibold text-indigo-950">${r.label}${negTag}</td>
-        <td class="py-2 px-2"><span class="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[10px] font-bold">${r.rate}% of ${r.sourceLabel}</span></td>
+        <td class="py-2 px-2"><span class="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[10px] font-bold">${r.sourceBadgeText}</span></td>
         <td class="py-2 px-2 text-right font-mono-num text-slate-700">${fmtCurrency(r.paid)} <span class="text-[9px] text-slate-400">paid</span></td>
         <td class="py-2 px-2 text-right font-mono-num text-indigo-800 font-semibold">${fmtCurrency(r.accrued)} <span class="text-[9px] text-slate-400">accr</span></td>
         <td class="py-2 pl-2 pr-3.5 text-right font-mono-num ${resCls}">${resTxt}</td>
@@ -822,11 +825,12 @@ function renderBudgetTable(autoExpandOnFilter = false) {
         return;
       }
 
-      const bg = getEffectiveBudgetRule(gc.Category_ID, appState.selectedMonth);
+      const catActiveRules = getEffectiveBudgetRules(gc.Category_ID, appState.selectedMonth);
+      const bg = catActiveRules[0] || null;
       const isCatTotalTarget = isTotalTargetRule(bg);
       const isCatPctIncome = isPctIncomeRule(bg);
       const catTotalTargetAmt = isCatTotalTarget ? (Number(bg.Amount !== undefined ? bg.Amount : bg.Target_Value) || 0) : 0;
-      const target = getMonthlyTargetCalculation(bg, appState.selectedMonth);
+      const target = getEffectiveMonthlyTarget(gc.Category_ID, appState.selectedMonth);
       const rType = bg ? formatRuleTypeLabel(bg.Rule_Type || bg.Type || 'Each Month') : '-';
       const priorityBadge = (bg && bg.Priority_Type) ? `<span class="mr-1.5 px-1.5 py-0.5 rounded bg-slate-100 text-[9px] uppercase tracking-wider text-slate-500 font-bold">${bg.Priority_Type.substring(0,1)}</span>` : '';
       const impactBadge = (catObj && catObj.Impact === 'business') ? `<span class="ml-1.5 text-[9px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-1 py-0.2 rounded">biz</span>` : '';
@@ -860,21 +864,22 @@ function renderBudgetTable(autoExpandOnFilter = false) {
         meterDisplay = `${meter}%`;
         ruleDisplayHtml = `<span class="px-2 py-0.5 rounded text-[10px] bg-emerald-100 text-emerald-800 font-semibold" title="Total Target Balance: ${fmtCurrency(catTotalTargetAmt)}">Total Target (${fmtCurrency(catTotalTargetAmt)})</span>`;
       } else if (isCatPctIncome) {
+        const pctRules = catActiveRules.filter(isPctIncomeRule);
         const rate = Number(bg.Amount) || 0;
         const srcLabel = getPctIncomeSourceLabel(bg);
-        const curBreakdown = getSourceIncomeBreakdown(bg, appState.selectedMonth);
-        const srcIncomeCur = Math.max(0, curBreakdown.untaxedNet);
-        const hasNegSrc = curBreakdown.untaxedNet < -0.004 || hasNegativeSourceIncomeYtd(bg, appState.selectedMonth);
-        const ytdAccrued = getRuleYtdTargetPace(bg, appState.selectedMonth);
+        const hasNegSrc = pctRules.some(r => getSourceIncomeBreakdown(r, appState.selectedMonth).untaxedNet < -0.004 || hasNegativeSourceIncomeYtd(r, appState.selectedMonth));
+        const ytdAccrued = pctRules.reduce((s, r) => s + getRuleYtdTargetPace(r, appState.selectedMonth), 0);
         const reserveDue = ytdAccrued - ytdActual;
         variance = target - actual;
         meter = ytdAccrued > 0 ? Math.round((ytdActual / ytdAccrued) * 100) : 0;
         varColorClass = variance < -0.004 ? 'text-rose-600' : 'text-emerald-600';
         varDisplay = fmtCurrency(variance, true);
         meterDisplay = ytdAccrued > 0 ? `<span title="YTD Paid (${fmtCurrency(ytdActual)}) vs YTD Accrued (${fmtCurrency(ytdAccrued)})">${meter}%</span>` : '—';
-        const exclNote = curBreakdown.taxedCount > 0 ? ` • ${curBreakdown.taxedCount} already-withheld row(s) excluded` : '';
+        const badgeText = pctRules.length === 1
+          ? `${rate}% of ${srcLabel}`
+          : `${pctRules.length} sources (${pctRules.map(r => `${Number(r.Amount) || 0}% ${getPctIncomeSourceLabel(r)}`).join(' + ')})`;
         const negWarnHtml = hasNegSrc ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[9px] font-bold cursor-help" title="Source income has negative net amount(s) clamped to $0. True Income should be positive — use Transactions Ledger → ± Flip Sign.">⚠ Neg. income</span>` : '';
-        ruleDisplayHtml = `<span class="px-2 py-0.5 rounded text-[10px] bg-indigo-100 text-indigo-800 font-semibold" title="${rate}% of untaxed ${srcLabel.replace(/"/g, '&quot;')} (${fmtCurrency(srcIncomeCur)} this mo${exclNote})">${rate}% of ${srcLabel}</span>${negWarnHtml}`;
+        ruleDisplayHtml = `<span class="px-2 py-0.5 rounded text-[10px] bg-indigo-100 text-indigo-800 font-semibold" title="${badgeText.replace(/"/g, '&quot;')}">${badgeText}</span>${negWarnHtml}`;
         const reserveColor = reserveDue > 0.004 ? 'text-amber-700' : 'text-emerald-700';
         const reserveText = reserveDue > 0.004 ? `Res due: ${fmtCurrency(reserveDue)}` : `Paid ahead: ${fmtCurrency(Math.abs(reserveDue))}`;
         ytdCellHtml = `${fmtCurrency(ytdActual)}<span class="block text-[9px] font-semibold ${reserveColor}" title="YTD Accrued (${fmtCurrency(ytdAccrued)}) minus YTD Paid (${fmtCurrency(ytdActual)})">${reserveText}</span>`;
@@ -1706,19 +1711,16 @@ function openDrillDown(scope, refId, displayName, accountId = '') {
             let childrenTargetsTotal = 0;
 
             groupGc.forEach(gc => {
-                const bg = getEffectiveBudgetRule(gc.Category_ID, monthStr);
-                childrenTargetsTotal += getMonthlyTargetCalculation(bg, monthStr);
+                childrenTargetsTotal += getEffectiveMonthlyTarget(gc.Category_ID, monthStr);
             });
 
-            const grpBg = getEffectiveBudgetRule(refId, monthStr);
-            const grpTarget = getMonthlyTargetCalculation(grpBg, monthStr);
+            const grpTarget = getEffectiveMonthlyTarget(refId, monthStr);
             target = Math.max(grpTarget, childrenTargetsTotal);
 
             const catIds = groupGc.map(x => x.Category_ID);
             actual = db.transactions.filter(t => t.Include === '1' && t.Month === monthStr && (!filterAcctId || t.Account_ID === filterAcctId) && (t.Group_ID === refId || (t.Category_ID && catIds.includes(t.Category_ID)))).reduce((s,t) => s + (Number(t.Amount)||0), 0);
         } else {
-            const bg = getEffectiveBudgetRule(refId, monthStr);
-            target = getMonthlyTargetCalculation(bg, monthStr);
+            target = getEffectiveMonthlyTarget(refId, monthStr);
             actual = db.transactions.filter(t => t.Include === '1' && t.Category_ID === refId && t.Month === monthStr && (!filterAcctId || t.Account_ID === filterAcctId)).reduce((s,t) => s + (Number(t.Amount)||0), 0);
         }
         
@@ -1823,9 +1825,12 @@ function openDrillDown(scope, refId, displayName, accountId = '') {
     const ddTaxWrap = document.getElementById('drillDownTaxReserveWrap');
     if (ddTaxWrap) {
         if (isPctIncomeRule(refRule)) {
+            const activePctRules = getEffectiveBudgetRules(refId, appState.selectedMonth).filter(isPctIncomeRule);
             const rate = Number(refRule.Amount) || 0;
-            const srcLabel = getPctIncomeSourceLabel(refRule);
-            const ytdAccrued = getRuleYtdTargetPace(refRule, appState.selectedMonth);
+            const srcLabel = activePctRules.length > 1
+                ? activePctRules.map(r => `${Number(r.Amount) || 0}% ${getPctIncomeSourceLabel(r)}`).join(' + ')
+                : getPctIncomeSourceLabel(refRule);
+            const ytdAccrued = activePctRules.reduce((s, r) => s + getRuleYtdTargetPace(r, appState.selectedMonth), 0);
             const ytdPaid = scope === 'Group'
                 ? (() => {
                     const catIds = db.group_category.filter(x => x.Group_ID === refId).map(x => x.Category_ID);

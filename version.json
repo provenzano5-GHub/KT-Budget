@@ -1,13 +1,13 @@
 {
   "app": "KTBudget",
-  "version": "5.9.1",
-  "released": "2026-12-12",
+  "version": "5.9.3",
+  "released": "2026-12-13",
   "storage_key": "ktbudget_data_v2",
   "version_touchpoints": [
     "version.json",
     "index.html"
   ],
-  "notes": "v5.9.1: Fixed Budget vs Actual Category View filter bug where zero-category groups (e.g., Investigate or direct-to-group Goal containers) with direct-to-group transactions were hidden whenever an Account filter was active.",
+  "notes": "v5.9.3: Aligned in-app withholding help and inline UI hints with v5.9.2 terminology and multi-source Estimated Tax Reserve rules \u2014 updated #withholdingHelpModal Path A & Path B cards to quote exact dropdown labels ('Path A - Fixed $', 'Path A - Estimated %', 'Path B - None taken') and document both single blended-rate group rules and '+ Add Income Source' stacked per-source rules; updated #catDefaultWithholdingHint (default HTML + JS 'none' state) and #budgIncomeSourceBox inline guidance.",
   "files": {
     "version.json": {
       "role": "Release version metadata and codebase manifest (upload on Turn 1 of a new chat to plan edits without guessing files)."

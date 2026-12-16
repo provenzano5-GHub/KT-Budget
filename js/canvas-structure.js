@@ -100,21 +100,23 @@ function renderUnifiedCanvasRows(isGoalSection) {
         ? `<button onclick="openBudgetModal(${catBgIdx}, ${isGoalSection})" class="ml-1.5 px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[9px] font-bold hover:bg-indigo-100" title="View all ${catHist.length} effective-dated rules">🕒 ${catHist.length} rules</button>`
         : '';
 
+      const cActiveRules = getEffectiveBudgetRules(catObj.Category_ID, appState.selectedMonth);
       const cIsTotal = isTotalTargetRule(catBg);
       const cIsPct = isPctIncomeRule(catBg);
       const cAmt = catBg ? (Number(catBg.Amount) || 0) : 0;
-      const cCalcCurMo = cIsPct ? getMonthlyTargetCalculation(catBg, appState.selectedMonth) : cAmt;
+      const cCalcCurMo = cIsPct ? getEffectiveMonthlyTarget(catObj.Category_ID, appState.selectedMonth) : cAmt;
       sumChildBaseAmounts += cCalcCurMo;
 
+      const cPctExtraCount = cIsPct ? Math.max(0, cActiveRules.filter(isPctIncomeRule).length - 1) : 0;
       const cRule = catBg
         ? (cIsTotal
             ? '<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-[10px]">Total Target</span>'
             : (cIsPct
-                ? `<span class="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 font-bold text-[10px]">${cAmt}% of ${getPctIncomeSourceLabel(catBg)}</span>`
+                ? `<span class="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 font-bold text-[10px]">${cAmt}% of ${getPctIncomeSourceLabel(catBg)}${cPctExtraCount > 0 ? ` +${cPctExtraCount} more` : ''}</span>`
                 : formatRuleTypeLabel(catBg.Rule_Type || catBg.Type || 'Each Month')))
         : '<span class="text-slate-300 italic">No Rule</span>';
       const cAmtDisplayHtml = cIsPct
-        ? `${cAmt}%<span class="block text-[9px] text-indigo-600 font-normal">(${fmtCurrency(cCalcCurMo)}/mo)</span>`
+        ? `${cPctExtraCount > 0 ? `${cActiveRules.length} sources` : `${cAmt}%`}<span class="block text-[9px] text-indigo-600 font-normal">(${fmtCurrency(cCalcCurMo)}/mo)</span>`
         : fmtCurrency(cAmt);
       const cPrio = catBg && catBg.Priority_Type ? catBg.Priority_Type : '-';
       const cImpact = catObj.Impact || g.Impact || 'personal';
@@ -636,7 +638,7 @@ function updateCategoryDefaultWithholdingInputs() {
         } else if (mode === 'percent') {
             hintEl.textContent = 'Pre-fills round(Amount × Rate%, 2) into Tax Withheld ($) on new transactions & imports.';
         } else {
-            hintEl.textContent = 'Auto-fills Tax Withheld ($) on new transactions and CSV/AI imports when not explicitly provided.';
+            hintEl.textContent = 'Use Path B when the payer does not withhold taxes — set up a % of Income (Estimated Tax Reserve) rule in Budget Canvas & Goals instead.';
         }
     }
     if (bfRow) {
@@ -651,7 +653,7 @@ function applyCategoryWithholdingBackfill() {
     const rawVal = parseFloat(document.getElementById('newCatDefaultWithholdingValue')?.value);
     const fromMonth = (document.getElementById('catWithholdingBackfillMonth')?.value || '').trim();
 
-    if (mode === 'none') return alert('Select Fixed $ or Estimated % before running backfill.');
+    if (mode === 'none') return alert('Select Path A - Fixed $ or Path A - Estimated % before running backfill.');
     if (isNaN(rawVal) || rawVal < 0) return alert('Enter a valid non-negative default withholding value.');
     if (mode === 'percent' && rawVal > 100) return alert('Estimated % must be between 0 and 100.');
     if (!/^\d{4}-\d{2}$/.test(fromMonth)) return alert('Please select a valid starting month (YYYY-MM).');
@@ -951,6 +953,78 @@ function buildIncomeSourceDropdown(selectedVal = '') {
     if (selectedVal) sel.value = selectedVal;
 }
 
+function updateAddIncomeSourceButtonUI() {
+    const addBtn = document.getElementById('addBudgIncomeSourceBtn');
+    const pill = document.getElementById('budgSourceStatusPill');
+    const bType = document.getElementById('newBudgType')?.value || '';
+    const scopeVal = document.getElementById('newBudgCategory')?.value || '';
+    const targetRef = scopeVal ? scopeVal.split('|')[1] : '';
+    const hasExistingPct = Boolean(targetRef && db.budgets.some(b => b.Target_Ref_ID === targetRef && isPctIncomeRule(b)));
+
+    if (addBtn) {
+        addBtn.classList.toggle('hidden', !(bType === 'pct_income' && hasExistingPct && editingBudgIdx >= 0));
+    }
+    if (pill && bType !== 'pct_income') {
+        pill.classList.add('hidden');
+    }
+}
+
+function handleBudgetSourceScopeChange() {
+    updateBudgetPctWarning();
+    const pill = document.getElementById('budgSourceStatusPill');
+    if (!pill) return;
+    const bType = document.getElementById('newBudgType')?.value || '';
+    const scopeVal = document.getElementById('newBudgCategory')?.value || '';
+    const srcVal = document.getElementById('newBudgSourceScope')?.value || '';
+    if (bType !== 'pct_income' || !scopeVal || !srcVal) {
+        pill.classList.add('hidden');
+        return;
+    }
+    const targetRef = scopeVal.split('|')[1];
+    const [srcScope, srcRef] = srcVal.split('|');
+    const sMo = document.getElementById('newBudgStartMonth')?.value || '';
+    const existing = db.budgets.find((b, i) =>
+        i !== editingBudgIdx &&
+        b.Target_Ref_ID === targetRef &&
+        isPctIncomeRule(b) &&
+        b.Source_Scope === srcScope &&
+        b.Source_Ref_ID === srcRef &&
+        (b.Start_Month || '') === sMo
+    );
+    if (existing) {
+        pill.textContent = `Existing rule for this source (${existing.Amount}%) — saving will update it.`;
+        pill.className = 'text-[10px] font-semibold px-2 py-1 rounded bg-amber-100 text-amber-900 border border-amber-300';
+    } else if (editingBudgIdx < 0) {
+        pill.textContent = '✓ New income source — saving will add a separate reserve rule.';
+        pill.className = 'text-[10px] font-semibold px-2 py-1 rounded bg-emerald-100 text-emerald-900 border border-emerald-300';
+    } else {
+        pill.classList.add('hidden');
+    }
+}
+
+function startAddBudgetIncomeSource() {
+    const scopeVal = document.getElementById('newBudgCategory')?.value || '';
+    if (!scopeVal) return;
+    editingBudgIdx = -1;
+    document.getElementById('budgetModalTitle').textContent = 'Add Income Source Reserve Rule';
+    setSelectValueSafe('newBudgType', 'pct_income');
+    buildIncomeSourceDropdown('');
+    setSelectValueSafe('newBudgSourceScope', '');
+    document.getElementById('newBudgAmount').value = '';
+    const saveModeBox = document.getElementById('budgetSaveModeBox');
+    if (saveModeBox) saveModeBox.classList.add('hidden');
+    const delBtn = document.getElementById('deleteBudgetModalBtn');
+    if (delBtn) delBtn.classList.add('hidden');
+    updateAddIncomeSourceButtonUI();
+    const pill = document.getElementById('budgSourceStatusPill');
+    if (pill) {
+        pill.textContent = 'Select a Source Income category/group above to add a new reserve rule.';
+        pill.className = 'text-[10px] font-semibold px-2 py-1 rounded bg-indigo-100 text-indigo-900 border border-indigo-200';
+    }
+    const targetRef = scopeVal.split('|')[1];
+    renderBudgetModalHistory(targetRef, -1, false);
+}
+
 function toggleBudgetTargetDate() {
     const type = document.getElementById('newBudgType').value;
     const isTotal = type === 'total_target';
@@ -997,6 +1071,8 @@ function toggleBudgetTargetDate() {
         if (helpEl) helpEl.textContent = 'Leave End Month blank for continuous monthly/annual budgets. Required when spreading a Target Month goal across a date range.';
     }
     updateBudgetPctWarning();
+    updateAddIncomeSourceButtonUI();
+    handleBudgetSourceScopeChange();
 }
 
 function buildScopedBudgetDropdown(onlyGoals = null) {
@@ -1125,6 +1201,13 @@ function renderBudgetModalHistory(refId, currentIdx, isGoalContext) {
         return;
     }
 
+    const titleEl = document.getElementById('budgetHistoryListTitle');
+    if (titleEl) {
+        const hasPct = hist.some(isPctIncomeRule);
+        titleEl.textContent = hasPct
+            ? `Configured Income Sources & Rules (${hist.length})`
+            : `Effective-Dated Target History (${hist.length})`;
+    }
     box.classList.remove('hidden');
     list.innerHTML = hist.map(h => {
         const isCurrent = h.origIdx === currentIdx;
@@ -1199,10 +1282,13 @@ function saveBudget() {
     const modeEl = document.querySelector('input[name="budgetSaveMode"]:checked');
     const saveMode = modeEl ? modeEl.value : 'overwrite';
 
-    // Duplicate Start_Month guard: prevent shadowed rules sharing the exact same Target_Ref_ID & Start_Month
+    // Duplicate Start_Month guard: for pct_income, key by (Target_Ref_ID, Source_Scope, Source_Ref_ID, Start_Month)
     const dupIdx = db.budgets.findIndex((b, idx) => {
         if (idx === editingBudgIdx && saveMode !== 'version') return false;
         if (b.Target_Ref_ID !== targetRef) return false;
+        if (isPct && isPctIncomeRule(b)) {
+            if ((b.Source_Scope || '') !== srcScope || (b.Source_Ref_ID || '') !== srcRef) return false;
+        }
         return (b.Start_Month || '') === (isTotal ? (sMo || '') : sMo);
     });
 
@@ -1270,8 +1356,14 @@ function saveBudget() {
     } else if (editingBudgIdx >= 0) {
         db.budgets[editingBudgIdx] = { ...db.budgets[editingBudgIdx], ...payload };
     } else {
-        // New rule: if an open-ended rule starts earlier, auto-close it before inserting
-        const openEarlier = db.budgets.find(b => b.Target_Ref_ID === targetRef && !b.Target_Month && b.Start_Month && b.Start_Month < sMo);
+        // New rule: if an open-ended rule starts earlier, auto-close it before inserting (for pct_income, only same source)
+        const openEarlier = db.budgets.find(b => {
+            if (b.Target_Ref_ID !== targetRef || b.Target_Month || !b.Start_Month || b.Start_Month >= sMo) return false;
+            if (isPct && isPctIncomeRule(b)) {
+                return (b.Source_Scope || '') === srcScope && (b.Source_Ref_ID || '') === srcRef;
+            }
+            return true;
+        });
         if (openEarlier) openEarlier.Target_Month = getPriorMonth(sMo);
         db.budgets.push({ Budget_ID: 'B_' + Math.floor(Math.random()*10000), ...payload });
     }
