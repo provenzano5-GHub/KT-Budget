@@ -3,7 +3,8 @@
 const APP_VERSION = window.APP_VERSION || '0.0.0';
 const STORAGE_KEY = 'ktbudget_data_v2';
 const DEFAULT_BACKUP_THRESHOLDS = { low: 6, medium: 10, high: 25 };
-let db = { groups: [], categories: [], group_category: [], accounts: [], budgets: [], goals: [], todos: [], transactions: [], split_groups: [], recentlyDeleted: [], lastModified: 0, lastBackup: 0, backupThresholds: { ...DEFAULT_BACKUP_THRESHOLDS }, targetEffectiveTaxRate: 0 };
+const DEFAULT_TAX_SETTINGS = { Personal: { targetRate: 0, directTaxCategoryId: null }, Business: { targetRate: 0, directTaxCategoryId: null } };
+let db = { groups: [], categories: [], group_category: [], accounts: [], budgets: [], goals: [], todos: [], transactions: [], split_groups: [], recentlyDeleted: [], lastModified: 0, lastBackup: 0, backupThresholds: { ...DEFAULT_BACKUP_THRESHOLDS }, targetEffectiveTaxRate: 0, taxSettings: { Personal: { targetRate: 0, directTaxCategoryId: null }, Business: { targetRate: 0, directTaxCategoryId: null } } };
 let appState = { selectedMonth: '2026-10', customMonths: ['2026-10', '2026-09'], show12Mo: false };
 
 let ledgerState = { search: '', month: '', account: '', group: '', category: '', highlightMonth: '', sortCol: 'Date', sortDir: 'desc' };
@@ -702,84 +703,41 @@ function resetBackupThresholds() {
     renderBackupThresholdControls(true);
 }
 
-function getTargetEffectiveTaxRate() {
-    const raw = Number(db.targetEffectiveTaxRate);
-    if (!Number.isFinite(raw) || raw < 0) return 0;
-    return Math.min(60, Math.round(raw * 100) / 100);
+function normalizeTaxRateDecimal(raw) {
+    const num = Number(raw);
+    if (!Number.isFinite(num) || num <= 0) return 0;
+    const dec = num > 1 ? (num / 100) : num;
+    return Math.min(0.6, Math.round(dec * 10000) / 10000);
 }
 
-function renderTaxRateControls(forceSyncInputs = false) {
-    const inp = document.getElementById('targetEffectiveTaxRateInput');
-    const pill = document.getElementById('targetTaxRateLivePill');
-    const errEl = document.getElementById('targetTaxRateError');
-    const rate = getTargetEffectiveTaxRate();
-    if (inp && (forceSyncInputs || document.activeElement !== inp)) {
-        inp.value = rate > 0 ? rate : '';
-        inp.classList.remove('border-rose-500', 'bg-rose-50');
-    }
-    if (errEl && forceSyncInputs) {
-        errEl.textContent = '';
-        errEl.classList.add('hidden');
-    }
-    if (pill) {
-        if (rate > 0) {
-            pill.textContent = `Active Target: ${rate}% of Gross Income`;
-            pill.className = 'px-2.5 py-1 rounded-full text-[11px] font-bold font-mono-num bg-sky-100 text-sky-900 border border-sky-300';
-        } else {
-            pill.textContent = 'Not set (0%)';
-            pill.className = 'px-2.5 py-1 rounded-full text-[11px] font-bold font-mono-num bg-slate-200 text-slate-600';
-        }
-    }
+function getScopeTaxSettings(scope) {
+    const key = (scope || '').toString().toLowerCase() === 'business' ? 'Business' : 'Personal';
+    const raw = (db.taxSettings && db.taxSettings[key]) ? db.taxSettings[key] : {};
+    return {
+        targetRate: normalizeTaxRateDecimal(raw.targetRate),
+        directTaxCategoryId: raw.directTaxCategoryId || null
+    };
 }
 
-function handleTargetTaxRateInput() {
-    const inp = document.getElementById('targetEffectiveTaxRateInput');
-    const errEl = document.getElementById('targetTaxRateError');
-    if (!inp) return;
-    const raw = inp.value.trim();
-    if (raw === '') {
-        db.targetEffectiveTaxRate = 0;
-        if (errEl) { errEl.textContent = ''; errEl.classList.add('hidden'); }
-        inp.classList.remove('border-rose-500', 'bg-rose-50');
-        saveDataToLocal(false);
-        renderTaxRateControls(false);
-        if (typeof renderTaxSummary === 'function') renderTaxSummary();
-        return;
+function getTargetEffectiveTaxRate(scope) {
+    const sc = scope || (typeof activeScope !== 'undefined' ? activeScope : 'personal');
+    if (sc === 'all') {
+        const p = getScopeTaxSettings('personal').targetRate;
+        const b = getScopeTaxSettings('business').targetRate;
+        return Math.round((p > 0 ? p : b) * 10000) / 100;
     }
-    const val = Number(raw);
-    if (!Number.isFinite(val) || val < 0 || val > 60) {
-        if (errEl) {
-            errEl.textContent = 'Enter a percentage between 0 and 60 (e.g., 22 for 22%).';
-            errEl.classList.remove('hidden');
-        }
-        inp.classList.add('border-rose-500', 'bg-rose-50');
-        return;
-    }
-    if (errEl) { errEl.textContent = ''; errEl.classList.add('hidden'); }
-    inp.classList.remove('border-rose-500', 'bg-rose-50');
-    db.targetEffectiveTaxRate = Math.round(val * 100) / 100;
-    saveDataToLocal(false);
-    renderTaxRateControls(false);
-    if (typeof renderTaxSummary === 'function') renderTaxSummary();
+    return Math.round(getScopeTaxSettings(sc).targetRate * 10000) / 100;
 }
 
-function resetTargetTaxRate() {
-    db.targetEffectiveTaxRate = 0;
-    saveDataToLocal(false);
-    renderTaxRateControls(true);
-    if (typeof renderTaxSummary === 'function') renderTaxSummary();
+function isDirectTaxCategoryId(catId) {
+    if (!catId) return false;
+    const pId = getScopeTaxSettings('personal').directTaxCategoryId;
+    const bId = getScopeTaxSettings('business').directTaxCategoryId;
+    return catId === pId || catId === bId;
 }
 
 function jumpToAdminTaxRate() {
-    switchTab('admin');
-    setTimeout(() => {
-        const inp = document.getElementById('targetEffectiveTaxRateInput');
-        if (inp) {
-            inp.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            inp.focus();
-            inp.select();
-        }
-    }, 80);
+    if (typeof openTaxSettingsModal === 'function') openTaxSettingsModal();
 }
 
 function checkBackupStatus() {
@@ -788,7 +746,6 @@ function checkBackupStatus() {
     const th = getBackupThresholds();
 
     renderBackupThresholdControls(false);
-    renderTaxRateControls(false);
     if (!banner || !textEl) return;
 
     const changes = db.changesSinceBackup || 0;
@@ -1323,10 +1280,35 @@ function normalizeAndMigrateDatabase() {
     if (!Array.isArray(db.recentlyDeleted)) db.recentlyDeleted = [];
     enforceRecentlyDeletedCap();
     db.backupThresholds = getBackupThresholds();
-    db.targetEffectiveTaxRate = getTargetEffectiveTaxRate();
+
+    // Normalize per-scope taxSettings & migrate legacy v6.0.0 targetEffectiveTaxRate if present
+    const validCatIds = new Set((db.categories || []).map(c => c.Category_ID));
+    const prevTaxSettings = (db.taxSettings && typeof db.taxSettings === 'object') ? db.taxSettings : {};
+    const prevPers = prevTaxSettings.Personal || {};
+    const prevBiz = prevTaxSettings.Business || {};
+
+    let persRate = normalizeTaxRateDecimal(prevPers.targetRate);
+    let bizRate = normalizeTaxRateDecimal(prevBiz.targetRate);
+
+    const legacyRatePct = Number(db.targetEffectiveTaxRate);
+    if (Number.isFinite(legacyRatePct) && legacyRatePct > 0 && persRate === 0 && bizRate === 0) {
+        const migratedDec = normalizeTaxRateDecimal(legacyRatePct);
+        persRate = migratedDec;
+        bizRate = migratedDec;
+    }
+
+    const persDirectId = (prevPers.directTaxCategoryId && validCatIds.has(prevPers.directTaxCategoryId)) ? prevPers.directTaxCategoryId : null;
+    const bizDirectId = (prevBiz.directTaxCategoryId && validCatIds.has(prevBiz.directTaxCategoryId)) ? prevBiz.directTaxCategoryId : null;
+
+    db.taxSettings = {
+        Personal: { targetRate: persRate, directTaxCategoryId: persDirectId },
+        Business: { targetRate: bizRate, directTaxCategoryId: bizDirectId }
+    };
+
     if (Array.isArray(db.categories)) {
         db.categories.forEach(c => {
             c.countsAsTaxPayment = Boolean(c.countsAsTaxPayment);
+            c.taxExempt = Boolean(c.taxExempt);
         });
     }
 }

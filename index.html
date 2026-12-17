@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=6.0.0" />
+  <link rel="stylesheet" href="styles.css?v=6.1.0" />
 </head>
 <body class="min-h-screen flex flex-col">
 
@@ -27,7 +27,7 @@
           <div class="flex items-center gap-2.5 flex-wrap">
             <h1 class="text-xl font-extrabold tracking-tight text-white">KTBudget 5.0</h1>
             <span id="appVersionBadge" class="px-2.5 py-0.5 text-[11px] font-semibold rounded-full bg-indigo-950/90 text-indigo-300 border border-indigo-700/60">
-              Unified Relational Engine • v6.0.0
+              Unified Relational Engine • v6.1.0
             </span>
             <span id="localSandboxBadge" class="hidden px-2.5 py-0.5 text-[11px] font-extrabold rounded-full bg-amber-400 text-slate-950 border border-amber-300 shadow-sm" title="Running locally — browser storage here is separate from GitHub Pages">
               🧪 LOCAL SANDBOX
@@ -61,8 +61,8 @@
         <button id="tabBtn-bva" onclick="switchTab('bva')" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition whitespace-nowrap bg-[#252d5c] text-indigo-200 border border-indigo-500/40">Budget vs Actual</button>
         <button id="tabBtn-ledger" onclick="switchTab('ledger')" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition whitespace-nowrap text-slate-300 hover:bg-[#1e2548]">Transactions Ledger (<span id="ledgerCountBadge">0</span>)</button>
         <button id="tabBtn-canvas" onclick="switchTab('canvas')" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition whitespace-nowrap text-slate-300 hover:bg-[#1e2548]">Budget Canvas &amp; Goals</button>
-        <button id="tabBtn-structure" onclick="switchTab('structure')" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition whitespace-nowrap text-slate-300 hover:bg-[#1e2548]">🗂️ Groups &amp; Categories</button>
-        <button id="tabBtn-accounts" onclick="switchTab('accounts')" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition whitespace-nowrap text-slate-300 hover:bg-[#1e2548]">Accounts &amp; Todos</button>
+        <button id="tabBtn-structure" onclick="switchTab('structure')" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition whitespace-nowrap text-slate-300 hover:bg-[#1e2548]">🗄️ Budget Database</button>
+        <button id="tabBtn-accounts" onclick="switchTab('accounts')" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition whitespace-nowrap text-slate-300 hover:bg-[#1e2548]">✅ Todos <span id="todosNudgeNavBadge" class="hidden px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-extrabold font-mono-num">0</span></button>
         <button id="tabBtn-importer" onclick="switchTab('importer')" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition whitespace-nowrap text-slate-300 hover:bg-[#1e2548]">📥 Data Importer</button>
         <button id="tabBtn-admin" onclick="switchTab('admin')" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition whitespace-nowrap text-slate-300 hover:bg-[#1e2548]">⚙️ Admin &amp; Backup</button>
       </div>
@@ -261,6 +261,8 @@
             <span id="taxNudgeHeaderPill" class="hidden px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-bold">⚠ 0 nudges</span>
           </div>
           <div class="flex items-center gap-2 self-start sm:self-auto shrink-0">
+            <button type="button" onclick="event.stopPropagation(); expandCollapsibleSection('bva-tax'); toggleTaxHowToGuide();" class="px-2 py-0.5 rounded-full bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-[10px] font-bold transition" title="How to manage estimated taxes, reserves & prior-year tax payments">ⓘ How-To</button>
+            <button type="button" onclick="event.stopPropagation(); openTaxSettingsModal();" class="px-2 py-0.5 rounded-full bg-white hover:bg-sky-100 text-sky-900 border border-sky-200 text-[10px] font-bold transition" title="Configure Personal & Business Target Tax Rates and Direct Tax Categories">⚙ Tax Settings</button>
             <span id="taxSummaryScopeBadge" class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-900 border border-sky-200 text-[10px] font-bold">Personal</span>
             <button type="button" onclick="event.stopPropagation(); toggleCollapsibleSection('bva-tax')" class="w-7 h-7 rounded-lg border border-sky-200 bg-sky-50/70 hover:bg-sky-100 text-sky-800 flex items-center justify-center text-sm font-bold transition" title="Expand or collapse YTD Tax Summary" aria-label="Toggle YTD Tax Summary">
               <span id="collapseChevron-bva-tax">▸</span>
@@ -269,6 +271,20 @@
         </div>
 
         <div id="collapseBody-bva-tax" class="hidden p-4 border-t border-sky-100 bg-sky-50/25 space-y-3">
+          <!-- Collapsible 4-Step Tax How-To Guide -->
+          <div id="taxHowToGuideBox" class="hidden bg-white border border-sky-200 rounded-xl p-4 text-xs text-slate-700 space-y-2 shadow-sm">
+            <div class="flex items-center justify-between gap-2 border-b border-sky-100 pb-2">
+              <span class="font-extrabold text-sky-950 uppercase tracking-wider text-[11px]">📘 Direct Tax &amp; Estimated Reserve Quick Guide</span>
+              <button type="button" onclick="toggleTaxHowToGuide()" class="text-slate-400 hover:text-slate-700 font-bold text-base leading-none">&times;</button>
+            </div>
+            <ol class="list-decimal pl-5 space-y-1.5 leading-relaxed">
+              <li><strong>Cover unwithheld income:</strong> Attach unwithheld income categories (e.g., Bank Dividends, 1099/LLC revenue) to a <code class="font-mono-num">% of Income</code> rule on your designated <strong>Direct Tax</strong> category.</li>
+              <li><strong>Ring-fence the cash:</strong> Transfer the accrued reserve to a dedicated savings or money-market account (logged under <strong>Transfers</strong>) — or track via a Tax Reserve Goal — so it isn't accidentally spent.</li>
+              <li><strong>Log current-year quarterly payments:</strong> Assign IRS &amp; State estimated tax payments to your bound <strong>Direct Tax</strong> category (set in <strong>⚙ Tax Settings</strong>). Total Taxes Covered updates automatically, and BvA smooths lumpy quarterly payments without red monthly alarms.</li>
+              <li><strong>Prior-Year Tax Payments:</strong> Log balances paid for <em>last year's</em> taxes under <strong>4. Transfers</strong> (e.g., <em>Prior Year Fed/State Tax</em>) so April doesn't distort your current-year Operating Budget or YTD Tax Summary.</li>
+            </ol>
+          </div>
+
           <!-- Non-Blocking Tax Summary Nudges (Hidden when 0 alerts) -->
           <div id="taxNudgesStrip" class="hidden bg-amber-50 border border-amber-300 rounded-lg overflow-hidden shadow-sm">
             <div onclick="toggleTaxNudgesStrip()" class="px-3.5 py-2 flex items-center justify-between gap-2 cursor-pointer hover:bg-amber-100/60 transition select-none">
@@ -285,7 +301,7 @@
           <!-- Expected Tax Shortfall / On-Track Nudge Banner -->
           <div id="taxShortfallBanner" class="hidden rounded-lg px-3.5 py-2.5 border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div id="taxShortfallBannerText" class="leading-snug font-medium"></div>
-            <button type="button" onclick="jumpToAdminTaxRate()" class="px-2.5 py-1 rounded bg-white/80 hover:bg-white border border-current/25 text-[11px] font-bold transition shrink-0 self-start sm:self-auto">⚙ Adjust Target Rate</button>
+            <button type="button" onclick="openTaxSettingsModal()" class="px-2.5 py-1 rounded bg-white/80 hover:bg-white border border-current/25 text-[11px] font-bold transition shrink-0 self-start sm:self-auto">⚙ Tax Settings</button>
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -311,7 +327,7 @@
               <div id="taxKpiTotalCovered" class="text-2xl font-extrabold text-emerald-700 mt-1 font-mono-num">$0</div>
               <div id="taxKpiEffRateSub" class="text-[11px] text-slate-500 mt-1 leading-snug font-mono-num">Withheld: $0 + Direct: $0 (0.0%)</div>
             </div>
-            <div class="kpi-pill-card bg-white rounded-lg p-3.5 border border-sky-200/80 hover:border-sky-400 shadow-sm" onclick="jumpToAdminTaxRate()" title="Click to configure Target Effective Tax Rate % in Admin & Backup">
+            <div class="kpi-pill-card bg-white rounded-lg p-3.5 border border-sky-200/80 hover:border-sky-400 shadow-sm" onclick="openTaxSettingsModal()" title="Click to configure Personal & Business Tax Settings">
               <div class="flex items-center justify-between gap-1">
                 <div class="text-[11px] font-bold uppercase tracking-wider text-sky-900/70 inline-flex items-center gap-1">
                   <span>Expected Tax</span>
@@ -596,21 +612,28 @@
       </div>
     </section>
 
-    <!-- TAB 4: ACCOUNTS & TODOS -->
-    <section id="tab-accounts" class="hidden space-y-6">
-      <!-- Accounts Grid -->
-      <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
-        <div class="flex items-center justify-between border-b border-slate-100 pb-3 flex-wrap gap-2">
-            <div>
-              <h2 class="text-base font-bold text-slate-900">Accounts &amp; Balances</h2>
-              <p class="text-xs text-slate-400">Tracked bank, credit card, savings, loan, and business accounts.</p>
-            </div>
-            <button onclick="openAccountModal(-1)" class="bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition">+ Add Account</button>
+    <!-- TAB 5: DEDICATED TODOS TAB -->
+    <section id="tab-accounts" class="hidden space-y-5">
+      <!-- Card 1: Suggested Actions (from Nudges) -->
+      <div class="bg-white rounded-xl border border-amber-200 shadow-sm overflow-hidden">
+        <div id="collapseHeader-todos-nudges" onclick="toggleCollapsibleSection('todos-nudges')" aria-expanded="true" class="px-5 py-4 flex items-center justify-between flex-wrap gap-3 cursor-pointer hover:bg-amber-50/40 transition select-none">
+          <div>
+            <h2 class="text-base font-bold text-slate-900">⚡ Suggested Actions (from Nudges) <span id="todosNudgesCountBadge" class="text-xs text-amber-700 font-semibold font-mono-num ml-1">(0)</span></h2>
+            <p class="text-xs text-slate-500 mt-0.5">Live-computed across Personal &amp; Business scopes — resolved items clear automatically.</p>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button id="resetDismissedNudgesBtn" type="button" onclick="event.stopPropagation(); resetDismissedNudges();" class="hidden px-2.5 py-1.5 border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 rounded-lg text-[11px] font-semibold transition">Reset dismissed</button>
+            <button type="button" onclick="event.stopPropagation(); toggleCollapsibleSection('todos-nudges')" class="w-7 h-7 rounded-lg border border-amber-200 bg-amber-50/70 hover:bg-amber-100 text-amber-900 flex items-center justify-center text-sm font-bold transition" title="Expand or collapse Suggested Actions" aria-label="Toggle Suggested Actions">
+              <span id="collapseChevron-todos-nudges">▾</span>
+            </button>
+          </div>
         </div>
-        <div id="accountsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+        <div id="collapseBody-todos-nudges" class="px-5 pb-5 pt-3 border-t border-amber-100 space-y-3">
+          <div id="todosNudgesBody" class="space-y-3"></div>
+        </div>
       </div>
 
-      <!-- Todos Manager -->
+      <!-- Card 2: Manual Financial Todos -->
       <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
         <div class="flex items-center justify-between border-b border-slate-100 pb-3 flex-wrap gap-2">
             <div>
@@ -635,11 +658,54 @@
           </table>
         </div>
       </div>
+
+      <!-- Card 3: Collapsible AI Companion & Multi-Tab Tips -->
+      <div class="bg-white rounded-xl border border-indigo-200 shadow-sm overflow-hidden">
+        <div id="collapseHeader-todos-ai-tips" onclick="toggleCollapsibleSection('todos-ai-tips')" aria-expanded="false" class="px-5 py-3.5 flex items-center justify-between flex-wrap gap-3 cursor-pointer hover:bg-indigo-50/40 transition select-none">
+          <div>
+            <h2 class="text-sm font-extrabold uppercase tracking-wider text-indigo-950">🤖 AI Companion &amp; Multi-Tab Tips</h2>
+            <p class="text-[11px] text-slate-500 mt-0.5">Best practices for pairing Chrome's AI side panel with KTBudget App Mode safely.</p>
+          </div>
+          <button type="button" onclick="event.stopPropagation(); toggleCollapsibleSection('todos-ai-tips')" class="w-7 h-7 rounded-lg border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100 text-indigo-800 flex items-center justify-center text-sm font-bold transition shrink-0" title="Expand or collapse AI Companion Tips" aria-label="Toggle AI Companion Tips">
+            <span id="collapseChevron-todos-ai-tips">▸</span>
+          </button>
+        </div>
+        <div id="collapseBody-todos-ai-tips" class="hidden px-5 pb-5 pt-3 border-t border-indigo-100 text-xs text-slate-700 space-y-3 leading-relaxed">
+          <div class="bg-indigo-50/50 border border-indigo-200/80 rounded-lg p-3.5 space-y-1">
+            <div class="font-bold text-indigo-950">1. Reviewing Your Budget with an AI Side Panel</div>
+            <p>If you normally run KTBudget in standalone <strong>App Mode</strong>, open your KTBudget URL in a standard Chrome tab whenever you want an AI side panel (such as Ask Gemini) to inspect open modals — like <strong>YTD Operating Pace Audit</strong> or <strong>YTD Tax Summary</strong> — or brainstorm target adjustments.</p>
+          </div>
+          <div class="bg-amber-50/70 border border-amber-200 rounded-lg p-3.5 space-y-1">
+            <div class="font-bold text-amber-950">2. The Close-Tab Rule (Preventing Overwrites)</div>
+            <p>Treat the standard Chrome tab as <strong>read &amp; review only</strong>, and close it before returning to App Mode so two open windows don't accidentally overwrite each other's saved browser data.</p>
+          </div>
+          <p class="text-[11px] text-slate-500"><strong>Built-in safety net:</strong> KTBudget automatically listens for <code class="font-mono-num">localStorage</code> changes from other tabs/windows and displays an amber <strong>Reload Latest Data</strong> banner at the top of the screen if another instance saves changes.</p>
+        </div>
+      </div>
     </section>
 
-    <!-- TAB 4 (NAV): GROUPS & CATEGORIES (SINGLE-COLUMN VERTICAL COLLAPSIBLE STACK) -->
+    <!-- TAB 4 (NAV): BUDGET DATABASE (SINGLE-COLUMN VERTICAL COLLAPSIBLE STACK, ALL COLLAPSED) -->
     <section id="tab-structure" class="hidden space-y-5">
-      <!-- Card 1 (Top): Standard Budget Groups (Default Collapsed) -->
+      <!-- Card 0 (Top): Accounts & Balances (Default Collapsed) -->
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+          <div id="collapseHeader-struct-accounts" onclick="toggleCollapsibleSection('struct-accounts')" aria-expanded="false" class="px-5 py-4 flex items-center justify-between flex-wrap gap-3 cursor-pointer hover:bg-slate-50/70 transition select-none">
+              <div>
+                  <h2 class="text-base font-bold text-slate-900">🏦 Accounts &amp; Balances <span id="count-struct-accounts" class="text-xs text-slate-400 font-semibold font-mono-num ml-1">(0)</span></h2>
+                  <p class="text-[11px] text-slate-500 mt-0.5">Tracked bank, credit card, savings, loan, and business accounts.</p>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                  <button onclick="event.stopPropagation(); openAccountModal(-1)" class="bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition">+ Add Account</button>
+                  <button type="button" onclick="event.stopPropagation(); toggleCollapsibleSection('struct-accounts')" class="w-7 h-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 flex items-center justify-center text-sm font-bold transition" title="Expand or collapse Accounts & Balances" aria-label="Toggle Accounts & Balances">
+                      <span id="collapseChevron-struct-accounts">▸</span>
+                  </button>
+              </div>
+          </div>
+          <div id="collapseBody-struct-accounts" class="hidden px-5 pb-5 pt-3 border-t border-slate-100">
+              <div id="accountsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+          </div>
+      </div>
+
+      <!-- Card 1: Standard Budget Groups (Default Collapsed) -->
       <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
           <div id="collapseHeader-struct-std-groups" onclick="toggleCollapsibleSection('struct-std-groups')" aria-expanded="false" class="px-5 py-4 flex items-center justify-between flex-wrap gap-3 cursor-pointer hover:bg-slate-50/70 transition select-none">
               <div>
@@ -863,7 +929,7 @@
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
                 <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">App Version</div>
-                <div id="diagAppVersion" class="text-sm font-extrabold font-mono-num text-slate-900 mt-1">v6.0.0</div>
+                <div id="diagAppVersion" class="text-sm font-extrabold font-mono-num text-slate-900 mt-1">v6.1.0</div>
             </div>
             <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
                 <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Environment</div>
@@ -904,26 +970,6 @@
                 </div>
             </div>
             <div id="backupThreshError" class="hidden text-[11px] font-semibold text-rose-600"></div>
-        </div>
-
-        <!-- Configurable Target Effective Tax Rate % (YTD Tax Summary Planning) -->
-        <div class="bg-sky-50/70 border border-sky-200 rounded-lg px-4 py-3 space-y-1.5">
-            <div class="flex flex-wrap items-center justify-between gap-2.5 text-xs">
-                <div class="flex flex-wrap items-center gap-2.5">
-                    <span class="font-bold text-sky-950 cursor-help" title="Used by YTD Tax Summary to compute Expected Tax (YTD Gross Income × Target Rate %) and Projected Shortfall.">Tax Planning Target:</span>
-                    <label class="inline-flex items-center gap-1.5 text-sky-900 font-semibold">
-                        <span>Target Effective Tax Rate</span>
-                        <input id="targetEffectiveTaxRateInput" type="number" min="0" max="60" step="0.5" placeholder="e.g. 22" oninput="handleTargetTaxRateInput()" class="w-20 border border-sky-300 bg-white rounded px-2 py-1 text-xs font-mono-num font-bold text-slate-900 focus:outline-none focus:border-sky-500" />
-                        <span>%</span>
-                    </label>
-                    <span class="text-[11px] text-slate-500 font-medium">(Combine Fed + State, e.g. 22%)</span>
-                </div>
-                <div class="flex items-center gap-2 flex-wrap">
-                    <span id="targetTaxRateLivePill" class="px-2.5 py-1 rounded-full text-[11px] font-bold font-mono-num bg-slate-200 text-slate-600">Not set (0%)</span>
-                    <button type="button" onclick="resetTargetTaxRate()" class="px-2.5 py-1 border border-sky-200 bg-white hover:bg-sky-100 text-sky-800 font-semibold rounded text-[11px] transition">Clear</button>
-                </div>
-            </div>
-            <div id="targetTaxRateError" class="hidden text-[11px] font-semibold text-rose-600"></div>
         </div>
 
         <div class="bg-amber-50 border border-amber-200 p-4 rounded-lg flex items-start gap-4">
@@ -1188,6 +1234,7 @@
             <span id="drillDownBudgetWrap" class="text-[10px] font-bold text-slate-500 uppercase tracking-wider"><span id="drillDownBudgetLabel">Budget:</span> <span id="drillDownBudget" class="text-indigo-600 font-mono-num ml-0.5">$0.00</span></span>
             <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Average: <span id="drillDownAvg" class="text-emerald-600 font-mono-num ml-0.5">$0.00</span></span>
             <span id="drillDownTotalTargetWrap" class="hidden text-[10px] font-bold text-emerald-700 uppercase tracking-wider">Total Target: <span id="drillDownTotalTarget" class="font-mono-num ml-0.5">$0.00</span></span>
+            <span id="drillDownDirectTaxAvgWrap" class="hidden text-[10px] font-bold text-sky-800 bg-sky-50 border border-sky-200 px-2 py-0.5 rounded uppercase tracking-wider">🛡 YTD Avg: <span id="drillDownDirectTaxAvgVal" class="font-mono-num ml-0.5">$0.00/mo</span></span>
             <button id="drillDownEditBudgetBtn" class="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold px-2.5 py-1 rounded transition border border-indigo-100 text-[10px]">✎ Adjust Target</button>
             <button id="drillDownLedgerBtn" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold px-2.5 py-1 rounded transition border border-slate-200 text-[10px]">📋 All in Ledger</button>
           </div>
@@ -1329,6 +1376,12 @@
             <button type="button" onclick="applyCategoryWithholdingBackfill()" class="px-3 py-1.5 bg-sky-700 hover:bg-sky-800 text-white rounded font-bold text-[11px] transition shrink-0">Apply</button>
           </div>
         </div>
+        <div class="pt-2 border-t border-sky-200/80">
+          <label class="flex items-start gap-2 cursor-pointer select-none">
+            <input id="newCatTaxExempt" type="checkbox" class="mt-0.5 rounded border-sky-400 text-sky-600 focus:ring-sky-500 cursor-pointer" />
+            <span class="text-[11px] text-sky-950 leading-snug"><strong>Tax-Exempt / Non-Taxable Income</strong> <span class="text-[10px] text-sky-800/80 block">Suppresses unwithheld-income nudges (e.g., Roth distributions, tax-free muni interest, gifts).</span></span>
+          </label>
+        </div>
       </div>
       <!-- Direct / Estimated Tax Payment Flag (Expense Categories Only) -->
       <div id="catCountsAsTaxPaymentBox" class="hidden bg-emerald-50/70 border border-emerald-200 rounded-lg p-3">
@@ -1336,7 +1389,7 @@
           <input id="newCatCountsAsTaxPayment" type="checkbox" class="mt-0.5 rounded border-emerald-400 text-emerald-600 focus:ring-emerald-500 cursor-pointer" />
           <div>
             <span class="block text-xs font-bold text-emerald-950">Counts as Direct / Estimated Tax Payment</span>
-            <span class="block text-[10px] text-emerald-800/80 leading-snug mt-0.5">Check this for out-of-pocket tax categories (e.g., IRS / State Estimated Taxes) so YTD payments roll into <strong>Total Taxes Covered</strong> in YTD Tax Summary.</span>
+            <span class="block text-[10px] text-emerald-800/80 leading-snug mt-0.5">Fallback option for secondary tax categories. Recommended: bind your primary Direct Tax category inside <strong>YTD Tax Summary &rarr; ⚙ Tax Settings</strong>.</span>
           </div>
         </label>
       </div>
@@ -1784,6 +1837,7 @@
         </div>
         <button type="button" onclick="closeKpiAuditModal()" class="text-slate-400 hover:text-rose-600 font-bold text-2xl leading-none">&times;</button>
       </div>
+      <div id="kpiAuditNudgeBanner" class="hidden rounded-lg px-3.5 py-2.5 border border-amber-300 bg-amber-50 text-amber-950 text-xs flex-col sm:flex-row sm:items-center justify-between gap-2.5"></div>
       <div class="overflow-y-auto flex-1 border border-slate-200 rounded-lg">
         <table class="w-full text-left border-collapse text-xs">
           <thead>
@@ -1824,14 +1878,67 @@
     </div>
   </div>
 
-  <!-- MODULAR SCRIPT ENGINE v6.0.0 (Classic scripts: GitHub Pages + local file:// compatible) -->
-  <script>window.APP_VERSION = '6.0.0'; window.__ktLoadErrors = []; window.__ktModuleStatus = { ok: false, missing: [], expected: 6, loaded: 0 };</script>
-  <script src="js/state-storage.js?v=6.0.0" onerror="window.__ktLoadErrors.push('js/state-storage.js')"></script>
-  <script src="js/ui-core.js?v=6.0.0" onerror="window.__ktLoadErrors.push('js/ui-core.js')"></script>
-  <script src="js/bva-views.js?v=6.0.0" onerror="window.__ktLoadErrors.push('js/bva-views.js')"></script>
-  <script src="js/ledger.js?v=6.0.0" onerror="window.__ktLoadErrors.push('js/ledger.js')"></script>
-  <script src="js/canvas-structure.js?v=6.0.0" onerror="window.__ktLoadErrors.push('js/canvas-structure.js')"></script>
-  <script src="js/importer.js?v=6.0.0" onerror="window.__ktLoadErrors.push('js/importer.js')"></script>
+  <!-- Tax Settings Modal (Per-Scope Target Rate & Hardened Direct Tax Category) -->
+  <div id="taxSettingsModal" class="fixed inset-0 bg-slate-900/70 hidden items-center justify-center p-4 z-[74]">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4 text-xs">
+      <div class="flex items-start justify-between border-b border-slate-100 pb-3">
+        <div>
+          <h3 class="text-base font-extrabold text-slate-900">⚙ Tax Settings (Personal &amp; Business)</h3>
+          <p class="text-[11px] text-slate-500 mt-0.5">Configure your Target Effective Tax Rate % and bind one hardened Direct / Estimated Tax category per scope.</p>
+        </div>
+        <button type="button" onclick="closeTaxSettingsModal()" class="text-slate-400 hover:text-rose-600 font-bold text-2xl leading-none">&times;</button>
+      </div>
+
+      <div class="space-y-3">
+        <!-- Personal Scope -->
+        <div class="border border-sky-200 bg-sky-50/40 rounded-xl p-4 space-y-3">
+          <div class="text-[11px] font-extrabold uppercase tracking-wider text-sky-950">Personal Tax Settings</div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="space-y-1">
+              <label class="text-[10px] font-bold uppercase text-slate-600">Target Effective Rate (%)</label>
+              <input id="taxSetPersRate" type="number" min="0" max="60" step="0.5" placeholder="e.g. 22" class="w-full border border-sky-300 bg-white rounded-lg px-3 py-2 font-mono-num font-bold text-slate-900" />
+            </div>
+            <div class="space-y-1">
+              <label class="text-[10px] font-bold uppercase text-slate-600">Direct / Estimated Tax Category</label>
+              <select id="taxSetPersDirectCat" class="w-full border border-sky-300 bg-white rounded-lg px-2.5 py-2 text-xs text-slate-900"></select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Business Scope -->
+        <div class="border border-amber-200 bg-amber-50/40 rounded-xl p-4 space-y-3">
+          <div class="text-[11px] font-extrabold uppercase tracking-wider text-amber-950">Business Tax Settings</div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="space-y-1">
+              <label class="text-[10px] font-bold uppercase text-slate-600">Target Effective Rate (%)</label>
+              <input id="taxSetBizRate" type="number" min="0" max="60" step="0.5" placeholder="e.g. 25" class="w-full border border-amber-300 bg-white rounded-lg px-3 py-2 font-mono-num font-bold text-slate-900" />
+            </div>
+            <div class="space-y-1">
+              <label class="text-[10px] font-bold uppercase text-slate-600">Direct / Estimated Tax Category</label>
+              <select id="taxSetBizDirectCat" class="w-full border border-amber-300 bg-white rounded-lg px-2.5 py-2 text-xs text-slate-900"></select>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <p class="text-[11px] text-slate-500 leading-snug">Outflows logged to a bound Direct Tax category automatically populate <strong>Direct</strong> in Total Taxes Covered and enable YTD smoothing in Budget vs Actual (honest monthly actuals without red quarterly alarms).</p>
+      <div id="taxSettingsError" class="hidden text-[11px] font-semibold text-rose-600"></div>
+
+      <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+        <button type="button" onclick="closeTaxSettingsModal()" class="px-3.5 py-2 border rounded-lg hover:bg-slate-50 font-semibold">Cancel</button>
+        <button type="button" onclick="saveTaxSettingsModal()" class="px-4 py-2 bg-sky-700 hover:bg-sky-800 text-white rounded-lg font-bold shadow-sm transition">Save Tax Settings</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODULAR SCRIPT ENGINE v6.1.0 (Classic scripts: GitHub Pages + local file:// compatible) -->
+  <script>window.APP_VERSION = '6.1.0'; window.__ktLoadErrors = []; window.__ktModuleStatus = { ok: false, missing: [], expected: 6, loaded: 0 };</script>
+  <script src="js/state-storage.js?v=6.1.0" onerror="window.__ktLoadErrors.push('js/state-storage.js')"></script>
+  <script src="js/ui-core.js?v=6.1.0" onerror="window.__ktLoadErrors.push('js/ui-core.js')"></script>
+  <script src="js/bva-views.js?v=6.1.0" onerror="window.__ktLoadErrors.push('js/bva-views.js')"></script>
+  <script src="js/ledger.js?v=6.1.0" onerror="window.__ktLoadErrors.push('js/ledger.js')"></script>
+  <script src="js/canvas-structure.js?v=6.1.0" onerror="window.__ktLoadErrors.push('js/canvas-structure.js')"></script>
+  <script src="js/importer.js?v=6.1.0" onerror="window.__ktLoadErrors.push('js/importer.js')"></script>
   <script>
     (function verifyKtModules() {
       var checks = [

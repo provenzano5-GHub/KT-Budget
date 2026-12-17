@@ -188,9 +188,12 @@ const COLLAPSIBLE_DEFAULTS = {
   'bva-goals': false,
   'canvas-std': false,
   'canvas-goals': false,
+  'struct-accounts': false,
   'struct-std-groups': false,
   'struct-goal-groups': false,
   'struct-categories': false,
+  'todos-nudges': true,
+  'todos-ai-tips': false,
   'admin-recently-deleted': false
 };
 
@@ -226,6 +229,7 @@ function expandCollapsibleSection(sectionId) {
 }
 
 function switchTab(tabId) {
+  if (tabId === 'todos') tabId = 'accounts';
   ['bva', 'ledger', 'canvas', 'accounts', 'importer', 'structure', 'admin'].forEach(id => {
     document.getElementById('tab-' + id).classList.toggle('hidden', id !== tabId);
     document.getElementById('tabBtn-' + id).className = id === tabId

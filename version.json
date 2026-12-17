@@ -1,37 +1,37 @@
 {
   "app": "KTBudget",
-  "version": "6.0.0",
-  "released": "2026-12-16",
+  "version": "6.1.0",
+  "released": "2026-12-17",
   "storage_key": "ktbudget_data_v2",
   "version_touchpoints": [
     "version.json",
     "index.html"
   ],
-  "notes": "v6.0.0: Major Dashboard & Tax Planning upgrade \u2014 (1) Operating & Goals Summary pills stripped to whole dollars, upgraded to Click-to-Audit breakdown modals (including Unallocated Group Buffers), self-documenting (i) tooltips, dynamic '{Mon} Actual' labels, color-coded YTD Pace status pills (Green/Amber/Red) with explicit variance, and Operating Budget Nudges (Top Driver callout + remaining-year monthly course-correction hint with Dec fallback); (2) Reusable 12-Month Trend Pop-Up (pure inline SVG) on summary pills with per-month stepped dashed Target line, Avg/Min/Max/YTD footer stats, and click-any-bar jump to Transactions Ledger; (3) Tax Summary Option A with configurable Target Effective Tax Rate % in Admin & Backup, 'Counts as Direct / Estimated Tax Payment' checkbox on Expense categories, fixed Total Taxes Covered = Withheld + Direct/Est. Payments, Expected Tax, and Projected Shortfall / On Track nudge banner; (4) Fixed dark-header Budget Month dropdown option contrast in styles.css.",
+  "notes": "v6.1.0: Unified Nudges, Dedicated Todos & Budget Database Restructure, and Hardened Direct Tax Category \u2014 (1) Moved Accounts & Balances to the top of the renamed Budget Database tab (all 4 sections start collapsed) and turned Todos into its own dedicated tab featuring live-computed Suggested Actions grouped by Personal/Business with localStorage dismissals, Manual Todos, and a collapsible AI Companion & Multi-Tab Tips card; (2) Added shared getActiveNudges(scope, yearMonth) engine pulling Tax Withholding, Direct Tax Setup/Consolidation, Unwithheld Income, Unbudgeted Operating Spend (also surfaced as an amber banner inside the YTD Operating Pace Audit modal), and Investigate Balance nudges; (3) Replaced Admin Tax Rate with per-scope taxSettings (Personal/Business targetRate & directTaxCategoryId) in a new YTD Tax Summary Tax Settings modal, added category.taxExempt, Direct Tax BvA smoothing (honest monthly actuals, suppressed red quarterly alarms, YTD-driven meter, YTD avg/mo sub-label), Unwithheld Income quick actions, and a collapsible 4-step Tax How-To Guide.",
   "files": {
     "version.json": {
       "role": "Release version metadata and codebase manifest (upload on Turn 1 of a new chat to plan edits without guessing files)."
     },
     "index.html": {
-      "role": "HTML shell, header/nav with top-bar Undo (N) button, 7 tab layouts (incl. Recently Deleted card & Scan Backup button in Admin), all modals (with in-modal Delete buttons, gated #txnModal delete, and Backup Scanner modal), floating undo toast (z-[80]), window.APP_VERSION definition, ?v= cache-busting links, and partial-load script verifier."
+      "role": "HTML shell, header/nav with Budget Database & dedicated Todos tabs, top-bar Undo (N) button, 7 tab layouts (incl. Suggested Actions & AI Companion Tips on Todos, Accounts moved to Budget Database, Tax Settings modal & collapsible Tax How-To Guide in YTD Tax Summary, YTD Audit nudge banner), window.APP_VERSION=6.1.0, ?v= cache-busting links, and partial-load script verifier."
     },
     "styles.css": {
       "role": "Custom CSS typography, scrollbar hiding, drag-over highlight, sort-icon classes, and sticky table header / YTD frozen-column utilities."
     },
     "js/state-storage.js": {
-      "role": "Global state (db incl. split_groups, recentlyDeleted, Group Class & Goal_Mode), STORAGE_KEY persistence, 15-step Universal Snapshot Undo engine (top-bar button, floating toast, Ctrl+Z), Recently Deleted relational restore bundles (FIFO 25 items / 100 KB), non-destructive Backup Scanner & cherry-pick restore, backup/restore, configurable Backup Warning Thresholds, migrations, merchant hints, wipe/reset, demo seeding, install shield, multi-tab storage guard, local sandbox badge, diagnostics, version.json check, and initApp."
+      "role": "Global state (db incl. taxSettings per scope, split_groups, recentlyDeleted, Group Class & Goal_Mode), STORAGE_KEY persistence, 15-step Universal Snapshot Undo engine, Recently Deleted restore bundles, Backup Scanner, backup/restore, configurable Backup Warning Thresholds, migrations (incl. legacy targetEffectiveTaxRate -> taxSettings & category.taxExempt), merchant hints, wipe/reset, demo seeding, install shield, multi-tab storage guard, local sandbox badge, diagnostics, version.json check, and initApp."
     },
     "js/ui-core.js": {
       "role": "Shared dropdown builders, collapsible section state, centralized Group Class & Goal Mode helpers (getGroupClass, isIncomeGroupId, isTransferGroupId, isNonExpenseGroupId, getGroupGoalMode, getClassBadgeHtml, getGoalModeBadgeHtml), fmtCurrency, switchTab, month helpers, Total Target & % of Income math, and renderAll."
     },
     "js/bva-views.js": {
-      "role": "Budget vs Actual tab: collapsible KPI Dashboard, collapsible YTD Tax Summary, collapsible Summary View (class-aware Expense/Income/Transfer variance, 3-mode Goal progress, Tax Reserve & \u26a0 Neg. income warnings, \ud83d\udcdd note badges, YTD frozen column), and smart 12-Month drill-down modal (posted vs Proj distinction, YTD + Full Year footers, posted-month average, Notes & Tax Reserve)."
+      "role": "Budget vs Actual tab: collapsible KPI Dashboard, collapsible YTD Tax Summary (per-scope Tax Settings modal, Direct Tax category binding, Unwithheld Income detection, collapsible 4-step How-To guide), unified getActiveNudges() engine with localStorage dismissals, Direct Tax smoothing in BvA & 12-Mo drill-down, Click-to-Audit modal with YTD unbudgeted-spend nudge banner, and 12-Month Trend SVG pop-up."
     },
     "js/ledger.js": {
       "role": "Transactions Ledger tab: filtering, sorting, class-aware coloring (via getGroupClass), clickable \u2702 split badges & Tax Withheld sub-lines, Include toggle, bulk recategorize & \u00b1 Flip Sign pill (backed by Universal Undo) with partial-split guard, Transaction CRUD modal (with gated Permanent Delete / Split Line Delete, optional Tax Withheld & live Gross preview for Income), N-row Split Editor, and 3-path Split Remediation modal."
     },
     "js/canvas-structure.js": {
-      "role": "Accounts & Todos tab (inline \u00d7 kept only on Todos), collapsible Budget Canvas & Goals tab (with Class & Goal Mode badges), single-column collapsible Groups & Categories stack (with Class & Goal Mode columns and ? Class & Goals Guide modal), and CRUD modals with in-modal Delete for Groups, Categories, Accounts, Todos, Budgets (incl. History row delete), and Goals."
+      "role": "Dedicated Todos tab (live Suggested Actions grouped by Personal/Business + manual Todos + AI Companion Tips), Budget Database tab (4 collapsible sections: Accounts & Balances, Standard Budget Groups, Goal Groups, Categories & Mapping), Budget Canvas & Goals tab, and CRUD modals (incl. category.taxExempt on Income categories)."
     },
     "js/importer.js": {
       "role": "Data Importer tab: drag-and-drop bank CSV parser, Weekly AI Sync Packet generator (explicit positive True Income + optional Tax_Withheld), JSON staging preserving Tax_Withheld, Rapid-Fire Review table, and Import/AI Prep guide modals."

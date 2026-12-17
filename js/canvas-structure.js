@@ -1,6 +1,9 @@
 // KTBudget — Accounts, Todos, Budget Canvas, Goals & Groups/Categories CRUD
 
 function renderAccountsAndTodos() {
+  const accCountEl = document.getElementById('count-struct-accounts');
+  if (accCountEl) accCountEl.textContent = `(${db.accounts.length})`;
+
   const sortedAccsWithIdx = db.accounts
     .map((a, idx) => ({ ...a, origIdx: idx }))
     .sort((a, b) => (a.Name || '').toLowerCase().localeCompare((b.Name || '').toLowerCase()));
@@ -36,6 +39,119 @@ function renderAccountsAndTodos() {
               </tr>`;
       }).join('');
   }
+
+  if (typeof renderTodosSuggestedActions === 'function') {
+      renderTodosSuggestedActions();
+  }
+}
+
+function renderTodosSuggestedActions() {
+  const bodyEl = document.getElementById('todosNudgesBody');
+  const countBadge = document.getElementById('todosNudgesCountBadge');
+  const navBadge = document.getElementById('todosNudgeNavBadge');
+  const resetBtn = document.getElementById('resetDismissedNudgesBtn');
+  if (!bodyEl || typeof getActiveNudges !== 'function') return;
+
+  const nudges = getActiveNudges('all', appState.selectedMonth);
+  const dismissedCount = typeof getDismissedNudgeCount === 'function' ? getDismissedNudgeCount(appState.selectedMonth) : 0;
+
+  if (countBadge) countBadge.textContent = `(${nudges.length})`;
+  if (navBadge) {
+    navBadge.textContent = String(nudges.length);
+    navBadge.classList.toggle('hidden', nudges.length === 0);
+  }
+  if (resetBtn) {
+    resetBtn.textContent = `Reset dismissed (${dismissedCount})`;
+    resetBtn.classList.toggle('hidden', dismissedCount === 0);
+  }
+
+  if (nudges.length === 0) {
+    bodyEl.innerHTML = `<div class="py-5 px-4 text-center text-emerald-700 bg-emerald-50/50 rounded-lg border border-emerald-200 text-xs font-semibold">✓ All caught up! No active budget or tax nudges for ${appState.selectedMonth}.</div>`;
+    return;
+  }
+
+  const personalNudges = nudges.filter(n => n.scope !== 'business');
+  const businessNudges = nudges.filter(n => n.scope === 'business');
+
+  const kindBadgeMap = {
+    tax_withholding: ['Withholding', 'bg-amber-100 text-amber-900 border-amber-300'],
+    tax_setup: ['Tax Setup', 'bg-sky-100 text-sky-900 border-sky-300'],
+    tax_consolidate: ['Tax Consolidate', 'bg-sky-100 text-sky-900 border-sky-300'],
+    unwithheld_income: ['Unwithheld Income', 'bg-indigo-100 text-indigo-900 border-indigo-300'],
+    unbudgeted_spend: ['Unbudgeted Spend', 'bg-amber-100 text-amber-900 border-amber-300'],
+    investigate: ['Investigate', 'bg-rose-100 text-rose-900 border-rose-300']
+  };
+
+  const renderNudgeRow = (n) => {
+    const [kLabel, kCls] = kindBadgeMap[n.category] || ['Nudge', 'bg-slate-100 text-slate-700 border-slate-200'];
+    const safeDismissKey = escapeHtmlAttr(n.dismissKey);
+    const safeMsg = escapeHtmlAttr(n.message);
+    let actionsHtml = '';
+
+    if (n.category === 'tax_withholding') {
+      const safeCatId = escapeHtmlAttr(n.meta.catId || '');
+      const safeMo = escapeHtmlAttr(n.meta.month || appState.selectedMonth);
+      actionsHtml = `<button type="button" onclick="jumpToLedger('${safeMo}', 'Category', '${safeCatId}')" class="px-2.5 py-1 rounded bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-bold text-[11px] transition">Inspect ${safeMo} &rarr;</button>`;
+    } else if (n.category === 'tax_setup') {
+      actionsHtml = `
+        <button type="button" onclick="openTaxSettingsModal()" class="px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-700 text-white font-bold text-[11px] transition">⚙ Bind Direct Tax</button>
+        <button type="button" onclick="jumpToTaxHowToGuide()" class="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[11px] transition">ⓘ How-To</button>
+      `;
+    } else if (n.category === 'tax_consolidate') {
+      const safeCatId = escapeHtmlAttr(n.meta.catId || '');
+      const safeScope = escapeHtmlAttr(n.scope || 'personal');
+      actionsHtml = `
+        <button type="button" onclick="bindDirectTaxCategoryQuick('${safeScope}', '${safeCatId}')" class="px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-700 text-white font-bold text-[11px] transition">Bind as Direct Tax</button>
+        <button type="button" onclick="openTaxSettingsModal()" class="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[11px] transition">Tax Settings</button>
+      `;
+    } else if (n.category === 'unwithheld_income') {
+      const safeCatId = escapeHtmlAttr(n.meta.catId || '');
+      const safeScope = escapeHtmlAttr(n.scope || 'personal');
+      actionsHtml = `
+        <button type="button" onclick="startAddTaxRuleForIncome('${safeCatId}', '${safeScope}')" class="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[11px] transition">+ Add to Tax Rule</button>
+        <button type="button" onclick="markIncomeCategoryTaxExempt('${safeCatId}')" class="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[11px] transition">Mark Tax-Exempt</button>
+        <button type="button" onclick="jumpToTaxHowToGuide()" class="px-2 py-1 rounded bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 font-semibold text-[11px] transition">ⓘ Guide</button>
+      `;
+    } else if (n.category === 'unbudgeted_spend') {
+      actionsHtml = `
+        <button type="button" onclick="switchTab('canvas'); expandCollapsibleSection('canvas-std');" class="px-2.5 py-1 rounded bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-bold text-[11px] transition">Budget Canvas &rarr;</button>
+        <button type="button" onclick="switchTab('structure'); expandCollapsibleSection('struct-categories');" class="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[11px] transition">Budget Database</button>
+      `;
+    } else if (n.category === 'investigate') {
+      const safeGrpId = escapeHtmlAttr(n.meta.groupId || '');
+      actionsHtml = `<button type="button" onclick="jumpToLedger('', 'Group', '${safeGrpId}')" class="px-2.5 py-1 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-[11px] transition">Review in Ledger &rarr;</button>`;
+    }
+
+    return `
+      <div class="px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-white hover:bg-slate-50/80 transition">
+        <div class="min-w-0 flex-1 flex items-start gap-2">
+          <span class="mt-0.5 px-1.5 py-0.5 rounded border text-[9px] font-bold uppercase tracking-wider shrink-0 ${kCls}">${kLabel}</span>
+          <span class="text-xs text-slate-800 leading-snug">${safeMsg}</span>
+        </div>
+        <div class="flex items-center gap-1.5 flex-wrap shrink-0 self-end sm:self-center">
+          ${actionsHtml}
+          <button type="button" onclick="dismissActiveNudge('${safeDismissKey}')" class="px-2 py-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-100 font-semibold text-[11px] transition" title="Dismiss for this ${n.dismissScope === 'year' ? 'year' : 'month'}">Dismiss</button>
+        </div>
+      </div>
+    `;
+  };
+
+  const renderGroupBlock = (title, badgeCls, items) => {
+    if (items.length === 0) return '';
+    return `
+      <div class="border border-slate-200 rounded-xl overflow-hidden">
+        <div class="px-3.5 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+          <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-700">${title}</span>
+          <span class="px-2 py-0.5 rounded-full text-[10px] font-bold font-mono-num ${badgeCls}">${items.length}</span>
+        </div>
+        <div class="divide-y divide-slate-100">${items.map(renderNudgeRow).join('')}</div>
+      </div>
+    `;
+  };
+
+  bodyEl.innerHTML =
+    renderGroupBlock('Personal Scope', 'bg-indigo-100 text-indigo-800', personalNudges) +
+    renderGroupBlock('Business Scope', 'bg-amber-100 text-amber-900', businessNudges);
 }
 
 // --- BUDGET CANVAS & GOALS TAB (SEPARATE LISTINGS, ALPHA-SORTED) ---
@@ -581,16 +697,19 @@ function openCategoryModal(idx) {
     const valIn = document.getElementById('newCatDefaultWithholdingValue');
     const bfMo = document.getElementById('catWithholdingBackfillMonth');
     const taxPmtChk = document.getElementById('newCatCountsAsTaxPayment');
+    const taxExemptChk = document.getElementById('newCatTaxExempt');
     if (idx >= 0) {
         const c = db.categories[idx];
         const m = (c.defaultWithholdingMode === 'fixed' || c.defaultWithholdingMode === 'percent') ? c.defaultWithholdingMode : 'none';
         if (modeSel) modeSel.value = m;
         if (valIn) valIn.value = (m !== 'none' && Number(c.defaultWithholdingValue) > 0) ? c.defaultWithholdingValue : '';
         if (taxPmtChk) taxPmtChk.checked = Boolean(c.countsAsTaxPayment);
+        if (taxExemptChk) taxExemptChk.checked = Boolean(c.taxExempt);
     } else {
         if (modeSel) modeSel.value = 'none';
         if (valIn) valIn.value = '';
         if (taxPmtChk) taxPmtChk.checked = false;
+        if (taxExemptChk) taxExemptChk.checked = false;
     }
     if (bfMo) bfMo.value = appState.selectedMonth;
     toggleCategoryDefaultWithholdingUI();
@@ -720,6 +839,7 @@ function saveCategory() {
 
     pushUndoSnapshot(editingCatIdx >= 0 ? `Updated category "${name}"` : `Added category "${name}"`);
     
+    const isTaxExempt = isIncomeGroupId(grpId) && Boolean(document.getElementById('newCatTaxExempt')?.checked);
     let catId;
     if(editingCatIdx >= 0) {
         catId = db.categories[editingCatIdx].Category_ID;
@@ -731,10 +851,11 @@ function saveCategory() {
         db.categories[editingCatIdx].defaultWithholdingMode = defMode;
         db.categories[editingCatIdx].defaultWithholdingValue = defVal;
         db.categories[editingCatIdx].countsAsTaxPayment = countsAsTax;
+        db.categories[editingCatIdx].taxExempt = isTaxExempt;
     } else {
         const countsAsTax = (getGroupClass(grpId) === 'Expense') && Boolean(document.getElementById('newCatCountsAsTaxPayment')?.checked);
         catId = 'C_' + Math.random().toString(36).substr(2,6).toUpperCase();
-        db.categories.push({ Category_ID: catId, Name: name, Type: type, Impact: impact, Budget: budget, defaultWithholdingMode: defMode, defaultWithholdingValue: defVal, countsAsTaxPayment: countsAsTax });
+        db.categories.push({ Category_ID: catId, Name: name, Type: type, Impact: impact, Budget: budget, defaultWithholdingMode: defMode, defaultWithholdingValue: defVal, countsAsTaxPayment: countsAsTax, taxExempt: isTaxExempt });
     }
 
     const grp = db.groups.find(g => g.Group_ID === grpId);

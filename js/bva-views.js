@@ -421,6 +421,7 @@ function renderTaxSummary() {
   let ytdWithheld = 0;
   let withheldTxnCount = 0;
   let hasNegIncomeAny = false;
+  const grossByScope = { personal: 0, business: 0 };
   const incomeSourceRows = new Map();
 
   db.transactions.forEach(t => {
@@ -439,6 +440,8 @@ function renderTaxSummary() {
 
     const net = Number(t.Amount) || 0;
     const tw = Math.max(0, Number(t.Tax_Withheld) || 0);
+    const normImp = (impact || 'personal').toLowerCase() === 'business' ? 'business' : 'personal';
+    grossByScope[normImp] += (net + tw);
     ytdNetIncome += net;
     ytdWithheld += tw;
     if (tw > 0) withheldTxnCount += 1;
@@ -528,22 +531,30 @@ function renderTaxSummary() {
     });
   });
 
-  // 2b. Direct / Estimated Tax Payment categories (countsAsTaxPayment === true, excluding categories already counted in seenRuleTargets)
+  // 2b. Bound Direct Tax Categories & Fallback countsAsTaxPayment categories (excluding categories already counted in seenRuleTargets)
+  const persTaxCfg = (typeof getScopeTaxSettings === 'function') ? getScopeTaxSettings('personal') : { targetRate: 0, directTaxCategoryId: null };
+  const bizTaxCfg = (typeof getScopeTaxSettings === 'function') ? getScopeTaxSettings('business') : { targetRate: 0, directTaxCategoryId: null };
+  const boundDirectIds = new Set();
+  if ((activeScope === 'personal' || activeScope === 'all') && persTaxCfg.directTaxCategoryId) boundDirectIds.add(persTaxCfg.directTaxCategoryId);
+  if ((activeScope === 'business' || activeScope === 'all') && bizTaxCfg.directTaxCategoryId) boundDirectIds.add(bizTaxCfg.directTaxCategoryId);
+
   let ytdDirectFlagPaid = 0;
   const directTaxCatRows = [];
   db.categories.forEach(c => {
-    if (!c.countsAsTaxPayment || seenRuleTargets.has(c.Category_ID)) return;
+    const isBound = boundDirectIds.has(c.Category_ID);
+    const isFallbackFlag = Boolean(c.countsAsTaxPayment);
+    if ((!isBound && !isFallbackFlag) || seenRuleTargets.has(c.Category_ID)) return;
     const gc = db.group_category.find(x => x.Category_ID === c.Category_ID);
     const pg = gc ? db.groups.find(x => x.Group_ID === gc.Group_ID) : null;
     if (pg && getGroupClass(pg) !== 'Expense') return;
     const impact = c.Impact || (pg && pg.Impact) || 'personal';
-    if (!matchesScope(impact)) return;
+    if (!isBound && !matchesScope(impact)) return;
 
     const paid = db.transactions
       .filter(t => t.Include === '1' && t.Category_ID === c.Category_ID && t.Month && t.Month.startsWith(`${currYear}-`) && t.Month <= appState.selectedMonth)
       .reduce((s, t) => s + (Number(t.Amount) || 0), 0);
     ytdDirectFlagPaid += paid;
-    directTaxCatRows.push({ label: c.Name, paid });
+    directTaxCatRows.push({ label: c.Name, paid, isBound });
   });
 
   const ytdDirectTotalPaid = ytdEstPaid + ytdDirectFlagPaid;
@@ -551,16 +562,33 @@ function renderTaxSummary() {
   const totalCovered = ytdWithheld + ytdDirectTotalPaid;
   const effRatePaid = ytdGrossIncome > 0.004 ? ((totalCovered / ytdGrossIncome) * 100) : 0;
 
-  const targetRate = (typeof getTargetEffectiveTaxRate === 'function') ? getTargetEffectiveTaxRate() : 0;
-  const hasTargetRate = targetRate > 0;
-  const expectedTax = hasTargetRate ? (ytdGrossIncome * (targetRate / 100)) : 0;
+  let expectedTax = 0;
+  let hasTargetRate = false;
+  let rateDisplayLabel = '';
+  if (activeScope === 'personal') {
+    hasTargetRate = persTaxCfg.targetRate > 0;
+    expectedTax = grossByScope.personal * persTaxCfg.targetRate;
+    rateDisplayLabel = `${Math.round(persTaxCfg.targetRate * 10000) / 100}%`;
+  } else if (activeScope === 'business') {
+    hasTargetRate = bizTaxCfg.targetRate > 0;
+    expectedTax = grossByScope.business * bizTaxCfg.targetRate;
+    rateDisplayLabel = `${Math.round(bizTaxCfg.targetRate * 10000) / 100}%`;
+  } else {
+    hasTargetRate = persTaxCfg.targetRate > 0 || bizTaxCfg.targetRate > 0;
+    expectedTax = (grossByScope.personal * persTaxCfg.targetRate) + (grossByScope.business * bizTaxCfg.targetRate);
+    const blended = ytdGrossIncome > 0.004 ? ((expectedTax / ytdGrossIncome) * 100) : 0;
+    rateDisplayLabel = `${blended.toFixed(1)}% blended`;
+  }
+  const targetRate = activeScope === 'business'
+    ? Math.round(bizTaxCfg.targetRate * 10000) / 100
+    : Math.round(persTaxCfg.targetRate * 10000) / 100;
   const shortfall = hasTargetRate ? (expectedTax - totalCovered) : estReserveDue;
 
   // Update header preview (whole dollars)
   const reservePreviewStr = hasTargetRate
     ? (shortfall > 0.5
-        ? `Shortfall: ${fmtWholeCurrency(shortfall)} (of ${fmtWholeCurrency(expectedTax)} @ ${targetRate}%)`
-        : `On Track (+${fmtWholeCurrency(Math.abs(shortfall))} ahead @ ${targetRate}%)`)
+        ? `Shortfall: ${fmtWholeCurrency(shortfall)} (of ${fmtWholeCurrency(expectedTax)} @ ${rateDisplayLabel})`
+        : `On Track (+${fmtWholeCurrency(Math.abs(shortfall))} ahead @ ${rateDisplayLabel})`)
     : (estReserveDue > 0.5
         ? `Est. Reserve Due: ${fmtWholeCurrency(estReserveDue)}`
         : (ytdEstAccrued > 0 || ytdDirectTotalPaid > 0 ? `Est. Paid Ahead: +${fmtWholeCurrency(Math.abs(estReserveDue))}` : 'Reserve Due: $0'));
@@ -569,15 +597,15 @@ function renderTaxSummary() {
   // Update Shortfall / On-Track Nudge Banner
   if (shortfallBanner && shortfallBannerText) {
     if (!hasTargetRate) {
-      shortfallBannerText.innerHTML = `💡 <strong>Set your Target Effective Tax Rate %</strong> (e.g., 22% combined Fed + State) to calculate <strong>Expected Tax</strong> and projected shortfall automatically.`;
+      shortfallBannerText.innerHTML = `💡 <strong>Configure Tax Settings</strong> (target rate % &amp; Direct Tax category) to calculate <strong>Expected Tax</strong> and projected shortfall automatically.`;
       shortfallBanner.className = 'rounded-lg px-3.5 py-2.5 border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-50 border-slate-200 text-slate-700';
       shortfallBanner.classList.remove('hidden');
     } else if (shortfall > 0.5) {
-      shortfallBannerText.innerHTML = `⚠ <strong>Projected Shortfall:</strong> <span class="font-mono-num font-bold">${fmtWholeCurrency(shortfall)}</span> remaining to cover expected taxes (<span class="font-mono-num">${fmtWholeCurrency(totalCovered)}</span> covered of <span class="font-mono-num">${fmtWholeCurrency(expectedTax)}</span> expected at ${targetRate}%).`;
+      shortfallBannerText.innerHTML = `⚠ <strong>Projected Shortfall:</strong> <span class="font-mono-num font-bold">${fmtWholeCurrency(shortfall)}</span> remaining to cover expected taxes (<span class="font-mono-num">${fmtWholeCurrency(totalCovered)}</span> covered of <span class="font-mono-num">${fmtWholeCurrency(expectedTax)}</span> expected at ${rateDisplayLabel}).`;
       shortfallBanner.className = 'rounded-lg px-3.5 py-2.5 border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-amber-50 border-amber-300 text-amber-950';
       shortfallBanner.classList.remove('hidden');
     } else {
-      shortfallBannerText.innerHTML = `✓ <strong>On Track:</strong> Taxes covered exceed projected liability by <span class="font-mono-num font-bold">${fmtWholeCurrency(Math.abs(shortfall))}</span> (<span class="font-mono-num">${fmtWholeCurrency(totalCovered)}</span> covered of <span class="font-mono-num">${fmtWholeCurrency(expectedTax)}</span> expected at ${targetRate}%).`;
+      shortfallBannerText.innerHTML = `✓ <strong>On Track:</strong> Taxes covered exceed projected liability by <span class="font-mono-num font-bold">${fmtWholeCurrency(Math.abs(shortfall))}</span> (<span class="font-mono-num">${fmtWholeCurrency(totalCovered)}</span> covered of <span class="font-mono-num">${fmtWholeCurrency(expectedTax)}</span> expected at ${rateDisplayLabel}).`;
       shortfallBanner.className = 'rounded-lg px-3.5 py-2.5 border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-emerald-50 border-emerald-300 text-emerald-950';
       shortfallBanner.classList.remove('hidden');
     }
@@ -591,17 +619,17 @@ function renderTaxSummary() {
   rateSubEl.textContent = `Withheld: ${fmtWholeCurrency(ytdWithheld)} + Direct: ${fmtWholeCurrency(ytdDirectTotalPaid)} (${effRatePaid.toFixed(1)}%)`;
 
   if (targetRateBadgeEl) {
-    targetRateBadgeEl.textContent = hasTargetRate ? `⚙ ${targetRate}%` : '⚙ Set %';
+    targetRateBadgeEl.textContent = hasTargetRate ? `⚙ ${rateDisplayLabel}` : '⚙ Tax Settings';
   }
   if (expectedEl && expectedSubEl) {
     if (hasTargetRate) {
       expectedEl.textContent = fmtWholeCurrency(expectedTax);
       expectedEl.className = 'text-2xl font-extrabold text-indigo-700 mt-1 font-mono-num';
-      expectedSubEl.textContent = `${fmtWholeCurrency(ytdGrossIncome)} Gross × ${targetRate}% target`;
+      expectedSubEl.textContent = `${fmtWholeCurrency(ytdGrossIncome)} Gross × ${rateDisplayLabel}`;
     } else {
       expectedEl.textContent = '—';
       expectedEl.className = 'text-2xl font-extrabold text-slate-400 mt-1 font-mono-num';
-      expectedSubEl.textContent = 'Click to set Target Effective Rate %';
+      expectedSubEl.textContent = 'Click to open Tax Settings';
     }
   }
 
@@ -663,10 +691,12 @@ function renderTaxSummary() {
   });
 
   directTaxCatRows.sort((a, b) => a.label.toLowerCase().localeCompare(b.label.toLowerCase())).forEach(r => {
+    const tagText = r.isBound ? '🛡 Direct Tax Category' : 'Direct Tax (Fallback)';
+    const tagCls = r.isBound ? 'bg-sky-100 text-sky-900 border border-sky-200' : 'bg-emerald-100 text-emerald-900';
     rowsHtml += `
       <tr class="hover:bg-slate-50 bg-emerald-50/25">
         <td class="py-2 pl-3.5 pr-2 font-semibold text-slate-800">${r.label}</td>
-        <td class="py-2 px-2"><span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900 text-[10px] font-bold">Direct Tax Payment</span></td>
+        <td class="py-2 px-2"><span class="px-1.5 py-0.5 rounded ${tagCls} text-[10px] font-bold">${tagText}</span></td>
         <td class="py-2 px-2 text-right font-mono-num font-bold text-emerald-700">${fmtCurrency(r.paid)}</td>
         <td class="py-2 px-2 text-right font-mono-num text-slate-400">—</td>
         <td class="py-2 pl-2 pr-3.5 text-right font-mono-num text-emerald-700 font-semibold">Included in Covered</td>
@@ -679,27 +709,67 @@ function renderTaxSummary() {
 }
 
 let taxNudgesExpanded = true;
+const DISMISSED_NUDGES_STORAGE_KEY = 'ktbudget_dismissed_nudges_v1';
 
-function toggleTaxNudgesStrip() {
-  taxNudgesExpanded = !taxNudgesExpanded;
-  const listEl = document.getElementById('taxNudgesList');
-  const chevEl = document.getElementById('taxNudgesChevron');
-  if (listEl) listEl.classList.toggle('hidden', !taxNudgesExpanded);
-  if (chevEl) chevEl.textContent = taxNudgesExpanded ? '▾' : '▸';
+function loadDismissedNudges() {
+  try {
+    const raw = localStorage.getItem(DISMISSED_NUDGES_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') return parsed;
+    }
+  } catch (e) {}
+  return {};
 }
 
-function renderTaxSummaryNudges(matchesScope) {
-  const strip = document.getElementById('taxNudgesStrip');
-  const listEl = document.getElementById('taxNudgesList');
-  const titleEl = document.getElementById('taxNudgesTitle');
-  const chevEl = document.getElementById('taxNudgesChevron');
-  const headerPill = document.getElementById('taxNudgeHeaderPill');
-  if (!strip || !listEl) return;
+function saveDismissedNudges(map) {
+  try {
+    localStorage.setItem(DISMISSED_NUDGES_STORAGE_KEY, JSON.stringify(map || {}));
+  } catch (e) {}
+}
 
-  const currMo = appState.selectedMonth;
+function dismissActiveNudge(dismissKey) {
+  if (!dismissKey) return;
+  const map = loadDismissedNudges();
+  map[dismissKey] = true;
+  saveDismissedNudges(map);
+  renderTaxSummary();
+  if (typeof renderTodosSuggestedActions === 'function') renderTodosSuggestedActions();
+}
+
+function resetDismissedNudges() {
+  saveDismissedNudges({});
+  renderTaxSummary();
+  if (typeof renderTodosSuggestedActions === 'function') renderTodosSuggestedActions();
+}
+
+function getDismissedNudgeCount(yearMonth) {
+  const allIncludingDismissed = getActiveNudges('all', yearMonth, true);
+  const map = loadDismissedNudges();
+  return allIncludingDismissed.filter(n => Boolean(map[n.dismissKey])).length;
+}
+
+function getActiveNudges(scope = 'all', yearMonth = appState.selectedMonth, includeDismissed = false) {
+  const currMo = yearMonth || appState.selectedMonth;
   const currYear = currMo.split('-')[0];
   const priorMo = getPriorMonth(currMo);
-  const byCat = new Map();
+  const dismissedMap = loadDismissedNudges();
+  const matchesScope = (imp) => {
+    const norm = (imp || 'personal').toLowerCase() === 'business' ? 'business' : 'personal';
+    return scope === 'all' || norm === scope;
+  };
+
+  const nudges = [];
+  const pushNudge = (n) => {
+    const prefix = n.dismissScope === 'year' ? currYear : currMo;
+    n.dismissKey = `${prefix}::${n.id}`;
+    if (!includeDismissed && dismissedMap[n.dismissKey]) return;
+    nudges.push(n);
+  };
+
+  // --- 1. TAX WITHHOLDING & UNWITHHELD INCOME SCAN ---
+  const byIncCat = new Map();
+  const hasIncomeByScope = { personal: false, business: false };
 
   db.transactions.forEach(t => {
     if (t.Include !== '1' || !t.Category_ID || !t.Month) return;
@@ -715,31 +785,56 @@ function renderTaxSummaryNudges(matchesScope) {
 
     const grpObj = db.groups.find(g => g.Group_ID === grpId);
     const catObj = db.categories.find(c => c.Category_ID === t.Category_ID);
-    const impact = (catObj && catObj.Impact) || (grpObj && grpObj.Impact) || 'personal';
-    if (typeof matchesScope === 'function' && !matchesScope(impact)) return;
+    const impact = ((catObj && catObj.Impact) || (grpObj && grpObj.Impact) || 'personal').toLowerCase() === 'business' ? 'business' : 'personal';
+    if (!matchesScope(impact)) return;
 
-    if (!byCat.has(t.Category_ID)) {
-      byCat.set(t.Category_ID, {
+    if (isYtd && ((Number(t.Amount) || 0) + Math.max(0, Number(t.Tax_Withheld) || 0)) > 0.004) {
+      hasIncomeByScope[impact] = true;
+    }
+
+    if (!byIncCat.has(t.Category_ID)) {
+      byIncCat.set(t.Category_ID, {
         catId: t.Category_ID,
+        grpId: grpId,
+        scope: impact,
         catName: catObj ? catObj.Name : t.Category_ID,
+        taxExempt: Boolean(catObj && catObj.taxExempt),
         hasDefaultWh: Boolean(catObj && catObj.defaultWithholdingMode && catObj.defaultWithholdingMode !== 'none' && Number(catObj.defaultWithholdingValue) > 0),
-        months: new Map()
+        months: new Map(),
+        ytdNet: 0,
+        ytdTw: 0
       });
     }
-    const rec = byCat.get(t.Category_ID);
+    const rec = byIncCat.get(t.Category_ID);
     if (!rec.months.has(t.Month)) rec.months.set(t.Month, { net: 0, tw: 0 });
     const mRec = rec.months.get(t.Month);
-    mRec.net += Number(t.Amount) || 0;
-    mRec.tw += Math.max(0, Number(t.Tax_Withheld) || 0);
+    const netAmt = Number(t.Amount) || 0;
+    const twAmt = Math.max(0, Number(t.Tax_Withheld) || 0);
+    mRec.net += netAmt;
+    mRec.tw += twAmt;
+    if (isYtd) {
+      rec.ytdNet += netAmt;
+      rec.ytdTw += twAmt;
+    }
   });
 
-  const nudges = [];
-  byCat.forEach(rec => {
+  // Active % of Income rules covering categories or parent income groups
+  const coveredIncomeCats = new Set();
+  const coveredIncomeGroups = new Set();
+  db.budgets.forEach(b => {
+    if (!isPctIncomeRule(b) || !b.Source_Ref_ID) return;
+    if (b.Start_Month && currMo < b.Start_Month) return;
+    if (b.Target_Month && currMo > b.Target_Month) return;
+    if (b.Source_Scope === 'Group') coveredIncomeGroups.add(b.Source_Ref_ID);
+    else coveredIncomeCats.add(b.Source_Ref_ID);
+  });
+
+  byIncCat.forEach(rec => {
     const currData = rec.months.get(currMo) || { net: 0, tw: 0 };
     const prevData = rec.months.get(priorMo) || { net: 0, tw: 0 };
     const anyWithheld = Array.from(rec.months.values()).some(m => m.tw > 0.004);
 
-    // Rule 1: Missing Withholding across any YTD month <= currMo (catches both current and prior catch-up months)
+    // 1a. Missing Withholding
     if (anyWithheld || rec.hasDefaultWh) {
       const ytdMonthsSorted = Array.from(rec.months.keys())
         .filter(m => m.startsWith(`${currYear}-`) && m <= currMo)
@@ -751,32 +846,302 @@ function renderTaxSummaryNudges(matchesScope) {
           const msg = (m === currMo && prevData.tw > 0.004)
             ? `${rec.catName}: $0 withheld in ${currMo} (was ${fmtCurrency(prevData.tw)} in ${priorMo}).`
             : `${rec.catName}: $0 withheld in ${m} (other months have withholding).`;
-          nudges.push({
-            catId: rec.catId,
-            catName: rec.catName,
-            month: m,
-            kind: 'missing',
-            message: msg
+          pushNudge({
+            id: `wh_missing_${rec.catId}_${m}`,
+            dismissScope: 'month',
+            scope: rec.scope,
+            category: 'tax_withholding',
+            message: msg,
+            meta: { catId: rec.catId, month: m }
           });
         }
       });
     }
 
-    // Rule 2: Net Shifted, Withholding Unchanged (active month M vs M-1, > $25 AND > 5%)
+    // 1b. Net Shifted, Withholding Unchanged
     if (prevData.tw > 0.004 && currData.tw > 0.004 && Math.abs(currData.tw - prevData.tw) < 0.005) {
       const absDelta = Math.abs(currData.net - prevData.net);
       const pctDelta = Math.abs(prevData.net) > 0.004 ? (absDelta / Math.abs(prevData.net)) : (absDelta > 25 ? 1 : 0);
       if (absDelta > 25 && pctDelta > 0.05) {
-        nudges.push({
-          catId: rec.catId,
-          catName: rec.catName,
-          month: currMo,
-          kind: 'shifted',
-          message: `${rec.catName}: Net changed in ${currMo} while Tax Withheld stayed at ${fmtCurrency(currData.tw)} — check for annual adjustment.`
+        pushNudge({
+          id: `wh_shifted_${rec.catId}`,
+          dismissScope: 'month',
+          scope: rec.scope,
+          category: 'tax_withholding',
+          message: `${rec.catName}: Net changed in ${currMo} while Tax Withheld stayed at ${fmtCurrency(currData.tw)} — check for annual adjustment.`,
+          meta: { catId: rec.catId, month: currMo }
         });
       }
     }
+
+    // 2. Unwithheld / Uncovered Income Detection
+    const isCoveredByRule = coveredIncomeCats.has(rec.catId) || coveredIncomeGroups.has(rec.grpId);
+    if (rec.ytdNet > 0.004 && rec.ytdTw <= 0.004 && !rec.taxExempt && !isCoveredByRule && !rec.hasDefaultWh) {
+      pushNudge({
+        id: `unwithheld_inc_${rec.catId}`,
+        dismissScope: 'year',
+        scope: rec.scope,
+        category: 'unwithheld_income',
+        message: `${rec.catName} has ${fmtWholeCurrency(rec.ytdNet)} YTD net income with $0 withheld and no % of Income tax rule.`,
+        meta: { catId: rec.catId, ytdNet: rec.ytdNet }
+      });
+    }
   });
+
+  // --- 3. DIRECT TAX CATEGORY SETUP & FALLBACK CONSOLIDATION ---
+  ['personal', 'business'].forEach(sc => {
+    if (!matchesScope(sc)) return;
+    const cfg = (typeof getScopeTaxSettings === 'function') ? getScopeTaxSettings(sc) : { targetRate: 0, directTaxCategoryId: null };
+    const scLabel = sc === 'business' ? 'Business' : 'Personal';
+    if (hasIncomeByScope[sc] && !cfg.directTaxCategoryId) {
+      pushNudge({
+        id: `direct_tax_setup_${sc}`,
+        dismissScope: 'year',
+        scope: sc,
+        category: 'tax_setup',
+        message: `No Direct / Estimated Tax category is bound for ${scLabel}. Bind one in Tax Settings to enable YTD smoothing & automatic coverage tracking.`,
+        meta: { scope: sc }
+      });
+    }
+  });
+
+  db.categories.forEach(c => {
+    if (!c.countsAsTaxPayment) return;
+    const gc = db.group_category.find(x => x.Category_ID === c.Category_ID);
+    const pg = gc ? db.groups.find(x => x.Group_ID === gc.Group_ID) : null;
+    if (pg && getGroupClass(pg) !== 'Expense') return;
+    const impact = ((c.Impact || (pg && pg.Impact) || 'personal').toLowerCase() === 'business') ? 'business' : 'personal';
+    if (!matchesScope(impact)) return;
+    const cfg = (typeof getScopeTaxSettings === 'function') ? getScopeTaxSettings(impact) : { directTaxCategoryId: null };
+    if (cfg.directTaxCategoryId !== c.Category_ID) {
+      pushNudge({
+        id: `tax_consolidate_${c.Category_ID}`,
+        dismissScope: 'year',
+        scope: impact,
+        category: 'tax_consolidate',
+        message: `"${c.Name}" uses the fallback "Counts as Tax Payment" flag. Bind it as your hardened Direct Tax category (or dismiss to keep multiple tax categories).`,
+        meta: { catId: c.Category_ID }
+      });
+    }
+  });
+
+  // --- 4. UNBUDGETED OPERATING SPEND & 5. INVESTIGATE BALANCE ---
+  db.groups.forEach(g => {
+    const gImpact = (g.Impact || 'personal').toLowerCase() === 'business' ? 'business' : 'personal';
+    if (!matchesScope(gImpact)) return;
+    const grpName = g.Name || '';
+
+    // 5. Investigate Balance Nudge
+    if (/investigate/i.test(grpName)) {
+      const catIds = db.group_category.filter(gc => gc.Group_ID === g.Group_ID).map(gc => gc.Category_ID);
+      const ytdInv = db.transactions
+        .filter(t => t.Include === '1' && t.Month && t.Month.startsWith(`${currYear}-`) && t.Month <= currMo && (t.Group_ID === g.Group_ID || (t.Category_ID && catIds.includes(t.Category_ID))))
+        .reduce((s, t) => s + (Number(t.Amount) || 0), 0);
+      if (Math.abs(ytdInv) > 0.004) {
+        pushNudge({
+          id: `investigate_bal_${g.Group_ID}`,
+          dismissScope: 'month',
+          scope: gImpact,
+          category: 'investigate',
+          message: `${grpName} has a non-zero YTD balance of ${fmtCurrency(ytdInv)} through ${currMo}. Review and recategorize items.`,
+          meta: { groupId: g.Group_ID, amount: ytdInv }
+        });
+      }
+      return;
+    }
+
+    // 4. Unbudgeted Operating Spend (Operating Expense groups only, Goal !== Yes)
+    if (getGroupClass(g) !== 'Expense' || g.Goal === 'Yes') return;
+    const groupGc = db.group_category.filter(gc => gc.Group_ID === g.Group_ID);
+    let unbudgCount = 0;
+    let unbudgTotal = 0;
+    const unbudgNames = [];
+
+    groupGc.forEach(gc => {
+      const ytdT = getEffectiveYtdTargetPace(gc.Category_ID, currMo);
+      if (Math.abs(ytdT) >= 0.005) return;
+      const ytdA = db.transactions
+        .filter(t => t.Include === '1' && t.Category_ID === gc.Category_ID && t.Month && t.Month.startsWith(`${currYear}-`) && t.Month <= currMo)
+        .reduce((s, t) => s + (Number(t.Amount) || 0), 0);
+      if (ytdA > 0.004) {
+        unbudgCount += 1;
+        unbudgTotal += ytdA;
+        const cObj = db.categories.find(c => c.Category_ID === gc.Category_ID);
+        if (cObj) unbudgNames.push(cObj.Name);
+      }
+    });
+
+    if (unbudgCount > 0) {
+      pushNudge({
+        id: `unbudg_spend_${g.Group_ID}`,
+        dismissScope: 'month',
+        scope: gImpact,
+        category: 'unbudgeted_spend',
+        message: `${unbudgCount} categor${unbudgCount === 1 ? 'y' : 'ies'} in ${grpName} ha${unbudgCount === 1 ? 's' : 've'} $0 YTD target (${fmtWholeCurrency(unbudgTotal)} actual). Set targets or review.`,
+        meta: { groupId: g.Group_ID, groupName: grpName, count: unbudgCount, amount: unbudgTotal, names: unbudgNames }
+      });
+    }
+  });
+
+  return nudges;
+}
+
+function toggleTaxNudgesStrip() {
+  taxNudgesExpanded = !taxNudgesExpanded;
+  const listEl = document.getElementById('taxNudgesList');
+  const chevEl = document.getElementById('taxNudgesChevron');
+  if (listEl) listEl.classList.toggle('hidden', !taxNudgesExpanded);
+  if (chevEl) chevEl.textContent = taxNudgesExpanded ? '▾' : '▸';
+}
+
+function toggleTaxHowToGuide() {
+  const box = document.getElementById('taxHowToGuideBox');
+  if (box) box.classList.toggle('hidden');
+}
+
+function jumpToTaxHowToGuide() {
+  switchTab('bva');
+  expandCollapsibleSection('bva-tax');
+  const box = document.getElementById('taxHowToGuideBox');
+  if (box) {
+    box.classList.remove('hidden');
+    setTimeout(() => box.scrollIntoView({ behavior: 'smooth', block: 'center' }), 80);
+  }
+}
+
+function openTaxSettingsModal() {
+  const modal = document.getElementById('taxSettingsModal');
+  if (!modal) return;
+
+  const persCfg = getScopeTaxSettings('personal');
+  const bizCfg = getScopeTaxSettings('business');
+
+  // Build alphabetically sorted Expense category options (excluding Income & Transfer groups)
+  const expCats = db.categories
+    .map(c => {
+      const gc = db.group_category.find(x => x.Category_ID === c.Category_ID);
+      const pg = gc ? db.groups.find(g => g.Group_ID === gc.Group_ID) : null;
+      return { cat: c, grp: pg };
+    })
+    .filter(item => !item.grp || getGroupClass(item.grp) === 'Expense')
+    .sort((a, b) => (a.cat.Name || '').toLowerCase().localeCompare((b.cat.Name || '').toLowerCase()));
+
+  const buildOpts = (selectedId) => {
+    let html = `<option value="">— Not Bound —</option>`;
+    expCats.forEach(({ cat, grp }) => {
+      const grpSuffix = grp ? ` (${grp.Name})` : '';
+      const sel = cat.Category_ID === selectedId ? ' selected' : '';
+      html += `<option value="${cat.Category_ID}"${sel}>${escapeHtmlAttr(cat.Name + grpSuffix)}</option>`;
+    });
+    return html;
+  };
+
+  modal.classList.remove('hidden');
+  modal.classList.add('flex');
+
+  const pRateEl = document.getElementById('taxSetPersRate');
+  const bRateEl = document.getElementById('taxSetBizRate');
+  const pCatEl = document.getElementById('taxSetPersDirectCat');
+  const bCatEl = document.getElementById('taxSetBizDirectCat');
+  const errEl = document.getElementById('taxSettingsError');
+  if (errEl) { errEl.textContent = ''; errEl.classList.add('hidden'); }
+
+  if (pRateEl) pRateEl.value = persCfg.targetRate > 0 ? Math.round(persCfg.targetRate * 10000) / 100 : '';
+  if (bRateEl) bRateEl.value = bizCfg.targetRate > 0 ? Math.round(bizCfg.targetRate * 10000) / 100 : '';
+  if (pCatEl) {
+    pCatEl.innerHTML = buildOpts(persCfg.directTaxCategoryId);
+    setSelectValueSafe(pCatEl, persCfg.directTaxCategoryId || '');
+  }
+  if (bCatEl) {
+    bCatEl.innerHTML = buildOpts(bizCfg.directTaxCategoryId);
+    setSelectValueSafe(bCatEl, bizCfg.directTaxCategoryId || '');
+  }
+}
+
+function closeTaxSettingsModal() {
+  const modal = document.getElementById('taxSettingsModal');
+  if (modal) {
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+  }
+}
+
+function saveTaxSettingsModal() {
+  const pRaw = (document.getElementById('taxSetPersRate')?.value || '').trim();
+  const bRaw = (document.getElementById('taxSetBizRate')?.value || '').trim();
+  const pCat = (document.getElementById('taxSetPersDirectCat')?.value || '').trim() || null;
+  const bCat = (document.getElementById('taxSetBizDirectCat')?.value || '').trim() || null;
+  const errEl = document.getElementById('taxSettingsError');
+
+  const pNum = pRaw === '' ? 0 : Number(pRaw);
+  const bNum = bRaw === '' ? 0 : Number(bRaw);
+  if (!Number.isFinite(pNum) || pNum < 0 || pNum > 60 || !Number.isFinite(bNum) || bNum < 0 || bNum > 60) {
+    if (errEl) {
+      errEl.textContent = 'Target Effective Tax Rates must be between 0% and 60%.';
+      errEl.classList.remove('hidden');
+    }
+    return;
+  }
+
+  pushUndoSnapshot('Updated Tax Settings');
+  db.taxSettings = {
+    Personal: { targetRate: Math.round((pNum / 100) * 10000) / 10000, directTaxCategoryId: pCat },
+    Business: { targetRate: Math.round((bNum / 100) * 10000) / 10000, directTaxCategoryId: bCat }
+  };
+  saveDataToLocal();
+  closeTaxSettingsModal();
+  renderAll();
+}
+
+function bindDirectTaxCategoryQuick(scope, catId) {
+  if (!catId) return;
+  const key = (scope || '').toLowerCase() === 'business' ? 'Business' : 'Personal';
+  const cat = db.categories.find(c => c.Category_ID === catId);
+  pushUndoSnapshot(`Bound "${cat ? cat.Name : catId}" as ${key} Direct Tax Category`);
+  if (!db.taxSettings) db.taxSettings = { Personal: { targetRate: 0, directTaxCategoryId: null }, Business: { targetRate: 0, directTaxCategoryId: null } };
+  if (!db.taxSettings[key]) db.taxSettings[key] = { targetRate: 0, directTaxCategoryId: null };
+  db.taxSettings[key].directTaxCategoryId = catId;
+  saveDataToLocal();
+  renderAll();
+}
+
+function markIncomeCategoryTaxExempt(catId) {
+  const cat = db.categories.find(c => c.Category_ID === catId);
+  if (!cat) return;
+  pushUndoSnapshot(`Marked "${cat.Name}" as Tax-Exempt`);
+  cat.taxExempt = true;
+  saveDataToLocal();
+  renderAll();
+}
+
+function startAddTaxRuleForIncome(incomeCatId, scope) {
+  const cfg = getScopeTaxSettings(scope);
+  const currYear = appState.selectedMonth.split('-')[0];
+  const preselectTarget = cfg.directTaxCategoryId ? `Category|${cfg.directTaxCategoryId}` : '';
+
+  openBudgetModal(-1, false, preselectTarget);
+  setSelectValueSafe('newBudgType', 'pct_income');
+  toggleBudgetTargetDate();
+  buildIncomeSourceDropdown(`Category|${incomeCatId}`);
+  setSelectValueSafe('newBudgSourceScope', `Category|${incomeCatId}`);
+  const startEl = document.getElementById('newBudgStartMonth');
+  if (startEl) startEl.value = `${currYear}-01`;
+  const amtEl = document.getElementById('newBudgAmount');
+  if (amtEl && cfg.targetRate > 0) amtEl.value = Math.round(cfg.targetRate * 10000) / 100;
+  handleBudgetSourceScopeChange();
+}
+
+function renderTaxSummaryNudges() {
+  const strip = document.getElementById('taxNudgesStrip');
+  const listEl = document.getElementById('taxNudgesList');
+  const titleEl = document.getElementById('taxNudgesTitle');
+  const chevEl = document.getElementById('taxNudgesChevron');
+  const headerPill = document.getElementById('taxNudgeHeaderPill');
+  if (!strip || !listEl) return;
+
+  const currMo = appState.selectedMonth;
+  const taxKinds = new Set(['tax_withholding', 'tax_setup', 'tax_consolidate', 'unwithheld_income']);
+  const nudges = getActiveNudges(activeScope, currMo).filter(n => taxKinds.has(n.category));
 
   if (nudges.length === 0) {
     strip.classList.add('hidden');
@@ -786,7 +1151,7 @@ function renderTaxSummaryNudges(matchesScope) {
   }
 
   strip.classList.remove('hidden');
-  if (titleEl) titleEl.textContent = `Withholding Nudges (${nudges.length}) through ${currMo}`;
+  if (titleEl) titleEl.textContent = `Tax & Withholding Nudges (${nudges.length}) through ${currMo}`;
   if (chevEl) chevEl.textContent = taxNudgesExpanded ? '▾' : '▸';
   listEl.classList.toggle('hidden', !taxNudgesExpanded);
   if (headerPill) {
@@ -795,14 +1160,37 @@ function renderTaxSummaryNudges(matchesScope) {
   }
 
   listEl.innerHTML = nudges.map(n => {
-    const safeCatId = String(n.catId).replace(/'/g, "\'");
-    const safeMo = String(n.month || currMo).replace(/'/g, "\'");
     const safeMsg = typeof escapeHtmlAttr === 'function' ? escapeHtmlAttr(n.message) : n.message;
+    const safeDismissKey = escapeHtmlAttr(n.dismissKey);
+    let actionBtns = '';
+
+    if (n.category === 'tax_withholding') {
+      const safeCatId = escapeHtmlAttr(n.meta.catId || '');
+      const safeMo = escapeHtmlAttr(n.meta.month || currMo);
+      actionBtns = `<button type="button" onclick="jumpToLedger('${safeMo}', 'Category', '${safeCatId}')" class="text-[10px] font-bold text-indigo-700 hover:underline">Inspect ${safeMo} &rarr;</button>`;
+    } else if (n.category === 'tax_setup') {
+      actionBtns = `<button type="button" onclick="openTaxSettingsModal()" class="px-2 py-0.5 rounded bg-sky-600 hover:bg-sky-700 text-white font-bold text-[10px]">⚙ Bind Direct Tax</button>`;
+    } else if (n.category === 'tax_consolidate') {
+      const safeCatId = escapeHtmlAttr(n.meta.catId || '');
+      const safeScope = escapeHtmlAttr(n.scope || 'personal');
+      actionBtns = `<button type="button" onclick="bindDirectTaxCategoryQuick('${safeScope}', '${safeCatId}')" class="px-2 py-0.5 rounded bg-sky-600 hover:bg-sky-700 text-white font-bold text-[10px]">Bind as Direct Tax</button>`;
+    } else if (n.category === 'unwithheld_income') {
+      const safeCatId = escapeHtmlAttr(n.meta.catId || '');
+      const safeScope = escapeHtmlAttr(n.scope || 'personal');
+      actionBtns = `
+        <button type="button" onclick="startAddTaxRuleForIncome('${safeCatId}', '${safeScope}')" class="px-2 py-0.5 rounded bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[10px]">+ Add to Tax Rule</button>
+        <button type="button" onclick="markIncomeCategoryTaxExempt('${safeCatId}')" class="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[10px]">Mark Tax-Exempt</button>
+      `;
+    }
+
     return `
-      <button type="button" onclick="jumpToLedger('${safeMo}', 'Category', '${safeCatId}')" class="w-full text-left px-3.5 py-2 flex items-center justify-between gap-3 hover:bg-amber-50 transition text-xs text-amber-950">
+      <div class="px-3.5 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 hover:bg-amber-50/70 transition text-xs text-amber-950">
         <span>${safeMsg}</span>
-        <span class="text-[10px] font-bold text-indigo-700 shrink-0 underline">Inspect ${safeMo} &rarr;</span>
-      </button>
+        <div class="flex items-center gap-2 shrink-0 self-end sm:self-center">
+          ${actionBtns}
+          <button type="button" onclick="dismissActiveNudge('${safeDismissKey}')" class="text-[10px] text-slate-400 hover:text-slate-700 font-semibold" title="Dismiss">✕</button>
+        </div>
+      </div>
     `;
   }).join('');
 }
@@ -1012,6 +1400,8 @@ function renderBudgetTable(autoExpandOnFilter = false) {
       const bg = catActiveRules[0] || null;
       const isCatTotalTarget = isTotalTargetRule(bg);
       const isCatPctIncome = isPctIncomeRule(bg);
+      const isDirectTaxCat = (typeof isDirectTaxCategoryId === 'function') && isDirectTaxCategoryId(gc.Category_ID);
+      const monthsElapsed = parseInt(appState.selectedMonth.split('-')[1], 10) || 1;
       const catTotalTargetAmt = isCatTotalTarget ? (Number(bg.Amount !== undefined ? bg.Amount : bg.Target_Value) || 0) : 0;
       const target = getEffectiveMonthlyTarget(gc.Category_ID, appState.selectedMonth);
       const rType = bg ? formatRuleTypeLabel(bg.Rule_Type || bg.Type || 'Each Month') : '-';
@@ -1055,8 +1445,10 @@ function renderBudgetTable(autoExpandOnFilter = false) {
         const reserveDue = ytdAccrued - ytdActual;
         variance = target - actual;
         meter = ytdAccrued > 0 ? Math.round((ytdActual / ytdAccrued) * 100) : 0;
-        varColorClass = variance < -0.004 ? 'text-rose-600' : 'text-emerald-600';
-        varDisplay = fmtCurrency(variance, true);
+        varColorClass = isDirectTaxCat ? 'text-slate-600' : (variance < -0.004 ? 'text-rose-600' : 'text-emerald-600');
+        varDisplay = isDirectTaxCat
+          ? `<span title="Direct Tax smoothing active — quarterly payments evaluated on YTD pace, not monthly alarms">${fmtCurrency(variance, true)}</span>`
+          : fmtCurrency(variance, true);
         meterDisplay = ytdAccrued > 0 ? `<span title="YTD Paid (${fmtCurrency(ytdActual)}) vs YTD Accrued (${fmtCurrency(ytdAccrued)})">${meter}%</span>` : '—';
         const badgeText = pctRules.length === 1
           ? `${rate}% of ${srcLabel}`
@@ -1065,7 +1457,8 @@ function renderBudgetTable(autoExpandOnFilter = false) {
         ruleDisplayHtml = `<span class="px-2 py-0.5 rounded text-[10px] bg-indigo-100 text-indigo-800 font-semibold" title="${badgeText.replace(/"/g, '&quot;')}">${badgeText}</span>${negWarnHtml}`;
         const reserveColor = reserveDue > 0.004 ? 'text-amber-700' : 'text-emerald-700';
         const reserveText = reserveDue > 0.004 ? `Res due: ${fmtCurrency(reserveDue)}` : `Paid ahead: ${fmtCurrency(Math.abs(reserveDue))}`;
-        ytdCellHtml = `${fmtCurrency(ytdActual)}<span class="block text-[9px] font-semibold ${reserveColor}" title="YTD Accrued (${fmtCurrency(ytdAccrued)}) minus YTD Paid (${fmtCurrency(ytdActual)})">${reserveText}</span>`;
+        const ytdAvgLine = isDirectTaxCat ? `<span class="block text-[9px] font-normal text-slate-500" title="Smoothed YTD monthly run-rate (${monthsElapsed} mo)">YTD avg: ${fmtCurrency(ytdActual / monthsElapsed)}/mo</span>` : '';
+        ytdCellHtml = `${fmtCurrency(ytdActual)}<span class="block text-[9px] font-semibold ${reserveColor}" title="YTD Accrued (${fmtCurrency(ytdAccrued)}) minus YTD Paid (${fmtCurrency(ytdActual)})">${reserveText}</span>${ytdAvgLine}`;
       } else if (isIncomeGrp) {
         variance = actual - target;
         meter = target > 0 ? Math.round((actual / target) * 100) : 0;
@@ -1083,10 +1476,19 @@ function renderBudgetTable(autoExpandOnFilter = false) {
         ruleDisplayHtml = `<span class="px-2 py-0.5 rounded text-[10px] bg-slate-100 text-slate-600">${rType}</span>`;
       } else {
         variance = target - actual;
-        meter = target > 0 ? Math.round((actual / target) * 100) : 0;
-        varColorClass = variance < -0.004 ? 'text-rose-600' : 'text-emerald-600';
-        varDisplay = fmtCurrency(variance, true);
-        meterDisplay = target > 0 ? `${meter}%` : '—';
+        if (isDirectTaxCat) {
+          const ytdT = getEffectiveYtdTargetPace(gc.Category_ID, appState.selectedMonth);
+          meter = ytdT > 0 ? Math.round((ytdActual / ytdT) * 100) : 0;
+          varColorClass = 'text-slate-600';
+          varDisplay = `<span title="Direct Tax smoothing active — quarterly payments evaluated on YTD pace, not monthly alarms">${fmtCurrency(variance, true)}</span>`;
+          meterDisplay = ytdT > 0 ? `<span title="YTD Direct Paid (${fmtCurrency(ytdActual)}) vs YTD Target (${fmtCurrency(ytdT)})">${meter}%</span>` : '—';
+          ytdCellHtml = `${fmtCurrency(ytdActual)}<span class="block text-[9px] font-normal text-slate-500" title="Smoothed YTD monthly run-rate (${monthsElapsed} mo)">YTD avg: ${fmtCurrency(ytdActual / monthsElapsed)}/mo</span>`;
+        } else {
+          meter = target > 0 ? Math.round((actual / target) * 100) : 0;
+          varColorClass = variance < -0.004 ? 'text-rose-600' : 'text-emerald-600';
+          varDisplay = fmtCurrency(variance, true);
+          meterDisplay = target > 0 ? `${meter}%` : '—';
+        }
         ruleDisplayHtml = `<span class="px-2 py-0.5 rounded text-[10px] bg-slate-100 text-slate-600">${rType}</span>`;
       }
 
@@ -1098,7 +1500,7 @@ function renderBudgetTable(autoExpandOnFilter = false) {
       const rowHtml = `
             <tr class="${rowBgClass}">
               <td class="py-2 pl-8 pr-3 text-slate-700 font-medium text-[11px]">
-                ${priorityBadge}<span title="${escapedTooltip}" class="cursor-help border-b border-dotted border-slate-400">${catDisplayName}</span>${impactBadge}${catNoteBadge}
+                ${priorityBadge}<span title="${escapedTooltip}" class="cursor-help border-b border-dotted border-slate-400">${catDisplayName}</span>${isDirectTaxCat ? '<span class="ml-1.5 text-[9px] font-bold text-sky-800 bg-sky-50 border border-sky-200 px-1 py-0.2 rounded" title="Hardened Direct / Estimated Tax category (YTD smoothing active)">🛡 Direct Tax</span>' : ''}${impactBadge}${catNoteBadge}
               </td>
               <td class="py-2 px-3">${ruleDisplayHtml}</td>
               <td class="py-2 px-3 text-right font-mono-num" title="Monthly Target: ${fmtCurrency(target)}">${fmtCurrency(target)}</td>
@@ -1928,7 +2330,11 @@ function openDrillDown(scope, refId, displayName, accountId = '') {
         totalTarget += target;
         totalActual += actual;
 
+        const isDirectTaxDd = (scope === 'Category' && typeof isDirectTaxCategoryId === 'function' && isDirectTaxCategoryId(refId));
         const varInfo = formatDrillDownVariance(grpClass, goalMode, target, actual, isProj);
+        if (isDirectTaxDd && !isProj && varInfo.cls === 'text-rose-600') {
+            varInfo.cls = 'text-slate-600';
+        }
         const rowClass = isProj
             ? 'opacity-65 bg-slate-50'
             : (isCurrent ? 'bg-indigo-50/70 font-semibold' : (isLaterPosted ? 'bg-slate-50/40' : ''));
@@ -1965,6 +2371,17 @@ function openDrillDown(scope, refId, displayName, accountId = '') {
     const ddAvgEl = document.getElementById('drillDownAvg');
     ddAvgEl.textContent = fmtCurrency(avgActual);
     ddAvgEl.title = `Average across ${monthsWithDataCount} posted month${monthsWithDataCount === 1 ? '' : 's'} in ${currYear}`;
+
+    const ddDtWrap = document.getElementById('drillDownDirectTaxAvgWrap');
+    const ddDtVal = document.getElementById('drillDownDirectTaxAvgVal');
+    if (ddDtWrap && ddDtVal) {
+        if (scope === 'Category' && typeof isDirectTaxCategoryId === 'function' && isDirectTaxCategoryId(refId)) {
+            ddDtVal.textContent = `${fmtCurrency(ytdActual / Math.max(1, selMonthNum))}/mo`;
+            ddDtWrap.classList.remove('hidden');
+        } else {
+            ddDtWrap.classList.add('hidden');
+        }
+    }
 
     if (acctBadgeEl) {
         if (filterAcctId) {
@@ -2275,6 +2692,31 @@ function openKpiAuditModal(metricKey) {
     </tr>
   `;
 
+  const auditNudgeEl = document.getElementById('kpiAuditNudgeBanner');
+  if (auditNudgeEl) {
+    if (metricKey === 'op_ytd') {
+      const unbudgNudges = getActiveNudges(activeScope, appState.selectedMonth, true).filter(n => n.category === 'unbudgeted_spend');
+      if (unbudgNudges.length > 0) {
+        const lines = unbudgNudges.map(n => `<div>⚠ ${escapeHtmlAttr(n.message)}</div>`).join('');
+        auditNudgeEl.innerHTML = `
+          <div class="space-y-1 flex-1">${lines}</div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button type="button" onclick="closeKpiAuditModal(); switchTab('canvas'); expandCollapsibleSection('canvas-std');" class="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] transition">Budget Canvas &rarr;</button>
+            <button type="button" onclick="closeKpiAuditModal(); switchTab('structure'); expandCollapsibleSection('struct-categories');" class="px-2 py-1 rounded bg-white hover:bg-amber-100 text-amber-950 border border-amber-300 font-semibold text-[11px] transition">Budget Database</button>
+          </div>
+        `;
+        auditNudgeEl.classList.remove('hidden');
+        auditNudgeEl.classList.add('flex');
+      } else {
+        auditNudgeEl.classList.add('hidden');
+        auditNudgeEl.classList.remove('flex');
+      }
+    } else {
+      auditNudgeEl.classList.add('hidden');
+      auditNudgeEl.classList.remove('flex');
+    }
+  }
+
   m.classList.remove('hidden');
   m.classList.add('flex');
 }
@@ -2332,6 +2774,12 @@ function openKpiTrendModal(metricKey) {
 
   const taxCatIds = new Set();
   if (metricKey === 'taxes') {
+    if (typeof getScopeTaxSettings === 'function') {
+      const pId = getScopeTaxSettings('personal').directTaxCategoryId;
+      const bId = getScopeTaxSettings('business').directTaxCategoryId;
+      if ((activeScope === 'personal' || activeScope === 'all') && pId) taxCatIds.add(pId);
+      if ((activeScope === 'business' || activeScope === 'all') && bId) taxCatIds.add(bId);
+    }
     db.categories.forEach(c => {
       if (c.countsAsTaxPayment) taxCatIds.add(c.Category_ID);
     });
