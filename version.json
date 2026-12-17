@@ -1,13 +1,13 @@
 {
   "app": "KTBudget",
-  "version": "6.1.1",
+  "version": "6.1.2",
   "released": "2026-12-17",
   "storage_key": "ktbudget_data_v2",
   "version_touchpoints": [
     "version.json",
     "index.html"
   ],
-  "notes": "v6.1.1: Smoke-test polish & UX refinements \u2014 (1) Moved \u2705 Todos tab between Budget vs Actual and Transactions Ledger, placed collapsible AI Companion & Multi-Tab Tips at top of Todos with generic browser App-Mode-to-Tab instructions; (2) Converted the 4 Budget Database sections into a true accordion (auto-collapsing siblings to prevent inner-scroll trapping); (3) Fixed Budget Month to always default to the current local date's YYYY-MM on load, refresh, restore, and multi-tab reload; (4) Added transient 'Taxes Covered Only' Ledger filter when launching from the 12-Month Taxes Covered trend bar (showing both pre-withheld income and direct tax payments together); (5) Set Budget Canvas default sort to Group \u2192 No Rule first \u2192 Rule Type \u2192 Category (clickable Rule Type header to toggle A\u2013Z) and filtered Budget = No groups/categories by default (with a Show Non-Budgeted toggle and unbudgeted-spend nudge exclusion).",
+  "notes": "v6.1.2: BvA Search Auto-Expand, Withholding Nudge Wording Fix, Budget Canvas 12-Mo Flow, and AI Receipt & Order Matcher \u2014 (1) Restored auto-expand of Operating Budget vs Actual when clicking/focusing the BvA search input; (2) Fixed misleading 'other months have withholding' nudge wording when only a category default withholding rule is configured; (3) Routed both '+ Set Target' and '\u270e Edit Target' in Budget Canvas & Goals through the 12-Month Drill-Down modal first (with dynamic '+ Set Target' / '\u270e Adjust Target' button styling); (4) Added '\ud83e\uddfe AI Receipt Match' post-sync enrichment modal in Transactions Ledger to copy filtered unsplit transactions + schema for paper receipt photos or Amazon/Walmart Order History, preview penny-balanced splits & recategorizations, and apply with Universal Undo.",
   "files": {
     "version.json": {
       "role": "Release version metadata and codebase manifest (upload on Turn 1 of a new chat to plan edits without guessing files)."

@@ -1248,3 +1248,352 @@ function processSplitTransaction() {
 }
 
 // --- ACCOUNT, TODO, BUDGET & GOAL CRUD ---
+
+
+// --- AI RECEIPT & ORDER MATCHER (POST-SYNC ENRICHMENT & BALANCED SPLITS) ---
+let receiptMatchProposals = [];
+
+function getVisibleUnsplitLedgerTxns() {
+    const visibleSet = new Set(lastVisibleTxnIds || []);
+    return db.transactions.filter(t =>
+        visibleSet.has(t.Txn_ID) &&
+        t.Include === '1' &&
+        !t.Split_Group_ID
+    );
+}
+
+function openReceiptMatchModal() {
+    receiptMatchProposals = [];
+    const modal = document.getElementById('receiptMatchModal');
+    if (!modal) return;
+    const eligible = getVisibleUnsplitLedgerTxns();
+    const countEl = document.getElementById('receiptMatchEligibleSummary');
+    if (countEl) {
+        const capNote = eligible.length > 60 ? ' (first 60 will be included — filter by merchant/month to narrow)' : '';
+        countEl.textContent = `${eligible.length} visible unsplit transaction${eligible.length === 1 ? '' : 's'} ready to match${capNote}.`;
+    }
+    const inputEl = document.getElementById('receiptMatchJsonInput');
+    if (inputEl) inputEl.value = '';
+    const previewWrap = document.getElementById('receiptMatchPreviewWrap');
+    if (previewWrap) previewWrap.classList.add('hidden');
+    const applyBtn = document.getElementById('applyReceiptMatchesBtn');
+    if (applyBtn) {
+        applyBtn.disabled = true;
+        applyBtn.textContent = '✓ Apply Valid Matches (0)';
+    }
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+}
+
+function closeReceiptMatchModal() {
+    receiptMatchProposals = [];
+    const modal = document.getElementById('receiptMatchModal');
+    if (modal) {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+    }
+}
+
+function copyReceiptMatchPacket() {
+    const eligible = getVisibleUnsplitLedgerTxns().slice(0, 60);
+    if (eligible.length === 0) {
+        return alert('No visible unsplit transactions to match. Clear or adjust your Ledger filters so the target transactions (e.g., Amazon, Walmart, Kwik Trip) are visible.');
+    }
+
+    const txnLines = eligible.map(t => {
+        const acc = db.accounts.find(a => a.Account_ID === t.Account_ID);
+        const grp = db.groups.find(g => g.Group_ID === t.Group_ID);
+        const cat = t.Category_ID ? db.categories.find(c => c.Category_ID === t.Category_ID) : null;
+        return `- Txn_ID: "${t.Txn_ID}" | Date: ${t.Date} | Amount: ${Number(t.Amount).toFixed(2)} | Merchant: "${t.Merchant}" | Account: "${acc ? acc.Name : t.Account_ID}" | Current: ${grp ? grp.Name : t.Group_ID}::${cat ? cat.Name : 'Direct'}`;
+    }).join('\n');
+
+    const schemaLines = [...db.groups]
+        .sort((a, b) => (a.Name || '').toLowerCase().localeCompare((b.Name || '').toLowerCase()))
+        .map(g => {
+            const isGoal = g.Goal === 'Yes';
+            const gHeader = `- Group_ID: "${g.Group_ID}" ("${isGoal ? '🎯 GOAL: ' : ''}${g.Name}", Impact: ${g.Impact || 'personal'})`;
+            const gcs = db.group_category.filter(gc => gc.Group_ID === g.Group_ID);
+            if (gcs.length === 0) return `${gHeader}\n  * Category_ID: "" (Direct)`;
+            const cRows = gcs.map(gc => {
+                const c = db.categories.find(cat => cat.Category_ID === gc.Category_ID);
+                return c ? `  * Category_ID: "${c.Category_ID}" ("${c.Name}")` : '';
+            }).filter(Boolean).sort().join('\n');
+            return `${gHeader}\n${cRows}`;
+        }).join('\n');
+
+    const packet = `=== KTBUDGET RECEIPT & ORDER MATCH PACKET ===
+You are matching paper receipt photos or online order history (e.g., Amazon, Walmart, Kwik Trip, Menards) to existing KTBudget ledger transactions below.
+
+STRICT MATCHING & PENNY-BALANCE RULES:
+1. MATCH BY TOTAL & DATE: Match each receipt or order to its exact Txn_ID in section [A] using the exact total Amount and Date (allow ±4 days for shipping or bank posting lag). Omit any Txn_ID that has no matching receipt/order.
+2. SINGLE CATEGORY VS. MIXED BASKET SPLIT:
+   - If all items on a receipt/order belong to ONE category, output a single-category recategorization object with Group_ID, Category_ID, and an optional descriptive Merchant label (e.g., "Amazon (Dog Food)").
+   - If a receipt/order spans MULTIPLE categories (e.g., Kwik Trip fuel + food, or Amazon household + pet supplies), output a "Splits" array with 2 or more lines.
+3. SALES TAX & EXACT CENT BALANCE (CRITICAL):
+   - For every split transaction, the sum of all Splits[].Amount MUST equal the transaction's exact Amount in [A] to the penny ($0.00 difference).
+   - Assign sales tax (or shipping/tips) to the taxable item line(s) — e.g., keep non-taxed fuel exact and fold food tax into the Food/Snacks line — so the sum matches the bank charge exactly.
+   - Preserve sign: standard expenses are POSITIVE; refunds/returns are NEGATIVE.
+
+[A] CANDIDATE LEDGER TRANSACTIONS TO MATCH:
+${txnLines}
+
+[B] VALID GROUPS & CATEGORIES (Group_ID :: Category_ID):
+${schemaLines}
+
+OUTPUT FORMAT:
+Return ONLY a valid JSON array (no commentary outside the JSON block). Use either format per matched Txn_ID:
+[
+  {
+    "Txn_ID": "T1042",
+    "Group_ID": "G_NEC",
+    "Category_ID": "C_GROC",
+    "Merchant": "Amazon (Dog Food)"
+  },
+  {
+    "Txn_ID": "T1043",
+    "Splits": [
+      { "Group_ID": "G_NEC", "Category_ID": "C_FUEL", "Amount": 42.10, "Merchant": "Kwik Trip (Fuel)" },
+      { "Group_ID": "G_WANTS", "Category_ID": "C_DIN", "Amount": 8.45, "Merchant": "Kwik Trip (Snacks)" }
+    ]
+  }
+]`;
+
+    navigator.clipboard.writeText(packet).then(() => {
+        alert(`✓ Copied Receipt Match Packet (${eligible.length} transaction${eligible.length === 1 ? '' : 's'})!\n\nNext:\n• Paper receipts: Open the Gemini app, attach receipt photos, and paste.\n• Online orders (Amazon/Walmart): Open your Orders page in a browser tab, open Ask Gemini, and paste.`);
+    }).catch(() => {
+        const inp = document.getElementById('receiptMatchJsonInput');
+        if (inp) inp.value = packet;
+        alert('Clipboard blocked. The packet has been placed in the text box so you can copy it manually.');
+    });
+}
+
+async function pasteClipboardIntoReceiptMatchBox() {
+    try {
+        const text = await navigator.clipboard.readText();
+        if (text) document.getElementById('receiptMatchJsonInput').value = text;
+    } catch (e) {
+        alert('Please tap inside the text box and use Paste (Ctrl+V or long-press Paste).');
+    }
+}
+
+function previewReceiptMatchJson() {
+    const raw = (document.getElementById('receiptMatchJsonInput')?.value || '').trim();
+    if (!raw) return alert('Paste the JSON array returned by Gemini first.');
+
+    let cleaned = raw.replace(/```json/gi, '').replace(/```/g, '').trim();
+    const firstB = cleaned.indexOf('[');
+    const lastB = cleaned.lastIndexOf(']');
+    if (firstB === -1 || lastB === -1) {
+        return alert('Could not find a valid JSON array [ ... ] in the pasted text.');
+    }
+
+    let arr;
+    try {
+        arr = JSON.parse(cleaned.substring(firstB, lastB + 1));
+    } catch (err) {
+        return alert('Error parsing JSON: ' + err.message);
+    }
+    if (!Array.isArray(arr) || arr.length === 0) {
+        return alert('The JSON array is empty.');
+    }
+
+    const seenTxnIds = new Set();
+    receiptMatchProposals = arr.filter(Boolean).map((item, idx) => {
+        const txnId = String(item.Txn_ID || '').trim();
+        const origIdx = db.transactions.findIndex(t => t.Txn_ID === txnId);
+        const orig = origIdx >= 0 ? db.transactions[origIdx] : null;
+        const errors = [];
+
+        if (!txnId || !orig) errors.push('Txn_ID not found in ledger');
+        else if (orig.Split_Group_ID) errors.push('Transaction is already split');
+        else if (seenTxnIds.has(txnId)) errors.push('Duplicate Txn_ID in JSON');
+        if (txnId) seenTxnIds.add(txnId);
+
+        const isSplit = Array.isArray(item.Splits) && item.Splits.length > 0;
+        let normalizedSplits = [];
+        let singleTarget = null;
+
+        if (isSplit) {
+            if (item.Splits.length < 2) errors.push('Split requires at least 2 lines');
+            let sumCents = 0;
+            normalizedSplits = item.Splits.map((s, si) => {
+                let gId = String(s.Group_ID || '').trim();
+                const cId = String(s.Category_ID || '').trim();
+                if (!gId && cId) {
+                    const gc = db.group_category.find(x => x.Category_ID === cId);
+                    if (gc) gId = gc.Group_ID;
+                }
+                const amt = parseFloat(s.Amount);
+                const cents = toCents(amt);
+                sumCents += cents;
+                const grpObj = db.groups.find(g => g.Group_ID === gId);
+                if (!grpObj) errors.push(`Line ${si + 1}: unknown Group_ID "${gId}"`);
+                if (isNaN(amt) || cents === 0) errors.push(`Line ${si + 1}: amount cannot be $0`);
+                return {
+                    Group_ID: gId,
+                    Category_ID: cId,
+                    Amount: fromCents(cents),
+                    Merchant: String(s.Merchant || (orig ? orig.Merchant : '')).trim()
+                };
+            });
+            if (orig) {
+                const origCents = toCents(orig.Amount);
+                if (sumCents !== origCents) {
+                    const diff = fromCents(origCents - sumCents);
+                    errors.push(`Split sum ${fmtCurrency(fromCents(sumCents))} ≠ ${fmtCurrency(orig.Amount)} (off by ${fmtCurrency(diff, true)})`);
+                }
+            }
+        } else {
+            let gId = String(item.Group_ID || '').trim();
+            const cId = String(item.Category_ID || '').trim();
+            if (!gId && cId) {
+                const gc = db.group_category.find(x => x.Category_ID === cId);
+                if (gc) gId = gc.Group_ID;
+            }
+            const grpObj = db.groups.find(g => g.Group_ID === gId);
+            if (!grpObj) errors.push(`Unknown Group_ID "${gId}"`);
+            singleTarget = {
+                Group_ID: gId,
+                Category_ID: cId,
+                Merchant: String(item.Merchant || (orig ? orig.Merchant : '')).trim()
+            };
+        }
+
+        return {
+            pid: `RM_${idx}_${Date.now()}`,
+            Txn_ID: txnId,
+            orig,
+            isSplit,
+            singleTarget,
+            splits: normalizedSplits,
+            errors
+        };
+    });
+
+    renderReceiptMatchPreview();
+}
+
+function removeReceiptMatchProposal(pid) {
+    receiptMatchProposals = receiptMatchProposals.filter(p => p.pid !== pid);
+    renderReceiptMatchPreview();
+}
+
+function renderReceiptMatchPreview() {
+    const wrap = document.getElementById('receiptMatchPreviewWrap');
+    const tbody = document.getElementById('receiptMatchPreviewBody');
+    const applyBtn = document.getElementById('applyReceiptMatchesBtn');
+    const summaryEl = document.getElementById('receiptMatchPreviewSummary');
+    if (!wrap || !tbody || !applyBtn) return;
+
+    if (receiptMatchProposals.length === 0) {
+        wrap.classList.add('hidden');
+        applyBtn.disabled = true;
+        applyBtn.textContent = '✓ Apply Valid Matches (0)';
+        return;
+    }
+
+    const validCount = receiptMatchProposals.filter(p => p.errors.length === 0).length;
+    const errCount = receiptMatchProposals.length - validCount;
+    wrap.classList.remove('hidden');
+    if (summaryEl) {
+        summaryEl.textContent = `${validCount} valid match${validCount === 1 ? '' : 'es'}${errCount > 0 ? ` · ${errCount} with error${errCount === 1 ? '' : 's'} (skipped)` : ''}`;
+    }
+    applyBtn.disabled = validCount === 0;
+    applyBtn.textContent = `✓ Apply Valid Matches (${validCount})`;
+
+    const labelFor = (gId, cId) => {
+        const g = db.groups.find(x => x.Group_ID === gId);
+        const c = cId ? db.categories.find(x => x.Category_ID === cId) : null;
+        return `${g ? g.Name : gId} :: ${c ? c.Name : 'Direct'}`;
+    };
+
+    tbody.innerHTML = receiptMatchProposals.map(p => {
+        const hasErr = p.errors.length > 0;
+        const origHtml = p.orig
+            ? `<div class="font-bold text-slate-800">${escapeHtmlAttr(p.orig.Merchant)}</div><div class="text-[10px] font-mono-num text-slate-500">${p.orig.Date} · ${fmtCurrency(p.orig.Amount)} · ${p.Txn_ID}</div>`
+            : `<div class="font-bold text-rose-700">${escapeHtmlAttr(p.Txn_ID || '(Missing ID)')}</div>`;
+
+        let propHtml = '';
+        if (p.isSplit) {
+            propHtml = `<div class="space-y-1">` + p.splits.map(s =>
+                `<div class="flex items-center justify-between gap-2 text-[11px]">
+                   <span class="truncate"><strong>✂</strong> ${escapeHtmlAttr(s.Merchant)} <span class="text-slate-500">(${escapeHtmlAttr(labelFor(s.Group_ID, s.Category_ID))})</span></span>
+                   <span class="font-mono-num font-bold text-slate-800 shrink-0">${fmtCurrency(s.Amount)}</span>
+                 </div>`
+            ).join('') + `</div>`;
+        } else if (p.singleTarget) {
+            propHtml = `<div class="text-[11px] font-semibold text-indigo-900">${escapeHtmlAttr(p.singleTarget.Merchant)}</div>
+                        <div class="text-[10px] text-slate-600">&rarr; ${escapeHtmlAttr(labelFor(p.singleTarget.Group_ID, p.singleTarget.Category_ID))}</div>`;
+        }
+
+        const statusHtml = hasErr
+            ? `<div class="text-[10px] font-bold text-rose-700 leading-snug">⚠ ${p.errors.map(escapeHtmlAttr).join('; ')}</div>`
+            : `<span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-[10px]">✓ Ready</span>`;
+
+        return `
+          <tr class="${hasErr ? 'bg-rose-50/60' : 'hover:bg-slate-50'}">
+            <td class="py-2.5 px-3 align-top">${origHtml}</td>
+            <td class="py-2.5 px-3 align-top">${propHtml}</td>
+            <td class="py-2.5 px-3 align-top">${statusHtml}</td>
+            <td class="py-2.5 px-2 text-center align-top">
+              <button type="button" onclick="removeReceiptMatchProposal('${p.pid}')" class="text-slate-400 hover:text-rose-600 font-bold text-base leading-none" title="Remove">&times;</button>
+            </td>
+          </tr>
+        `;
+    }).join('');
+}
+
+function applyReceiptMatches() {
+    const valid = receiptMatchProposals.filter(p => p.errors.length === 0 && p.orig);
+    if (valid.length === 0) return;
+
+    pushUndoSnapshot(`Applied ${valid.length} AI receipt/order match${valid.length === 1 ? '' : 'es'}`);
+    if (!Array.isArray(db.split_groups)) db.split_groups = [];
+
+    let recatCount = 0;
+    let splitCount = 0;
+
+    valid.forEach(p => {
+        const idx = db.transactions.findIndex(t => t.Txn_ID === p.Txn_ID);
+        if (idx < 0) return;
+        const base = db.transactions[idx];
+
+        if (!p.isSplit && p.singleTarget) {
+            base.Group_ID = p.singleTarget.Group_ID;
+            base.Category_ID = p.singleTarget.Category_ID || '';
+            if (p.singleTarget.Merchant) base.Merchant = p.singleTarget.Merchant;
+            recatCount++;
+        } else if (p.isSplit && p.splits.length >= 2) {
+            const sgId = 'SG_' + Math.random().toString(36).substr(2, 7).toUpperCase();
+            db.split_groups.push({
+                Split_Group_ID: sgId,
+                Original_Total: fromCents(toCents(base.Amount)),
+                Date: base.Date || '',
+                Account_ID: base.Account_ID || '',
+                Merchant: base.Merchant || ''
+            });
+            const baseIdClean = String(base.Txn_ID || ('T' + Math.floor(Math.random() * 10000))).replace(/(?:-[A-Z])+$/, '');
+            const newRows = p.splits.map((s, i) => {
+                const suffix = String.fromCharCode(65 + (i % 26)) + (i >= 26 ? Math.floor(i / 26) : '');
+                return {
+                    ...base,
+                    Txn_ID: `${baseIdClean}-${suffix}`,
+                    Amount: s.Amount,
+                    Group_ID: s.Group_ID,
+                    Category_ID: s.Category_ID || '',
+                    Merchant: s.Merchant || base.Merchant,
+                    Include: base.Include || '1',
+                    Split_Group_ID: sgId
+                };
+            });
+            db.transactions.splice(idx, 1, ...newRows);
+            splitCount++;
+        }
+    });
+
+    bulkSelectedIds.clear();
+    saveDataToLocal();
+    closeReceiptMatchModal();
+    renderAll();
+    alert(`✓ Applied ${valid.length} match${valid.length === 1 ? '' : 'es'} (${recatCount} recategorized, ${splitCount} split). You can click ↩ Undo anytime.`);
+}

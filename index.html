@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=6.1.1" />
+  <link rel="stylesheet" href="styles.css?v=6.1.2" />
 </head>
 <body class="min-h-screen flex flex-col">
 
@@ -27,7 +27,7 @@
           <div class="flex items-center gap-2.5 flex-wrap">
             <h1 class="text-xl font-extrabold tracking-tight text-white">KTBudget 5.0</h1>
             <span id="appVersionBadge" class="px-2.5 py-0.5 text-[11px] font-semibold rounded-full bg-indigo-950/90 text-indigo-300 border border-indigo-700/60">
-              Unified Relational Engine • v6.1.1
+              Unified Relational Engine • v6.1.2
             </span>
             <span id="localSandboxBadge" class="hidden px-2.5 py-0.5 text-[11px] font-extrabold rounded-full bg-amber-400 text-slate-950 border border-amber-300 shadow-sm" title="Running locally — browser storage here is separate from GitHub Pages">
               🧪 LOCAL SANDBOX
@@ -390,7 +390,7 @@
           </div>
         </div>
         <div id="bvaFilterBar" class="px-5 py-3 bg-slate-50/80 flex flex-wrap gap-3 items-center">
-          <input type="text" id="bvaFilterSearch" placeholder="Search category, group, or account..." class="border border-slate-300 rounded px-3 py-1.5 text-xs flex-1 min-w-[180px] shadow-sm bg-white" oninput="updateBvaFilters()" />
+          <input type="text" id="bvaFilterSearch" placeholder="Search category, group, or account..." class="border border-slate-300 rounded px-3 py-1.5 text-xs flex-1 min-w-[180px] shadow-sm bg-white" onfocus="expandCollapsibleSection('bva-operating')" oninput="updateBvaFilters()" />
           <select id="bvaFilterAccount" class="border border-slate-300 rounded px-3 py-1.5 text-xs shadow-sm bg-white" onchange="updateBvaFilters()">
             <option value="">All Accounts</option>
           </select>
@@ -467,8 +467,9 @@
             <span id="ledgerStatusText" class="text-xs text-slate-500 font-mono-num"></span>
             <button onclick="document.getElementById('ledgerHelp').classList.toggle('hidden')" class="text-[10px] uppercase tracking-wider text-indigo-600 hover:text-indigo-800 font-bold bg-indigo-50 px-2 py-1 rounded transition border border-indigo-100">ⓘ Rules &amp; Info</button>
           </div>
-          <div class="flex items-center gap-2">
+          <div class="flex items-center gap-2 flex-wrap">
               <button onclick="clearLedgerFilters()" class="text-xs text-indigo-600 hover:text-indigo-800 font-semibold underline px-2 py-1">Reset / Clear Filters</button>
+              <button type="button" onclick="openReceiptMatchModal()" class="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold px-3 py-2 rounded-lg transition shadow-sm" title="Match paper receipts or Amazon/Walmart order history to visible transactions">🧾 AI Receipt Match</button>
               <button onclick="openTransactionModal(-1)" class="bg-[#6c5ce7] hover:bg-[#5b4bc4] text-white text-xs font-semibold px-3.5 py-2 rounded-lg shadow-sm">+ Add Item</button>
           </div>
         </div>
@@ -937,7 +938,7 @@
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
                 <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">App Version</div>
-                <div id="diagAppVersion" class="text-sm font-extrabold font-mono-num text-slate-900 mt-1">v6.1.1</div>
+                <div id="diagAppVersion" class="text-sm font-extrabold font-mono-num text-slate-900 mt-1">v6.1.2</div>
             </div>
             <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
                 <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Environment</div>
@@ -1939,14 +1940,73 @@
     </div>
   </div>
 
-  <!-- MODULAR SCRIPT ENGINE v6.1.1 (Classic scripts: GitHub Pages + local file:// compatible) -->
-  <script>window.APP_VERSION = '6.1.1'; window.__ktLoadErrors = []; window.__ktModuleStatus = { ok: false, missing: [], expected: 6, loaded: 0 };</script>
-  <script src="js/state-storage.js?v=6.1.1" onerror="window.__ktLoadErrors.push('js/state-storage.js')"></script>
-  <script src="js/ui-core.js?v=6.1.1" onerror="window.__ktLoadErrors.push('js/ui-core.js')"></script>
-  <script src="js/bva-views.js?v=6.1.1" onerror="window.__ktLoadErrors.push('js/bva-views.js')"></script>
-  <script src="js/ledger.js?v=6.1.1" onerror="window.__ktLoadErrors.push('js/ledger.js')"></script>
-  <script src="js/canvas-structure.js?v=6.1.1" onerror="window.__ktLoadErrors.push('js/canvas-structure.js')"></script>
-  <script src="js/importer.js?v=6.1.1" onerror="window.__ktLoadErrors.push('js/importer.js')"></script>
+  <!-- AI Receipt & Order Matcher Modal -->
+  <div id="receiptMatchModal" class="fixed inset-0 bg-slate-900/70 hidden items-center justify-center p-4 z-[74]">
+    <div class="bg-white rounded-2xl max-w-3xl w-full p-6 shadow-2xl space-y-4 text-xs flex flex-col max-h-[90vh]">
+      <div class="flex items-start justify-between border-b border-slate-100 pb-3">
+        <div>
+          <h3 class="text-base font-extrabold text-slate-900">🧾 AI Receipt &amp; Order Matcher</h3>
+          <p class="text-[11px] text-slate-500 mt-0.5">Enrich mixed-basket retailers (Amazon, Walmart, Kwik Trip, Menards) using receipt photos or browser Order History.</p>
+        </div>
+        <button type="button" onclick="closeReceiptMatchModal()" class="text-slate-400 hover:text-rose-600 font-bold text-2xl leading-none">&times;</button>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+        <!-- Step 1: Copy Packet -->
+        <div class="border border-indigo-200 bg-indigo-50/40 rounded-xl p-4 flex flex-col justify-between space-y-3">
+          <div class="space-y-1.5">
+            <div class="text-[10px] font-extrabold uppercase tracking-wider text-indigo-700">Step 1 • Copy Context Packet</div>
+            <div id="receiptMatchEligibleSummary" class="font-bold text-slate-900 text-xs">0 visible unsplit transactions ready to match.</div>
+            <p class="text-[11px] text-slate-600 leading-snug">Tip: Filter the Ledger first (e.g., search <em>Amazon</em> or <em>Kwik Trip</em>). Paste the packet into Gemini with receipt photos or while viewing your online Order History.</p>
+          </div>
+          <button type="button" onclick="copyReceiptMatchPacket()" class="bg-[#6c5ce7] hover:bg-[#5b4bc4] text-white font-bold py-2 px-3.5 rounded-lg text-xs shadow-sm transition w-full">📋 Copy Receipt / Order Match Packet</button>
+        </div>
+
+        <!-- Step 2: Paste & Preview -->
+        <div class="border border-emerald-200 bg-emerald-50/30 rounded-xl p-4 flex flex-col justify-between space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">Step 2 • Paste AI JSON</span>
+            <button type="button" onclick="pasteClipboardIntoReceiptMatchBox()" class="text-[11px] font-bold text-emerald-700 hover:text-emerald-900 underline">Paste from Clipboard</button>
+          </div>
+          <textarea id="receiptMatchJsonInput" rows="3" placeholder='Paste the JSON array [ { "Txn_ID": "...", ... } ] from Gemini here...' class="w-full border border-slate-300 rounded-lg p-2 text-xs font-mono-num bg-white focus:outline-none focus:border-emerald-500"></textarea>
+          <button type="button" onclick="previewReceiptMatchJson()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2 px-3.5 rounded-lg text-xs shadow-sm transition w-full">🔍 Preview Matches &amp; Penny Balance</button>
+        </div>
+      </div>
+
+      <!-- Step 3: Review & Apply -->
+      <div id="receiptMatchPreviewWrap" class="hidden flex-1 overflow-y-auto border border-slate-200 rounded-xl">
+        <div class="px-3.5 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+          <span class="font-bold text-slate-800 text-xs">Proposed Updates</span>
+          <span id="receiptMatchPreviewSummary" class="text-[11px] font-semibold text-slate-600 font-mono-num"></span>
+        </div>
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="border-b border-slate-200 bg-slate-50/60 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+              <th class="py-2 px-3">Original Transaction</th>
+              <th class="py-2 px-3">Proposed Category / Balanced Splits</th>
+              <th class="py-2 px-3 w-36">Validation</th>
+              <th class="py-2 px-2 w-10 text-center">Del</th>
+            </tr>
+          </thead>
+          <tbody id="receiptMatchPreviewBody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+
+      <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+        <button type="button" onclick="closeReceiptMatchModal()" class="px-3.5 py-2 border rounded-lg hover:bg-slate-50 font-semibold">Cancel</button>
+        <button id="applyReceiptMatchesBtn" type="button" onclick="applyReceiptMatches()" disabled class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white rounded-lg font-bold shadow-sm transition">✓ Apply Valid Matches (0)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODULAR SCRIPT ENGINE v6.1.2 (Classic scripts: GitHub Pages + local file:// compatible) -->
+  <script>window.APP_VERSION = '6.1.2'; window.__ktLoadErrors = []; window.__ktModuleStatus = { ok: false, missing: [], expected: 6, loaded: 0 };</script>
+  <script src="js/state-storage.js?v=6.1.2" onerror="window.__ktLoadErrors.push('js/state-storage.js')"></script>
+  <script src="js/ui-core.js?v=6.1.2" onerror="window.__ktLoadErrors.push('js/ui-core.js')"></script>
+  <script src="js/bva-views.js?v=6.1.2" onerror="window.__ktLoadErrors.push('js/bva-views.js')"></script>
+  <script src="js/ledger.js?v=6.1.2" onerror="window.__ktLoadErrors.push('js/ledger.js')"></script>
+  <script src="js/canvas-structure.js?v=6.1.2" onerror="window.__ktLoadErrors.push('js/canvas-structure.js')"></script>
+  <script src="js/importer.js?v=6.1.2" onerror="window.__ktLoadErrors.push('js/importer.js')"></script>
   <script>
     (function verifyKtModules() {
       var checks = [

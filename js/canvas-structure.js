@@ -304,9 +304,10 @@ function renderUnifiedCanvasRows(isGoalSection) {
       const accBadge = accObj ? `<span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 font-semibold text-[10px] mr-1.5">${accObj.Name}</span>` : '';
       const cNotes = (catBg && catBg.Notes) ? catBg.Notes : '';
 
+      const escapedCatName = (catObj.Name || '').replace(/'/g, "\\'");
       const editBtnHtml = catBgIdx >= 0
-        ? `<button onclick="openBudgetModal(${catBgIdx}, ${isGoalSection})" class="text-indigo-600 hover:text-indigo-800 font-bold text-xs" title="Edit Category Target">✎ Edit Target</button>`
-        : `<button onclick="openBudgetModal(-1, ${isGoalSection}, 'Category|${catObj.Category_ID}')" class="text-emerald-600 hover:text-emerald-800 font-bold text-xs">+ Set Target</button>`;
+        ? `<button onclick="openDrillDown('Category', '${catObj.Category_ID}', '${escapedCatName}')" class="text-indigo-600 hover:text-indigo-800 font-bold text-xs" title="View 12-Month history before editing target">✎ Edit Target</button>`
+        : `<button onclick="openDrillDown('Category', '${catObj.Category_ID}', '${escapedCatName}')" class="text-emerald-600 hover:text-emerald-800 font-bold text-xs" title="View 12-Month history before setting target">+ Set Target</button>`;
 
       return `
             <tr class="${isGoalSection ? 'bg-emerald-50/10 hover:bg-emerald-50/40' : 'hover:bg-slate-50'}">
@@ -366,10 +367,12 @@ function renderUnifiedCanvasRows(isGoalSection) {
       : 'bg-slate-100 font-bold text-slate-900 border-t-2 border-slate-300';
     const parentIcon = isGoalSection ? '🎯 GOAL:' : '📁 GROUP:';
 
+    const escapedGrpName = (g.Name || '').replace(/'/g, "\\'");
+    const parentDrillTitle = `${isGoalSection ? '🎯 GOAL: ' : 'GROUP: '}${escapedGrpName}`;
     const parentActionsHtml = grpBgIdx >= 0
-      ? `<button onclick="openBudgetModal(${grpBgIdx}, ${isGoalSection})" class="${isGoalSection ? 'text-emerald-800 hover:text-emerald-950' : 'text-indigo-700 hover:text-indigo-900'} font-bold text-xs mr-2" title="Edit Group/Goal Target">✎ Edit Target</button>
+      ? `<button onclick="openDrillDown('Group', '${g.Group_ID}', '${parentDrillTitle}')" class="${isGoalSection ? 'text-emerald-800 hover:text-emerald-950' : 'text-indigo-700 hover:text-indigo-900'} font-bold text-xs mr-2" title="View 12-Month history before editing target">✎ Edit Target</button>
              <button onclick="openGroupModal(${grpIdx})" class="text-slate-600 hover:text-slate-900 font-semibold text-[11px]" title="Edit Group Properties">⚙ Props</button>`
-      : `<button onclick="openBudgetModal(-1, ${isGoalSection}, 'Group|${g.Group_ID}')" class="${isGoalSection ? 'text-emerald-700 hover:text-emerald-950' : 'text-indigo-600 hover:text-indigo-800'} font-bold text-xs mr-2">+ Set Group Target</button>
+      : `<button onclick="openDrillDown('Group', '${g.Group_ID}', '${parentDrillTitle}')" class="${isGoalSection ? 'text-emerald-700 hover:text-emerald-950' : 'text-indigo-600 hover:text-indigo-800'} font-bold text-xs mr-2" title="View 12-Month history before setting target">+ Set Group Target</button>
              <button onclick="openGroupModal(${grpIdx})" class="text-slate-600 hover:text-slate-900 font-semibold text-[11px]">⚙ Props</button>`;
 
     const parentHeaderHtml = `

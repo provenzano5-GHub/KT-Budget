@@ -845,7 +845,9 @@ function getActiveNudges(scope = 'all', yearMonth = appState.selectedMonth, incl
         if (mData && mData.net > 0.004 && mData.tw <= 0.004) {
           const msg = (m === currMo && prevData.tw > 0.004)
             ? `${rec.catName}: $0 withheld in ${currMo} (was ${fmtCurrency(prevData.tw)} in ${priorMo}).`
-            : `${rec.catName}: $0 withheld in ${m} (other months have withholding).`;
+            : (anyWithheld
+                ? `${rec.catName}: $0 withheld in ${m} (other months have withholding).`
+                : `${rec.catName}: $0 withheld in ${m} (category default withholding is configured).`);
           pushNudge({
             id: `wh_missing_${rec.catId}_${m}`,
             dismissScope: 'month',
@@ -2458,7 +2460,13 @@ function openDrillDown(scope, refId, displayName, accountId = '') {
 
     const editBtn = document.getElementById('drillDownEditBudgetBtn');
     if (editBtn) {
-        editBtn.textContent = '✎ Adjust Target';
+        const activeRuleForBtn = getEffectiveBudgetRule(refId, appState.selectedMonth);
+        const existingRuleIdx = activeRuleForBtn ? db.budgets.indexOf(activeRuleForBtn) : db.budgets.findIndex(b => b.Target_Ref_ID === refId);
+        const hasRule = existingRuleIdx >= 0;
+        editBtn.textContent = hasRule ? '✎ Adjust Target' : '+ Set Target';
+        editBtn.className = hasRule
+            ? 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold px-2.5 py-1 rounded transition border border-indigo-100 text-[10px]'
+            : 'bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-2.5 py-1 rounded transition border border-emerald-600 text-[10px] shadow-sm';
         editBtn.classList.remove('hidden');
         editBtn.onclick = function() {
             closeDrillDown();
