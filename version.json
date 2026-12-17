@@ -1,13 +1,13 @@
 {
   "app": "KTBudget",
-  "version": "6.1.2",
+  "version": "6.1.3",
   "released": "2026-12-17",
   "storage_key": "ktbudget_data_v2",
   "version_touchpoints": [
     "version.json",
     "index.html"
   ],
-  "notes": "v6.1.2: BvA Search Auto-Expand, Withholding Nudge Wording Fix, Budget Canvas 12-Mo Flow, and AI Receipt & Order Matcher \u2014 (1) Restored auto-expand of Operating Budget vs Actual when clicking/focusing the BvA search input; (2) Fixed misleading 'other months have withholding' nudge wording when only a category default withholding rule is configured; (3) Routed both '+ Set Target' and '\u270e Edit Target' in Budget Canvas & Goals through the 12-Month Drill-Down modal first (with dynamic '+ Set Target' / '\u270e Adjust Target' button styling); (4) Added '\ud83e\uddfe AI Receipt Match' post-sync enrichment modal in Transactions Ledger to copy filtered unsplit transactions + schema for paper receipt photos or Amazon/Walmart Order History, preview penny-balanced splits & recategorizations, and apply with Universal Undo.",
+  "notes": "v6.1.3: BvA Accordion, Ledger 'Thru Budget Mo.' Filter, and Full-Width Rapid-Fire AI Receipt Matcher \u2014 (1) Added BvA accordion grouping (YTD Tax Summary, Operating Budget vs Actual, Goals vs Actual) so inner scrolling never blocks access to Goals; (2) Added '\ud83e\uddfe AI Receipt Match' launcher buttons to Todos and Data Importer tabs (in addition to Transactions Ledger); (3) Added 'Thru Budget Mo. (\u2264 YYYY-MM)' option under All Months in Ledger #filterMonth with a visible active-filter pill; (4) Upgraded AI Receipt & Order Matcher from a cramped modal to a full-width inline Rapid-Fire Review workspace on Transactions Ledger (100-txn packet cap, resilient JSON parsing, auto-updating improved merchant descriptors on same-category matches with Undo, auto-pruning unchanged rows, editable single-category recategorizations, and As-Is header rows above editable penny-balanced Split Suggestions).",
   "files": {
     "version.json": {
       "role": "Release version metadata and codebase manifest (upload on Turn 1 of a new chat to plan edits without guessing files)."

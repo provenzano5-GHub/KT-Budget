@@ -65,7 +65,12 @@ function populateDropdowns() {
     document.getElementById('newTxnAccount').innerHTML = '<option value="" disabled selected>Select Source Account...</option>' + accs;
 
     const sortedCatsAll = [...db.categories].sort((a, b) => (a.Name || '').toLowerCase().localeCompare((b.Name || '').toLowerCase()));
-    document.getElementById('filterMonth').innerHTML = '<option value="">All Months</option>' + appState.customMonths.map(m => `<option value="${m}">${m}</option>`).join('');
+    const prevFilterMo = document.getElementById('filterMonth')?.value || '';
+    document.getElementById('filterMonth').innerHTML =
+        `<option value="">All Months</option>` +
+        `<option value="__THRU_BUDGET__">Thru Budget Mo. (≤ ${appState.selectedMonth})</option>` +
+        appState.customMonths.map(m => `<option value="${m}">${m}</option>`).join('');
+    if (prevFilterMo) document.getElementById('filterMonth').value = prevFilterMo;
     document.getElementById('filterAccount').innerHTML = '<option value="">All Accounts</option>' + accs;
     document.getElementById('filterGroup').innerHTML = '<option value="">All Groups &amp; Goals</option>' + sortedGroups.map(g => `<option value="${g.Group_ID}">${g.Goal === 'Yes' ? '🎯 ' : ''}${g.Name}</option>`).join('');
     document.getElementById('filterCategory').innerHTML = '<option value="">All Categories</option>' + sortedCatsAll.map(c => `<option value="${c.Category_ID}">${c.Name}</option>`).join('');
@@ -215,7 +220,8 @@ function applyAllCollapsibleSections() {
 }
 
 const ACCORDION_GROUPS = [
-  ['struct-accounts', 'struct-std-groups', 'struct-goal-groups', 'struct-categories']
+  ['struct-accounts', 'struct-std-groups', 'struct-goal-groups', 'struct-categories'],
+  ['bva-tax', 'bva-operating', 'bva-goals']
 ];
 
 function collapseAccordionSiblings(sectionId) {
@@ -526,6 +532,8 @@ function renderAll() {
   const mSel = document.getElementById('monthSelect');
   mSel.innerHTML = appState.customMonths.map(m => `<option value="${m}">${m}</option>`).join('');
   mSel.value = appState.selectedMonth;
+  const fmThruOpt = document.querySelector('#filterMonth option[value="__THRU_BUDGET__"]');
+  if (fmThruOpt) fmThruOpt.textContent = `Thru Budget Mo. (≤ ${appState.selectedMonth})`;
   
   renderKpis();
   if (typeof renderTaxSummary === 'function') renderTaxSummary();

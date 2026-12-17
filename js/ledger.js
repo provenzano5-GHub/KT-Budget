@@ -26,7 +26,7 @@ function stepLedgerMonth(dir) {
     // Options are sorted descending (newest first); collect non-empty months ascending (oldest -> newest)
     const monthsAsc = Array.from(sel.options)
         .map(o => o.value)
-        .filter(Boolean)
+        .filter(v => Boolean(v) && v !== '__THRU_BUDGET__')
         .sort();
     if (monthsAsc.length === 0) return;
 
@@ -338,7 +338,9 @@ function renderLedger() {
   if (ledgerState.search) {
       enrichedTxns = enrichedTxns.filter(t => t.Merchant.toLowerCase().includes(ledgerState.search));
   }
-  if (ledgerState.month) {
+  if (ledgerState.month === '__THRU_BUDGET__') {
+      enrichedTxns = enrichedTxns.filter(t => t.Month && t.Month <= appState.selectedMonth);
+  } else if (ledgerState.month) {
       enrichedTxns = enrichedTxns.filter(t => t.Month === ledgerState.month);
   }
   if (ledgerState.account) {
@@ -391,6 +393,14 @@ function renderLedger() {
 
   const activeHighlightMo = (!ledgerState.month && ledgerState.highlightMonth) ? ledgerState.highlightMonth : '';
   const highlightMatchCount = activeHighlightMo ? enrichedTxns.filter(t => t.Month === activeHighlightMo).length : 0;
+  const thruNotice = document.getElementById('ledgerThruBudgetNotice');
+  const thruText = document.getElementById('ledgerThruBudgetText');
+  if (thruNotice) {
+      const isThru = ledgerState.month === '__THRU_BUDGET__';
+      thruNotice.classList.toggle('hidden', !isThru);
+      thruNotice.classList.toggle('inline-flex', isThru);
+      if (thruText && isThru) thruText.textContent = `📅 Thru Budget Mo. (≤ ${appState.selectedMonth})`;
+  }
   const tcNotice = document.getElementById('ledgerTaxCoveredNotice');
   if (tcNotice) {
       tcNotice.classList.toggle('hidden', !ledgerState.taxCoveredOnly);
@@ -470,6 +480,7 @@ function renderLedger() {
   if(enrichedTxns.length === 0) {
       tbody.innerHTML = `<tr><td colspan="8" class="py-8 text-center text-slate-500 italic">No transactions match your current filters.</td></tr>`;
   }
+  if (typeof updateReceiptMatchEligibleSummary === 'function') updateReceiptMatchEligibleSummary();
 }
 
 function toggleTransactionInclude(idx, isChecked) {
@@ -1250,8 +1261,9 @@ function processSplitTransaction() {
 // --- ACCOUNT, TODO, BUDGET & GOAL CRUD ---
 
 
-// --- AI RECEIPT & ORDER MATCHER (POST-SYNC ENRICHMENT & BALANCED SPLITS) ---
+// --- AI RECEIPT & ORDER MATCHER (FULL-WIDTH RAPID-FIRE REVIEW & AUTO-DESCRIPTORS) ---
 let receiptMatchProposals = [];
+const RECEIPT_MATCH_PACKET_CAP = 100;
 
 function getVisibleUnsplitLedgerTxns() {
     const visibleSet = new Set(lastVisibleTxnIds || []);
@@ -1262,40 +1274,81 @@ function getVisibleUnsplitLedgerTxns() {
     );
 }
 
-function openReceiptMatchModal() {
-    receiptMatchProposals = [];
-    const modal = document.getElementById('receiptMatchModal');
-    if (!modal) return;
-    const eligible = getVisibleUnsplitLedgerTxns();
+function updateReceiptMatchEligibleSummary() {
     const countEl = document.getElementById('receiptMatchEligibleSummary');
-    if (countEl) {
-        const capNote = eligible.length > 60 ? ' (first 60 will be included — filter by merchant/month to narrow)' : '';
-        countEl.textContent = `${eligible.length} visible unsplit transaction${eligible.length === 1 ? '' : 's'} ready to match${capNote}.`;
-    }
-    const inputEl = document.getElementById('receiptMatchJsonInput');
-    if (inputEl) inputEl.value = '';
-    const previewWrap = document.getElementById('receiptMatchPreviewWrap');
-    if (previewWrap) previewWrap.classList.add('hidden');
-    const applyBtn = document.getElementById('applyReceiptMatchesBtn');
-    if (applyBtn) {
-        applyBtn.disabled = true;
-        applyBtn.textContent = '✓ Apply Valid Matches (0)';
-    }
-    modal.classList.remove('hidden');
-    modal.classList.add('flex');
+    if (!countEl) return;
+    const eligible = getVisibleUnsplitLedgerTxns();
+    const capNote = eligible.length > RECEIPT_MATCH_PACKET_CAP
+        ? ` (first ${RECEIPT_MATCH_PACKET_CAP} included — use Merchant or "Thru Budget Mo." filter to slice older dates)`
+        : '';
+    countEl.textContent = `${eligible.length} visible unsplit transaction${eligible.length === 1 ? '' : 's'} ready to match${capNote}.`;
 }
 
-function closeReceiptMatchModal() {
-    receiptMatchProposals = [];
-    const modal = document.getElementById('receiptMatchModal');
-    if (modal) {
-        modal.classList.add('hidden');
-        modal.classList.remove('flex');
+function openReceiptMatchPanel(fromOtherTab = false) {
+    if (fromOtherTab) switchTab('ledger');
+    const panel = document.getElementById('receiptMatchPanel');
+    if (!panel) return;
+    panel.classList.remove('hidden');
+    updateReceiptMatchEligibleSummary();
+    setTimeout(() => panel.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+}
+
+function toggleReceiptMatchPanel() {
+    const panel = document.getElementById('receiptMatchPanel');
+    if (!panel) return;
+    const willOpen = panel.classList.contains('hidden');
+    panel.classList.toggle('hidden', !willOpen);
+    if (willOpen) {
+        updateReceiptMatchEligibleSummary();
+        setTimeout(() => panel.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
     }
+}
+
+function closeReceiptMatchPanel() {
+    const panel = document.getElementById('receiptMatchPanel');
+    if (panel) panel.classList.add('hidden');
+}
+
+function clearReceiptMatchStaging() {
+    receiptMatchProposals = [];
+    const statusBox = document.getElementById('receiptMatchAutoStatus');
+    if (statusBox) { statusBox.classList.add('hidden'); statusBox.innerHTML = ''; }
+    renderReceiptMatchPreview();
+}
+
+function buildReceiptDestOptionsHtml(selectedVal = '') {
+    const sortedGroups = [...db.groups].sort((a, b) => (a.Name || '').toLowerCase().localeCompare((b.Name || '').toLowerCase()));
+    let html = `<option value="" disabled${selectedVal ? '' : ' selected'}>Select Group :: Category...</option>`;
+    sortedGroups.forEach(g => {
+        const prefix = g.Goal === 'Yes' ? '🎯 GOAL: ' : '';
+        const gcs = db.group_category.filter(gc => gc.Group_ID === g.Group_ID);
+        if (gcs.length === 0) {
+            const val = `${g.Group_ID}|`;
+            html += `<option value="${val}"${val === selectedVal ? ' selected' : ''}>[${prefix}${g.Name}] (Direct)</option>`;
+        } else {
+            const sortedGcs = [...gcs].sort((x, y) => {
+                const cx = db.categories.find(c => c.Category_ID === x.Category_ID)?.Name || '';
+                const cy = db.categories.find(c => c.Category_ID === y.Category_ID)?.Name || '';
+                return cx.toLowerCase().localeCompare(cy.toLowerCase());
+            });
+            sortedGcs.forEach(gc => {
+                const c = db.categories.find(cat => cat.Category_ID === gc.Category_ID);
+                if (c) {
+                    const val = `${g.Group_ID}|${c.Category_ID}`;
+                    html += `<option value="${val}"${val === selectedVal ? ' selected' : ''}>[${prefix}${g.Name}] ${c.Name}</option>`;
+                }
+            });
+            if (g.Goal === 'Yes') {
+                const val = `${g.Group_ID}|`;
+                html += `<option value="${val}"${val === selectedVal ? ' selected' : ''}>[${prefix}${g.Name}] (Direct to Goal)</option>`;
+            }
+        }
+    });
+    return html;
 }
 
 function copyReceiptMatchPacket() {
-    const eligible = getVisibleUnsplitLedgerTxns().slice(0, 60);
+    const eligible = getVisibleUnsplitLedgerTxns().slice(0, RECEIPT_MATCH_PACKET_CAP);
     if (eligible.length === 0) {
         return alert('No visible unsplit transactions to match. Clear or adjust your Ledger filters so the target transactions (e.g., Amazon, Walmart, Kwik Trip) are visible.');
     }
@@ -1327,8 +1380,8 @@ You are matching paper receipt photos or online order history (e.g., Amazon, Wal
 STRICT MATCHING & PENNY-BALANCE RULES:
 1. MATCH BY TOTAL & DATE: Match each receipt or order to its exact Txn_ID in section [A] using the exact total Amount and Date (allow ±4 days for shipping or bank posting lag). Omit any Txn_ID that has no matching receipt/order.
 2. SINGLE CATEGORY VS. MIXED BASKET SPLIT:
-   - If all items on a receipt/order belong to ONE category, output a single-category recategorization object with Group_ID, Category_ID, and an optional descriptive Merchant label (e.g., "Amazon (Dog Food)").
-   - If a receipt/order spans MULTIPLE categories (e.g., Kwik Trip fuel + food, or Amazon household + pet supplies), output a "Splits" array with 2 or more lines.
+   - If all items on a receipt/order belong to ONE category, output a single-category object with Group_ID, Category_ID, and a concise descriptive Merchant label (e.g., "Amazon (Dog Food)").
+   - If a receipt/order spans MULTIPLE categories (e.g., Kwik Trip fuel + snacks, or Amazon household + pet supplies), output a "Splits" array with 2 or more lines.
 3. SALES TAX & EXACT CENT BALANCE (CRITICAL):
    - For every split transaction, the sum of all Splits[].Amount MUST equal the transaction's exact Amount in [A] to the penny ($0.00 difference).
    - Assign sales tax (or shipping/tips) to the taxable item line(s) — e.g., keep non-taxed fuel exact and fold food tax into the Food/Snacks line — so the sum matches the bank charge exactly.
@@ -1387,18 +1440,27 @@ function previewReceiptMatchJson() {
         return alert('Could not find a valid JSON array [ ... ] in the pasted text.');
     }
 
+    let sliced = cleaned.substring(firstB, lastB + 1);
+    sliced = sliced.replace(/\]\s*,?\s*\[/g, ',');
+    sliced = sliced.replace(/,\s*([\]\}])/g, '$1');
+
     let arr;
     try {
-        arr = JSON.parse(cleaned.substring(firstB, lastB + 1));
+        arr = JSON.parse(sliced);
     } catch (err) {
         return alert('Error parsing JSON: ' + err.message);
     }
     if (!Array.isArray(arr) || arr.length === 0) {
         return alert('The JSON array is empty.');
     }
+    arr = arr.flat(Infinity).filter(Boolean);
 
     const seenTxnIds = new Set();
-    receiptMatchProposals = arr.filter(Boolean).map((item, idx) => {
+    const autoDescriptorUpdates = [];
+    let unchangedSkippedCount = 0;
+    const nextProposals = [];
+
+    arr.forEach((item, idx) => {
         const txnId = String(item.Txn_ID || '').trim();
         const origIdx = db.transactions.findIndex(t => t.Txn_ID === txnId);
         const orig = origIdx >= 0 ? db.transactions[origIdx] : null;
@@ -1410,13 +1472,50 @@ function previewReceiptMatchJson() {
         if (txnId) seenTxnIds.add(txnId);
 
         const isSplit = Array.isArray(item.Splits) && item.Splits.length > 0;
-        let normalizedSplits = [];
-        let singleTarget = null;
+
+        if (!isSplit && orig && errors.length === 0) {
+            let gId = String(item.Group_ID || '').trim();
+            const cId = String(item.Category_ID || '').trim();
+            if (!gId && cId) {
+                const gc = db.group_category.find(x => x.Category_ID === cId);
+                if (gc) gId = gc.Group_ID;
+            }
+            const newMerch = String(item.Merchant || orig.Merchant || '').trim();
+            const sameGroup = (gId === (orig.Group_ID || ''));
+            const sameCat = (cId === (orig.Category_ID || ''));
+            const sameMerch = (newMerch.toLowerCase() === String(orig.Merchant || '').trim().toLowerCase());
+
+            if (sameGroup && sameCat) {
+                if (!sameMerch && newMerch) {
+                    autoDescriptorUpdates.push({ txnIdx: origIdx, newMerchant: newMerch });
+                } else {
+                    unchangedSkippedCount++;
+                }
+                return;
+            }
+
+            const grpObj = db.groups.find(g => g.Group_ID === gId);
+            if (!grpObj) errors.push(`Unknown Group_ID "${gId}"`);
+
+            nextProposals.push({
+                pid: `RM_${idx}_${Date.now()}`,
+                approved: errors.length === 0,
+                Txn_ID: txnId,
+                orig,
+                isSplit: false,
+                singleTarget: {
+                    Group_ID: gId,
+                    Category_ID: cId,
+                    Merchant: newMerch
+                },
+                splits: [],
+                errors
+            });
+            return;
+        }
 
         if (isSplit) {
-            if (item.Splits.length < 2) errors.push('Split requires at least 2 lines');
-            let sumCents = 0;
-            normalizedSplits = item.Splits.map((s, si) => {
+            const normalizedSplits = item.Splits.map(s => {
                 let gId = String(s.Group_ID || '').trim();
                 const cId = String(s.Category_ID || '').trim();
                 if (!gId && cId) {
@@ -1424,52 +1523,180 @@ function previewReceiptMatchJson() {
                     if (gc) gId = gc.Group_ID;
                 }
                 const amt = parseFloat(s.Amount);
-                const cents = toCents(amt);
-                sumCents += cents;
-                const grpObj = db.groups.find(g => g.Group_ID === gId);
-                if (!grpObj) errors.push(`Line ${si + 1}: unknown Group_ID "${gId}"`);
-                if (isNaN(amt) || cents === 0) errors.push(`Line ${si + 1}: amount cannot be $0`);
                 return {
                     Group_ID: gId,
                     Category_ID: cId,
-                    Amount: fromCents(cents),
+                    Amount: isNaN(amt) ? 0 : fromCents(toCents(amt)),
                     Merchant: String(s.Merchant || (orig ? orig.Merchant : '')).trim()
                 };
             });
-            if (orig) {
-                const origCents = toCents(orig.Amount);
-                if (sumCents !== origCents) {
-                    const diff = fromCents(origCents - sumCents);
-                    errors.push(`Split sum ${fmtCurrency(fromCents(sumCents))} ≠ ${fmtCurrency(orig.Amount)} (off by ${fmtCurrency(diff, true)})`);
-                }
-            }
-        } else {
-            let gId = String(item.Group_ID || '').trim();
-            const cId = String(item.Category_ID || '').trim();
-            if (!gId && cId) {
-                const gc = db.group_category.find(x => x.Category_ID === cId);
-                if (gc) gId = gc.Group_ID;
-            }
-            const grpObj = db.groups.find(g => g.Group_ID === gId);
-            if (!grpObj) errors.push(`Unknown Group_ID "${gId}"`);
-            singleTarget = {
-                Group_ID: gId,
-                Category_ID: cId,
-                Merchant: String(item.Merchant || (orig ? orig.Merchant : '')).trim()
+
+            const prop = {
+                pid: `RM_${idx}_${Date.now()}`,
+                approved: true,
+                Txn_ID: txnId,
+                orig,
+                isSplit: true,
+                singleTarget: null,
+                splits: normalizedSplits,
+                errors
             };
+            revalidateReceiptProposal(prop);
+            prop.approved = prop.errors.length === 0;
+            nextProposals.push(prop);
+            return;
         }
 
-        return {
+        // Error-only single item
+        nextProposals.push({
             pid: `RM_${idx}_${Date.now()}`,
+            approved: false,
             Txn_ID: txnId,
             orig,
-            isSplit,
-            singleTarget,
-            splits: normalizedSplits,
+            isSplit: false,
+            singleTarget: {
+                Group_ID: String(item.Group_ID || '').trim(),
+                Category_ID: String(item.Category_ID || '').trim(),
+                Merchant: String(item.Merchant || '').trim()
+            },
+            splits: [],
             errors
-        };
+        });
     });
 
+    // Auto-apply improved merchant descriptors on same-category matches immediately (with Universal Undo)
+    if (autoDescriptorUpdates.length > 0) {
+        pushUndoSnapshot(`Improved ${autoDescriptorUpdates.length} merchant label${autoDescriptorUpdates.length === 1 ? '' : 's'} with product descriptors`);
+        autoDescriptorUpdates.forEach(u => {
+            if (db.transactions[u.txnIdx]) db.transactions[u.txnIdx].Merchant = u.newMerchant;
+        });
+        saveDataToLocal();
+        renderAll();
+    }
+
+    receiptMatchProposals = nextProposals;
+    document.getElementById('receiptMatchJsonInput').value = '';
+
+    const statusBox = document.getElementById('receiptMatchAutoStatus');
+    if (statusBox) {
+        const parts = [];
+        if (autoDescriptorUpdates.length > 0) {
+            parts.push(`✓ <strong>${autoDescriptorUpdates.length} merchant label${autoDescriptorUpdates.length === 1 ? '' : 's'}</strong> automatically updated with product descriptors (same category — click <strong>↩ Undo</strong> if needed).`);
+        }
+        if (unchangedSkippedCount > 0) {
+            parts.push(`${unchangedSkippedCount} unchanged row${unchangedSkippedCount === 1 ? '' : 's'} auto-removed.`);
+        }
+        if (nextProposals.length === 0 && parts.length > 0) {
+            parts.push(`No category changes or splits remaining to review.`);
+        }
+        if (parts.length > 0) {
+            statusBox.innerHTML = parts.join(' &nbsp;•&nbsp; ');
+            statusBox.classList.remove('hidden');
+        } else {
+            statusBox.classList.add('hidden');
+            statusBox.innerHTML = '';
+        }
+    }
+
+    renderReceiptMatchPreview();
+}
+
+function revalidateReceiptProposal(p) {
+    const errs = [];
+    if (!p.Txn_ID || !p.orig) errs.push('Txn_ID not found');
+    else if (p.orig.Split_Group_ID) errs.push('Already split');
+
+    if (p.isSplit) {
+        if (!Array.isArray(p.splits) || p.splits.length < 2) errs.push('Needs ≥ 2 split lines');
+        let sumCents = 0;
+        (p.splits || []).forEach((s, si) => {
+            const cents = toCents(s.Amount);
+            sumCents += cents;
+            if (!db.groups.some(g => g.Group_ID === s.Group_ID)) errs.push(`Line ${si + 1}: pick Group`);
+            if (cents === 0) errs.push(`Line ${si + 1}: $0 amount`);
+        });
+        if (p.orig) {
+            const origCents = toCents(p.orig.Amount);
+            if (sumCents !== origCents) {
+                errs.push(`Off by ${fmtCurrency(fromCents(origCents - sumCents), true)}`);
+            }
+        }
+    } else if (p.singleTarget) {
+        if (!db.groups.some(g => g.Group_ID === p.singleTarget.Group_ID)) errs.push('Select valid Group :: Category');
+    }
+    p.errors = errs;
+}
+
+function toggleReceiptProposalApprove(pid, checked) {
+    const p = receiptMatchProposals.find(x => x.pid === pid);
+    if (!p) return;
+    p.approved = Boolean(checked);
+    updateReceiptApplyButton();
+}
+
+function updateReceiptSingleField(pid, field, value) {
+    const p = receiptMatchProposals.find(x => x.pid === pid);
+    if (!p || !p.singleTarget) return;
+    if (field === 'Merchant') p.singleTarget.Merchant = value;
+    else if (field === 'Dest') {
+        const [gId, cId] = String(value || '').split('|');
+        p.singleTarget.Group_ID = gId || '';
+        p.singleTarget.Category_ID = cId || '';
+    }
+    revalidateReceiptProposal(p);
+    updateReceiptApplyButton();
+}
+
+function updateReceiptSplitLine(pid, lineIdx, field, value) {
+    const p = receiptMatchProposals.find(x => x.pid === pid);
+    if (!p || !p.splits || !p.splits[lineIdx]) return;
+    const line = p.splits[lineIdx];
+    if (field === 'Merchant') line.Merchant = value;
+    else if (field === 'Dest') {
+        const [gId, cId] = String(value || '').split('|');
+        line.Group_ID = gId || '';
+        line.Category_ID = cId || '';
+    } else if (field === 'Amount') {
+        const num = parseFloat(value);
+        line.Amount = isNaN(num) ? 0 : fromCents(toCents(num));
+    }
+    revalidateReceiptProposal(p);
+    const badgeEl = document.getElementById(`rmSplitBal_${pid}`);
+    if (badgeEl && p.orig) {
+        const sumCents = p.splits.reduce((s, l) => s + toCents(l.Amount), 0);
+        const diffCents = toCents(p.orig.Amount) - sumCents;
+        if (diffCents === 0 && p.errors.length === 0) {
+            badgeEl.textContent = '✓ Balanced ($0.00)';
+            badgeEl.className = 'px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold text-[10px] font-mono-num';
+        } else {
+            badgeEl.textContent = diffCents !== 0 ? `⚠ Off by ${fmtCurrency(fromCents(diffCents), true)}` : `⚠ ${p.errors[0]}`;
+            badgeEl.className = 'px-2 py-0.5 rounded bg-rose-100 text-rose-800 border border-rose-300 font-bold text-[10px] font-mono-num';
+        }
+    }
+    updateReceiptApplyButton();
+}
+
+function addReceiptSplitLine(pid) {
+    const p = receiptMatchProposals.find(x => x.pid === pid);
+    if (!p || !p.isSplit) return;
+    const sumCents = p.splits.reduce((s, l) => s + toCents(l.Amount), 0);
+    const rem = p.orig ? fromCents(toCents(p.orig.Amount) - sumCents) : 0;
+    const lastGrp = p.splits.length ? p.splits[p.splits.length - 1].Group_ID : (p.orig ? p.orig.Group_ID : '');
+    p.splits.push({
+        Group_ID: lastGrp,
+        Category_ID: '',
+        Amount: rem,
+        Merchant: p.orig ? p.orig.Merchant : ''
+    });
+    revalidateReceiptProposal(p);
+    renderReceiptMatchPreview();
+}
+
+function removeReceiptSplitLine(pid, lineIdx) {
+    const p = receiptMatchProposals.find(x => x.pid === pid);
+    if (!p || !p.isSplit || p.splits.length <= 2) return;
+    p.splits.splice(lineIdx, 1);
+    revalidateReceiptProposal(p);
     renderReceiptMatchPreview();
 }
 
@@ -1478,73 +1705,131 @@ function removeReceiptMatchProposal(pid) {
     renderReceiptMatchPreview();
 }
 
+function updateReceiptApplyButton() {
+    const applyBtn = document.getElementById('applyReceiptMatchesBtn');
+    const summaryEl = document.getElementById('receiptMatchPreviewSummary');
+    const approvedValid = receiptMatchProposals.filter(p => p.approved && p.errors.length === 0).length;
+    const errCount = receiptMatchProposals.filter(p => p.errors.length > 0).length;
+    if (summaryEl) {
+        summaryEl.textContent = `${receiptMatchProposals.length} staged · ${approvedValid} approved & ready${errCount > 0 ? ` · ${errCount} need attention` : ''}`;
+    }
+    if (applyBtn) {
+        applyBtn.disabled = approvedValid === 0;
+        applyBtn.textContent = `✓ Apply Approved Matches (${approvedValid})`;
+    }
+}
+
 function renderReceiptMatchPreview() {
     const wrap = document.getElementById('receiptMatchPreviewWrap');
     const tbody = document.getElementById('receiptMatchPreviewBody');
-    const applyBtn = document.getElementById('applyReceiptMatchesBtn');
-    const summaryEl = document.getElementById('receiptMatchPreviewSummary');
-    if (!wrap || !tbody || !applyBtn) return;
+    if (!wrap || !tbody) return;
 
     if (receiptMatchProposals.length === 0) {
         wrap.classList.add('hidden');
-        applyBtn.disabled = true;
-        applyBtn.textContent = '✓ Apply Valid Matches (0)';
+        updateReceiptApplyButton();
         return;
     }
 
-    const validCount = receiptMatchProposals.filter(p => p.errors.length === 0).length;
-    const errCount = receiptMatchProposals.length - validCount;
     wrap.classList.remove('hidden');
-    if (summaryEl) {
-        summaryEl.textContent = `${validCount} valid match${validCount === 1 ? '' : 'es'}${errCount > 0 ? ` · ${errCount} with error${errCount === 1 ? '' : 's'} (skipped)` : ''}`;
-    }
-    applyBtn.disabled = validCount === 0;
-    applyBtn.textContent = `✓ Apply Valid Matches (${validCount})`;
-
     const labelFor = (gId, cId) => {
         const g = db.groups.find(x => x.Group_ID === gId);
         const c = cId ? db.categories.find(x => x.Category_ID === cId) : null;
-        return `${g ? g.Name : gId} :: ${c ? c.Name : 'Direct'}`;
+        return `${g ? g.Name : (gId || 'Uncategorized')} :: ${c ? c.Name : 'Direct'}`;
     };
 
-    tbody.innerHTML = receiptMatchProposals.map(p => {
+    let rowsHtml = '';
+    receiptMatchProposals.forEach(p => {
+        revalidateReceiptProposal(p);
         const hasErr = p.errors.length > 0;
-        const origHtml = p.orig
-            ? `<div class="font-bold text-slate-800">${escapeHtmlAttr(p.orig.Merchant)}</div><div class="text-[10px] font-mono-num text-slate-500">${p.orig.Date} · ${fmtCurrency(p.orig.Amount)} · ${p.Txn_ID}</div>`
-            : `<div class="font-bold text-rose-700">${escapeHtmlAttr(p.Txn_ID || '(Missing ID)')}</div>`;
+        const origDesc = p.orig
+            ? `${p.orig.Date} · ${fmtCurrency(p.orig.Amount)} · ${labelFor(p.orig.Group_ID, p.orig.Category_ID)}`
+            : 'Txn_ID not found';
 
-        let propHtml = '';
-        if (p.isSplit) {
-            propHtml = `<div class="space-y-1">` + p.splits.map(s =>
-                `<div class="flex items-center justify-between gap-2 text-[11px]">
-                   <span class="truncate"><strong>✂</strong> ${escapeHtmlAttr(s.Merchant)} <span class="text-slate-500">(${escapeHtmlAttr(labelFor(s.Group_ID, s.Category_ID))})</span></span>
-                   <span class="font-mono-num font-bold text-slate-800 shrink-0">${fmtCurrency(s.Amount)}</span>
-                 </div>`
-            ).join('') + `</div>`;
-        } else if (p.singleTarget) {
-            propHtml = `<div class="text-[11px] font-semibold text-indigo-900">${escapeHtmlAttr(p.singleTarget.Merchant)}</div>
-                        <div class="text-[10px] text-slate-600">&rarr; ${escapeHtmlAttr(labelFor(p.singleTarget.Group_ID, p.singleTarget.Category_ID))}</div>`;
+        if (!p.isSplit) {
+            const destVal = p.singleTarget && p.singleTarget.Group_ID ? `${p.singleTarget.Group_ID}|${p.singleTarget.Category_ID || ''}` : '';
+            const destOpts = buildReceiptDestOptionsHtml(destVal);
+            rowsHtml += `
+              <tr class="${hasErr ? 'bg-rose-50/60' : 'hover:bg-slate-50'}">
+                <td class="py-2.5 pl-3 pr-2 text-center align-middle">
+                  <input type="checkbox" ${p.approved ? 'checked' : ''} onchange="toggleReceiptProposalApprove('${p.pid}', this.checked)" class="cursor-pointer accent-emerald-600" title="Approve this update" />
+                </td>
+                <td class="py-2.5 px-2 align-middle">
+                  <div class="font-bold text-slate-800">${escapeHtmlAttr(p.orig ? p.orig.Merchant : p.Txn_ID)}</div>
+                  <div class="text-[10px] font-mono-num text-slate-500">${escapeHtmlAttr(origDesc)}</div>
+                </td>
+                <td class="py-2.5 px-2 align-middle">
+                  <input type="text" value="${escapeHtmlAttr(p.singleTarget ? p.singleTarget.Merchant : '')}" oninput="updateReceiptSingleField('${p.pid}', 'Merchant', this.value)" class="w-full border border-slate-300 rounded px-2 py-1 text-xs bg-white" />
+                </td>
+                <td class="py-2.5 px-2 align-middle">
+                  <select onchange="updateReceiptSingleField('${p.pid}', 'Dest', this.value)" class="w-full border rounded px-2 py-1 text-[11px] ${destVal ? 'bg-emerald-50 border-emerald-200' : 'bg-rose-50 border-rose-200'}">${destOpts}</select>
+                </td>
+                <td class="py-2.5 px-2 text-right font-mono-num font-bold text-slate-900 align-middle whitespace-nowrap">
+                  ${p.orig ? fmtCurrency(p.orig.Amount) : '—'}
+                  ${hasErr ? `<span class="block text-[9px] text-rose-700 font-sans">⚠ ${escapeHtmlAttr(p.errors[0])}</span>` : ''}
+                </td>
+                <td class="py-2.5 px-2 text-center align-middle">
+                  <button type="button" onclick="removeReceiptMatchProposal('${p.pid}')" class="text-slate-400 hover:text-rose-600 font-bold text-base leading-none" title="Remove">&times;</button>
+                </td>
+              </tr>`;
+        } else {
+            // Shaded "As-Is" parent row directly above the editable Split Suggestion lines
+            const sumCents = p.splits.reduce((s, l) => s + toCents(l.Amount), 0);
+            const diffCents = p.orig ? (toCents(p.orig.Amount) - sumCents) : 0;
+            const balBadge = (diffCents === 0 && !hasErr)
+                ? `<span id="rmSplitBal_${p.pid}" class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold text-[10px] font-mono-num">✓ Balanced ($0.00)</span>`
+                : `<span id="rmSplitBal_${p.pid}" class="px-2 py-0.5 rounded bg-rose-100 text-rose-800 border border-rose-300 font-bold text-[10px] font-mono-num">⚠ ${diffCents !== 0 ? `Off by ${fmtCurrency(fromCents(diffCents), true)}` : escapeHtmlAttr(p.errors[0])}</span>`;
+
+            rowsHtml += `
+              <tr class="bg-indigo-50/70 border-t-2 border-indigo-200">
+                <td class="py-2.5 pl-3 pr-2 text-center align-middle">
+                  <input type="checkbox" ${p.approved ? 'checked' : ''} onchange="toggleReceiptProposalApprove('${p.pid}', this.checked)" class="cursor-pointer accent-indigo-600" title="Approve this split (uncheck to keep As-Is)" />
+                </td>
+                <td colspan="3" class="py-2.5 px-2 align-middle">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <span class="px-1.5 py-0.5 rounded bg-slate-800 text-white text-[9px] font-extrabold uppercase tracking-wider">As-Is DB Row</span>
+                    <span class="font-bold text-slate-900">${escapeHtmlAttr(p.orig ? p.orig.Merchant : p.Txn_ID)}</span>
+                    <span class="text-[11px] font-mono-num text-slate-600">${escapeHtmlAttr(origDesc)}</span>
+                    ${balBadge}
+                    <button type="button" onclick="addReceiptSplitLine('${p.pid}')" class="px-2 py-0.5 rounded bg-white hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[10px] font-bold transition">+ Add Line</button>
+                  </div>
+                </td>
+                <td class="py-2.5 px-2 text-right font-mono-num font-extrabold text-indigo-950 align-middle whitespace-nowrap">${p.orig ? fmtCurrency(p.orig.Amount) : '—'}</td>
+                <td class="py-2.5 px-2 text-center align-middle">
+                  <button type="button" onclick="removeReceiptMatchProposal('${p.pid}')" class="text-slate-400 hover:text-rose-600 font-bold text-base leading-none" title="Remove split">&times;</button>
+                </td>
+              </tr>`;
+
+            p.splits.forEach((s, si) => {
+                const destVal = s.Group_ID ? `${s.Group_ID}|${s.Category_ID || ''}` : '';
+                const destOpts = buildReceiptDestOptionsHtml(destVal);
+                rowsHtml += `
+                  <tr class="bg-white hover:bg-indigo-50/30">
+                    <td class="py-2 pl-3 pr-2 text-center text-indigo-400 font-bold text-xs">✂</td>
+                    <td class="py-2 px-2 text-[11px] text-indigo-800 font-semibold pl-4">↳ Split Line ${si + 1}</td>
+                    <td class="py-2 px-2">
+                      <input type="text" value="${escapeHtmlAttr(s.Merchant)}" oninput="updateReceiptSplitLine('${p.pid}', ${si}, 'Merchant', this.value)" class="w-full border border-slate-300 rounded px-2 py-1 text-xs bg-white" />
+                    </td>
+                    <td class="py-2 px-2">
+                      <select onchange="updateReceiptSplitLine('${p.pid}', ${si}, 'Dest', this.value)" class="w-full border rounded px-2 py-1 text-[11px] ${destVal ? 'bg-emerald-50 border-emerald-200' : 'bg-rose-50 border-rose-200'}">${destOpts}</select>
+                    </td>
+                    <td class="py-2 px-2 text-right">
+                      <input type="number" step="0.01" value="${Number(s.Amount).toFixed(2)}" oninput="updateReceiptSplitLine('${p.pid}', ${si}, 'Amount', this.value)" class="w-24 text-right font-mono-num font-bold border border-slate-300 rounded px-2 py-1 text-xs bg-white" />
+                    </td>
+                    <td class="py-2 px-2 text-center">
+                      ${p.splits.length > 2 ? `<button type="button" onclick="removeReceiptSplitLine('${p.pid}', ${si})" class="text-slate-400 hover:text-rose-600 font-bold text-sm leading-none" title="Remove line">&times;</button>` : ''}
+                    </td>
+                  </tr>`;
+            });
         }
+    });
 
-        const statusHtml = hasErr
-            ? `<div class="text-[10px] font-bold text-rose-700 leading-snug">⚠ ${p.errors.map(escapeHtmlAttr).join('; ')}</div>`
-            : `<span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-[10px]">✓ Ready</span>`;
-
-        return `
-          <tr class="${hasErr ? 'bg-rose-50/60' : 'hover:bg-slate-50'}">
-            <td class="py-2.5 px-3 align-top">${origHtml}</td>
-            <td class="py-2.5 px-3 align-top">${propHtml}</td>
-            <td class="py-2.5 px-3 align-top">${statusHtml}</td>
-            <td class="py-2.5 px-2 text-center align-top">
-              <button type="button" onclick="removeReceiptMatchProposal('${p.pid}')" class="text-slate-400 hover:text-rose-600 font-bold text-base leading-none" title="Remove">&times;</button>
-            </td>
-          </tr>
-        `;
-    }).join('');
+    tbody.innerHTML = rowsHtml;
+    updateReceiptApplyButton();
 }
 
 function applyReceiptMatches() {
-    const valid = receiptMatchProposals.filter(p => p.errors.length === 0 && p.orig);
+    receiptMatchProposals.forEach(revalidateReceiptProposal);
+    const valid = receiptMatchProposals.filter(p => p.approved && p.errors.length === 0 && p.orig);
     if (valid.length === 0) return;
 
     pushUndoSnapshot(`Applied ${valid.length} AI receipt/order match${valid.length === 1 ? '' : 'es'}`);
@@ -1591,9 +1876,10 @@ function applyReceiptMatches() {
         }
     });
 
+    receiptMatchProposals = [];
     bulkSelectedIds.clear();
     saveDataToLocal();
-    closeReceiptMatchModal();
+    renderReceiptMatchPreview();
     renderAll();
-    alert(`✓ Applied ${valid.length} match${valid.length === 1 ? '' : 'es'} (${recatCount} recategorized, ${splitCount} split). You can click ↩ Undo anytime.`);
+    alert(`✓ Applied ${valid.length} match${valid.length === 1 ? '' : 'es'} (${recatCount} recategorized, ${splitCount} split). Click ↩ Undo anytime to revert.`);
 }
