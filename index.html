@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=5.9.4" />
+  <link rel="stylesheet" href="styles.css?v=6.0.0" />
 </head>
 <body class="min-h-screen flex flex-col">
 
@@ -27,7 +27,7 @@
           <div class="flex items-center gap-2.5 flex-wrap">
             <h1 class="text-xl font-extrabold tracking-tight text-white">KTBudget 5.0</h1>
             <span id="appVersionBadge" class="px-2.5 py-0.5 text-[11px] font-semibold rounded-full bg-indigo-950/90 text-indigo-300 border border-indigo-700/60">
-              Unified Relational Engine • v5.9.4
+              Unified Relational Engine • v6.0.0
             </span>
             <span id="localSandboxBadge" class="hidden px-2.5 py-0.5 text-[11px] font-extrabold rounded-full bg-amber-400 text-slate-950 border border-amber-300 shadow-sm" title="Running locally — browser storage here is separate from GitHub Pages">
               🧪 LOCAL SANDBOX
@@ -142,26 +142,59 @@
             </div>
 
             <div id="kpiOpCardsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              <div class="bg-white rounded-lg p-3.5 border border-indigo-200/80 shadow-sm">
-                <div class="text-[11px] font-bold uppercase tracking-wider text-indigo-900/70">Monthly Target</div>
-                <div id="kpiMonthlyTarget" class="text-2xl font-extrabold text-slate-900 mt-1 font-mono-num">$0.00</div>
-                <div id="kpiTargetSub" class="text-[11px] text-slate-400 mt-1 leading-snug">Operating Categories &amp; Group Buffers</div>
+              <div onclick="openKpiAuditModal('op_target')" class="kpi-pill-card bg-white rounded-lg p-3.5 border border-indigo-200/80 hover:border-indigo-400 shadow-sm" title="Click to audit every Group, Category, and Buffer included in Monthly Target">
+                <div class="flex items-center justify-between gap-1">
+                  <div class="text-[11px] font-bold uppercase tracking-wider text-indigo-900/70 inline-flex items-center gap-1">
+                    <span>Monthly Target</span>
+                    <span class="text-[10px] text-indigo-400 cursor-help" onclick="event.stopPropagation()" title="Sum of planned monthly budgets across active Operating Groups (Necessities + Wants). Click card to audit breakdown.">ⓘ</span>
+                  </div>
+                  <button type="button" onclick="event.stopPropagation(); openKpiTrendModal('operating')" class="px-1.5 py-0.5 rounded bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[10px] font-bold transition" title="Open 12-Month Operating Trend">📊</button>
+                </div>
+                <div id="kpiMonthlyTarget" class="text-2xl font-extrabold text-slate-900 mt-1 font-mono-num">$0</div>
+                <div id="kpiTargetSub" class="text-[11px] text-slate-400 mt-1 leading-snug">Click to audit breakdown</div>
               </div>
-              <div class="bg-white rounded-lg p-3.5 border border-indigo-200/80 shadow-sm">
-                <div class="text-[11px] font-bold uppercase tracking-wider text-indigo-900/70">Current Actual</div>
-                <div id="kpiCurrentActual" class="text-2xl font-extrabold text-slate-900 mt-1 font-mono-num">$0.00</div>
-                <div id="kpiPriorActualSub" class="text-[11px] text-slate-400 mt-1 leading-snug">Prior Actual: $0.00</div>
+              <div onclick="openKpiAuditModal('op_actual')" class="kpi-pill-card bg-white rounded-lg p-3.5 border border-indigo-200/80 hover:border-indigo-400 shadow-sm" title="Click to audit selected month Operating spend by category">
+                <div class="flex items-center justify-between gap-1">
+                  <div class="text-[11px] font-bold uppercase tracking-wider text-indigo-900/70 inline-flex items-center gap-1">
+                    <span id="kpiCurrentActualLabel">Current Actual</span>
+                    <span class="text-[10px] text-indigo-400 cursor-help" onclick="event.stopPropagation()" title="Selected month Operating spend. Prior = change vs. previous month; % of Income = share of this month's net income. Click card to audit.">ⓘ</span>
+                  </div>
+                  <button type="button" onclick="event.stopPropagation(); openKpiTrendModal('operating')" class="px-1.5 py-0.5 rounded bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[10px] font-bold transition" title="Open 12-Month Operating Spend Trend">📊</button>
+                </div>
+                <div id="kpiCurrentActual" class="text-2xl font-extrabold text-slate-900 mt-1 font-mono-num">$0</div>
+                <div id="kpiPriorActualSub" class="text-[11px] text-slate-400 mt-1 leading-snug">Prior: $0</div>
               </div>
-              <div class="bg-white rounded-lg p-3.5 border border-indigo-200/80 shadow-sm">
-                <div class="text-[11px] font-bold uppercase tracking-wider text-indigo-900/70">Variance (Under +)</div>
-                <div id="kpiVariance" class="text-2xl font-extrabold text-emerald-600 mt-1 font-mono-num">$0.00</div>
+              <div onclick="openKpiAuditModal('op_variance')" class="kpi-pill-card bg-white rounded-lg p-3.5 border border-indigo-200/80 hover:border-indigo-400 shadow-sm" title="Click to audit monthly Operating variance by category">
+                <div class="flex items-center justify-between gap-1">
+                  <div class="text-[11px] font-bold uppercase tracking-wider text-indigo-900/70 inline-flex items-center gap-1">
+                    <span>Variance (Under +)</span>
+                    <span class="text-[10px] text-indigo-400 cursor-help" onclick="event.stopPropagation()" title="Monthly Target minus Selected Month Actual. Positive (+) means under budget; negative (-) means over budget.">ⓘ</span>
+                  </div>
+                  <button type="button" onclick="event.stopPropagation(); openKpiTrendModal('operating')" class="px-1.5 py-0.5 rounded bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[10px] font-bold transition" title="Open 12-Month Operating Trend">📊</button>
+                </div>
+                <div id="kpiVariance" class="text-2xl font-extrabold text-emerald-600 mt-1 font-mono-num">$0</div>
                 <div id="kpiVarianceSub" class="text-[11px] font-medium text-emerald-600 mt-1 leading-snug">✓ Under target (0%)</div>
               </div>
-              <div class="bg-white rounded-lg p-3.5 border border-indigo-200/80 shadow-sm">
-                <div class="text-[11px] font-bold uppercase tracking-wider text-indigo-900/70">YTD Pace Variance (Under +)</div>
-                <div id="kpiYtdPaceVariance" class="text-2xl font-extrabold text-emerald-600 mt-1 font-mono-num">$0.00</div>
-                <div id="kpiYtdPaceSub" class="text-[11px] text-slate-400 mt-1 leading-snug font-mono-num">YTD: $0.00 / $0.00 pace</div>
+              <div onclick="openKpiAuditModal('op_ytd')" class="kpi-pill-card bg-white rounded-lg p-3.5 border border-indigo-200/80 hover:border-indigo-400 shadow-sm" title="Click to audit YTD Operating pace by category">
+                <div class="flex items-center justify-between gap-1">
+                  <div class="text-[11px] font-bold uppercase tracking-wider text-indigo-900/70 inline-flex items-center gap-1">
+                    <span>YTD Pace</span>
+                    <span class="text-[10px] text-indigo-400 cursor-help" onclick="event.stopPropagation()" title="Cumulative Jan–Selected Month Operating spend vs. YTD planned target. Green: under or within +2%; Amber: +2% to +7%; Red: > +7%.">ⓘ</span>
+                  </div>
+                  <div class="flex items-center gap-1">
+                    <span id="kpiYtdPaceStatusPill" class="px-1.5 py-0.5 rounded-full text-[9px] font-extrabold uppercase bg-emerald-100 text-emerald-800">On Pace</span>
+                    <button type="button" onclick="event.stopPropagation(); openKpiTrendModal('operating')" class="px-1.5 py-0.5 rounded bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[10px] font-bold transition" title="Open 12-Month Operating Trend">📊</button>
+                  </div>
+                </div>
+                <div id="kpiYtdPaceVariance" class="text-2xl font-extrabold text-emerald-600 mt-1 font-mono-num">$0</div>
+                <div id="kpiYtdPaceSub" class="text-[11px] text-slate-500 mt-1 leading-snug font-mono-num">YTD: $0 / $0</div>
               </div>
+            </div>
+
+            <!-- Operating Budget Nudge Banner (Top Driver + Course Correction) -->
+            <div id="kpiOpNudgeBanner" class="hidden rounded-lg px-3.5 py-2.5 border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div id="kpiOpNudgeText" class="leading-snug"></div>
+              <div id="kpiOpNudgeHint" class="text-[11px] font-semibold font-mono-num shrink-0"></div>
             </div>
           </div>
 
@@ -182,24 +215,36 @@
             </div>
 
             <div id="kpiGoalCardsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              <div class="bg-white rounded-lg p-3.5 border border-emerald-200/80 shadow-sm">
-                <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-800/70">Monthly Goal Target</div>
-                <div id="kpiGoalMonthlyTarget" class="text-2xl font-extrabold text-slate-900 mt-1 font-mono-num">$0.00</div>
+              <div onclick="openKpiAuditModal('goal_target')" class="kpi-pill-card bg-white rounded-lg p-3.5 border border-emerald-200/80 hover:border-emerald-400 shadow-sm" title="Click to audit scheduled Monthly Goal Targets">
+                <div class="flex items-center justify-between gap-1">
+                  <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-800/70">Monthly Goal Target</div>
+                  <button type="button" onclick="event.stopPropagation(); openKpiTrendModal('goals')" class="px-1.5 py-0.5 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[10px] font-bold transition" title="Open 12-Month Goals Trend">📊</button>
+                </div>
+                <div id="kpiGoalMonthlyTarget" class="text-2xl font-extrabold text-slate-900 mt-1 font-mono-num">$0</div>
                 <div id="kpiGoalTargetSub" class="text-[11px] text-slate-400 mt-1 leading-snug">Scheduled Goals (excl. Total Targets)</div>
               </div>
-              <div class="bg-white rounded-lg p-3.5 border border-emerald-200/80 shadow-sm">
-                <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-800/70">Current Goal Actual</div>
-                <div id="kpiGoalCurrentActual" class="text-2xl font-extrabold text-slate-900 mt-1 font-mono-num">$0.00</div>
-                <div id="kpiGoalPriorActualSub" class="text-[11px] text-slate-400 mt-1 leading-snug">Prior Actual: $0.00</div>
+              <div onclick="openKpiAuditModal('goal_actual')" class="kpi-pill-card bg-white rounded-lg p-3.5 border border-emerald-200/80 hover:border-emerald-400 shadow-sm" title="Click to audit selected month Goal activity">
+                <div class="flex items-center justify-between gap-1">
+                  <div id="kpiGoalCurrentActualLabel" class="text-[11px] font-bold uppercase tracking-wider text-emerald-800/70">Current Goal Actual</div>
+                  <button type="button" onclick="event.stopPropagation(); openKpiTrendModal('goals')" class="px-1.5 py-0.5 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[10px] font-bold transition" title="Open 12-Month Goals Trend">📊</button>
+                </div>
+                <div id="kpiGoalCurrentActual" class="text-2xl font-extrabold text-slate-900 mt-1 font-mono-num">$0</div>
+                <div id="kpiGoalPriorActualSub" class="text-[11px] text-slate-400 mt-1 leading-snug">Prior: $0</div>
               </div>
-              <div class="bg-white rounded-lg p-3.5 border border-emerald-200/80 shadow-sm">
-                <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-800/70">Goal Variance (Under +)</div>
-                <div id="kpiGoalVariance" class="text-2xl font-extrabold text-emerald-600 mt-1 font-mono-num">$0.00</div>
+              <div onclick="openKpiAuditModal('goal_actual')" class="kpi-pill-card bg-white rounded-lg p-3.5 border border-emerald-200/80 hover:border-emerald-400 shadow-sm" title="Click to audit Goal monthly variance">
+                <div class="flex items-center justify-between gap-1">
+                  <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-800/70">Goal Variance (Under +)</div>
+                  <button type="button" onclick="event.stopPropagation(); openKpiTrendModal('goals')" class="px-1.5 py-0.5 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[10px] font-bold transition" title="Open 12-Month Goals Trend">📊</button>
+                </div>
+                <div id="kpiGoalVariance" class="text-2xl font-extrabold text-emerald-600 mt-1 font-mono-num">$0</div>
                 <div id="kpiGoalVarianceSub" class="text-[11px] font-medium text-emerald-600 mt-1 leading-snug">✓ Within monthly target</div>
               </div>
-              <div class="bg-white rounded-lg p-3.5 border border-emerald-200/80 shadow-sm">
-                <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-800/70">YTD Goal Actual</div>
-                <div id="kpiGoalYtdActual" class="text-2xl font-extrabold text-slate-900 mt-1 font-mono-num">$0.00</div>
+              <div onclick="openKpiAuditModal('goal_ytd')" class="kpi-pill-card bg-white rounded-lg p-3.5 border border-emerald-200/80 hover:border-emerald-400 shadow-sm" title="Click to audit YTD Goal activity">
+                <div class="flex items-center justify-between gap-1">
+                  <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-800/70">YTD Goal Actual</div>
+                  <button type="button" onclick="event.stopPropagation(); openKpiTrendModal('goals')" class="px-1.5 py-0.5 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[10px] font-bold transition" title="Open 12-Month Goals Trend">📊</button>
+                </div>
+                <div id="kpiGoalYtdActual" class="text-2xl font-extrabold text-slate-900 mt-1 font-mono-num">$0</div>
                 <div id="kpiGoalYtdSub" class="text-[11px] text-slate-400 mt-1 leading-snug font-mono-num">Jan–Dec YTD activity</div>
               </div>
             </div>
@@ -237,26 +282,53 @@
             <div id="taxNudgesList" class="divide-y divide-amber-200/80 border-t border-amber-200 bg-white/70"></div>
           </div>
 
+          <!-- Expected Tax Shortfall / On-Track Nudge Banner -->
+          <div id="taxShortfallBanner" class="hidden rounded-lg px-3.5 py-2.5 border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div id="taxShortfallBannerText" class="leading-snug font-medium"></div>
+            <button type="button" onclick="jumpToAdminTaxRate()" class="px-2.5 py-1 rounded bg-white/80 hover:bg-white border border-current/25 text-[11px] font-bold transition shrink-0 self-start sm:self-auto">⚙ Adjust Target Rate</button>
+          </div>
+
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            <div class="bg-white rounded-lg p-3.5 border border-sky-200/80 shadow-sm">
-              <div class="text-[11px] font-bold uppercase tracking-wider text-sky-900/70">YTD Gross Income</div>
-              <div id="taxKpiGrossIncome" class="text-2xl font-extrabold text-slate-900 mt-1 font-mono-num">$0.00</div>
-              <div id="taxKpiGrossSub" class="text-[11px] text-slate-400 mt-1 leading-snug font-mono-num">Net: $0.00 + Withheld: $0.00</div>
+            <div class="kpi-pill-card bg-white rounded-lg p-3.5 border border-sky-200/80 hover:border-sky-400 shadow-sm" onclick="openKpiTrendModal('income')" title="Click to view 12-Month Gross Income Trend">
+              <div class="flex items-center justify-between gap-1">
+                <div class="text-[11px] font-bold uppercase tracking-wider text-sky-900/70 inline-flex items-center gap-1">
+                  <span>YTD Gross Income</span>
+                  <span class="text-[10px] text-sky-400 cursor-help" onclick="event.stopPropagation()" title="YTD Net Income deposits plus Tax Withheld at source.">ⓘ</span>
+                </div>
+                <button type="button" onclick="event.stopPropagation(); openKpiTrendModal('income')" class="px-1.5 py-0.5 rounded bg-sky-50 hover:bg-sky-100 text-sky-700 text-[10px] font-bold transition" title="Open 12-Month Income Trend">📊</button>
+              </div>
+              <div id="taxKpiGrossIncome" class="text-2xl font-extrabold text-slate-900 mt-1 font-mono-num">$0</div>
+              <div id="taxKpiGrossSub" class="text-[11px] text-slate-400 mt-1 leading-snug font-mono-num">Net: $0 + Withheld: $0</div>
+            </div>
+            <div class="kpi-pill-card bg-white rounded-lg p-3.5 border border-sky-200/80 hover:border-sky-400 shadow-sm" onclick="openKpiTrendModal('taxes')" title="Click to view 12-Month Taxes Covered Trend">
+              <div class="flex items-center justify-between gap-1">
+                <div class="text-[11px] font-bold uppercase tracking-wider text-sky-900/70 inline-flex items-center gap-1">
+                  <span>Total Taxes Covered</span>
+                  <span class="text-[10px] text-sky-400 cursor-help" onclick="event.stopPropagation()" title="Withheld at Source + Direct/Estimated Tax Payments (categories marked 'Counts as Tax Payment' or using % of Income rules).">ⓘ</span>
+                </div>
+                <button type="button" onclick="event.stopPropagation(); openKpiTrendModal('taxes')" class="px-1.5 py-0.5 rounded bg-sky-50 hover:bg-sky-100 text-sky-700 text-[10px] font-bold transition" title="Open 12-Month Taxes Covered Trend">📊</button>
+              </div>
+              <div id="taxKpiTotalCovered" class="text-2xl font-extrabold text-emerald-700 mt-1 font-mono-num">$0</div>
+              <div id="taxKpiEffRateSub" class="text-[11px] text-slate-500 mt-1 leading-snug font-mono-num">Withheld: $0 + Direct: $0 (0.0%)</div>
+            </div>
+            <div class="kpi-pill-card bg-white rounded-lg p-3.5 border border-sky-200/80 hover:border-sky-400 shadow-sm" onclick="jumpToAdminTaxRate()" title="Click to configure Target Effective Tax Rate % in Admin & Backup">
+              <div class="flex items-center justify-between gap-1">
+                <div class="text-[11px] font-bold uppercase tracking-wider text-sky-900/70 inline-flex items-center gap-1">
+                  <span>Expected Tax</span>
+                  <span class="text-[10px] text-sky-400 cursor-help" onclick="event.stopPropagation()" title="YTD Gross Income multiplied by your configurable Target Effective Tax Rate % (set in Admin & Backup).">ⓘ</span>
+                </div>
+                <span id="taxKpiTargetRateBadge" class="px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 text-[10px] font-bold font-mono-num">⚙ Set %</span>
+              </div>
+              <div id="taxKpiExpectedTax" class="text-2xl font-extrabold text-indigo-700 mt-1 font-mono-num">—</div>
+              <div id="taxKpiExpectedSub" class="text-[11px] text-slate-400 mt-1 leading-snug">Set Target Effective Rate % in Admin</div>
             </div>
             <div class="bg-white rounded-lg p-3.5 border border-sky-200/80 shadow-sm">
-              <div class="text-[11px] font-bold uppercase tracking-wider text-sky-900/70">Withheld at Source</div>
-              <div id="taxKpiWithheld" class="text-2xl font-extrabold text-indigo-700 mt-1 font-mono-num">$0.00</div>
-              <div id="taxKpiWithheldSub" class="text-[11px] text-slate-400 mt-1 leading-snug">Custodian withholding on Income rows</div>
-            </div>
-            <div class="bg-white rounded-lg p-3.5 border border-sky-200/80 shadow-sm">
-              <div class="text-[11px] font-bold uppercase tracking-wider text-sky-900/70">Est. Tax Reserve Due</div>
-              <div id="taxKpiEstReserve" class="text-2xl font-extrabold text-amber-700 mt-1 font-mono-num">$0.00</div>
-              <div id="taxKpiEstReserveSub" class="text-[11px] text-slate-400 mt-1 leading-snug font-mono-num">Accrued: $0.00 · Paid: $0.00</div>
-            </div>
-            <div class="bg-white rounded-lg p-3.5 border border-sky-200/80 shadow-sm">
-              <div class="text-[11px] font-bold uppercase tracking-wider text-sky-900/70">Total Taxes Covered</div>
-              <div id="taxKpiTotalCovered" class="text-2xl font-extrabold text-emerald-700 mt-1 font-mono-num">$0.00</div>
-              <div id="taxKpiEffRateSub" class="text-[11px] text-slate-500 mt-1 leading-snug font-mono-num">Eff. Rate: 0.0% paid</div>
+              <div class="text-[11px] font-bold uppercase tracking-wider text-sky-900/70 inline-flex items-center gap-1">
+                <span id="taxKpiReserveLabel">Reserve Due (Shortfall)</span>
+                <span class="text-[10px] text-sky-400 cursor-help" title="Expected Tax minus Total Taxes Covered. When Target Effective Rate % is 0%, falls back to per-source % of Income reserve due.">ⓘ</span>
+              </div>
+              <div id="taxKpiEstReserve" class="text-2xl font-extrabold text-amber-700 mt-1 font-mono-num">$0</div>
+              <div id="taxKpiEstReserveSub" class="text-[11px] text-slate-400 mt-1 leading-snug font-mono-num">Expected − Covered</div>
             </div>
           </div>
 
@@ -791,7 +863,7 @@
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
                 <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">App Version</div>
-                <div id="diagAppVersion" class="text-sm font-extrabold font-mono-num text-slate-900 mt-1">v5.9.4</div>
+                <div id="diagAppVersion" class="text-sm font-extrabold font-mono-num text-slate-900 mt-1">v6.0.0</div>
             </div>
             <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
                 <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Environment</div>
@@ -833,6 +905,27 @@
             </div>
             <div id="backupThreshError" class="hidden text-[11px] font-semibold text-rose-600"></div>
         </div>
+
+        <!-- Configurable Target Effective Tax Rate % (YTD Tax Summary Planning) -->
+        <div class="bg-sky-50/70 border border-sky-200 rounded-lg px-4 py-3 space-y-1.5">
+            <div class="flex flex-wrap items-center justify-between gap-2.5 text-xs">
+                <div class="flex flex-wrap items-center gap-2.5">
+                    <span class="font-bold text-sky-950 cursor-help" title="Used by YTD Tax Summary to compute Expected Tax (YTD Gross Income × Target Rate %) and Projected Shortfall.">Tax Planning Target:</span>
+                    <label class="inline-flex items-center gap-1.5 text-sky-900 font-semibold">
+                        <span>Target Effective Tax Rate</span>
+                        <input id="targetEffectiveTaxRateInput" type="number" min="0" max="60" step="0.5" placeholder="e.g. 22" oninput="handleTargetTaxRateInput()" class="w-20 border border-sky-300 bg-white rounded px-2 py-1 text-xs font-mono-num font-bold text-slate-900 focus:outline-none focus:border-sky-500" />
+                        <span>%</span>
+                    </label>
+                    <span class="text-[11px] text-slate-500 font-medium">(Combine Fed + State, e.g. 22%)</span>
+                </div>
+                <div class="flex items-center gap-2 flex-wrap">
+                    <span id="targetTaxRateLivePill" class="px-2.5 py-1 rounded-full text-[11px] font-bold font-mono-num bg-slate-200 text-slate-600">Not set (0%)</span>
+                    <button type="button" onclick="resetTargetTaxRate()" class="px-2.5 py-1 border border-sky-200 bg-white hover:bg-sky-100 text-sky-800 font-semibold rounded text-[11px] transition">Clear</button>
+                </div>
+            </div>
+            <div id="targetTaxRateError" class="hidden text-[11px] font-semibold text-rose-600"></div>
+        </div>
+
         <div class="bg-amber-50 border border-amber-200 p-4 rounded-lg flex items-start gap-4">
             <div class="text-amber-500 text-2xl">⚠</div>
             <div>
@@ -1236,6 +1329,16 @@
             <button type="button" onclick="applyCategoryWithholdingBackfill()" class="px-3 py-1.5 bg-sky-700 hover:bg-sky-800 text-white rounded font-bold text-[11px] transition shrink-0">Apply</button>
           </div>
         </div>
+      </div>
+      <!-- Direct / Estimated Tax Payment Flag (Expense Categories Only) -->
+      <div id="catCountsAsTaxPaymentBox" class="hidden bg-emerald-50/70 border border-emerald-200 rounded-lg p-3">
+        <label class="flex items-start gap-2.5 cursor-pointer select-none">
+          <input id="newCatCountsAsTaxPayment" type="checkbox" class="mt-0.5 rounded border-emerald-400 text-emerald-600 focus:ring-emerald-500 cursor-pointer" />
+          <div>
+            <span class="block text-xs font-bold text-emerald-950">Counts as Direct / Estimated Tax Payment</span>
+            <span class="block text-[10px] text-emerald-800/80 leading-snug mt-0.5">Check this for out-of-pocket tax categories (e.g., IRS / State Estimated Taxes) so YTD payments roll into <strong>Total Taxes Covered</strong> in YTD Tax Summary.</span>
+          </div>
+        </label>
       </div>
       <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
         <button id="deleteCatModalBtn" type="button" onclick="deleteCategory(editingCatIdx, true)" class="hidden px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded font-semibold transition">🗑 Delete</button>
@@ -1671,14 +1774,64 @@
   </div>
 
   <!-- SCRIPT ENGINE -->
-  <!-- MODULAR SCRIPT ENGINE v5.9.4 (Classic scripts: GitHub Pages + local file:// compatible) -->
-  <script>window.APP_VERSION = '5.9.4'; window.__ktLoadErrors = []; window.__ktModuleStatus = { ok: false, missing: [], expected: 6, loaded: 0 };</script>
-  <script src="js/state-storage.js?v=5.9.4" onerror="window.__ktLoadErrors.push('js/state-storage.js')"></script>
-  <script src="js/ui-core.js?v=5.9.4" onerror="window.__ktLoadErrors.push('js/ui-core.js')"></script>
-  <script src="js/bva-views.js?v=5.9.4" onerror="window.__ktLoadErrors.push('js/bva-views.js')"></script>
-  <script src="js/ledger.js?v=5.9.4" onerror="window.__ktLoadErrors.push('js/ledger.js')"></script>
-  <script src="js/canvas-structure.js?v=5.9.4" onerror="window.__ktLoadErrors.push('js/canvas-structure.js')"></script>
-  <script src="js/importer.js?v=5.9.4" onerror="window.__ktLoadErrors.push('js/importer.js')"></script>
+  <!-- KPI Click-to-Audit Breakdown Modal -->
+  <div id="kpiAuditModal" class="fixed inset-0 bg-slate-900/70 hidden items-center justify-center p-4 z-[72]">
+    <div class="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl space-y-4 text-xs max-h-[88vh] flex flex-col">
+      <div class="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+        <div>
+          <h3 id="kpiAuditTitle" class="text-base font-extrabold text-slate-900">Summary Audit Breakdown</h3>
+          <p id="kpiAuditSubtitle" class="text-[11px] text-slate-500 mt-0.5"></p>
+        </div>
+        <button type="button" onclick="closeKpiAuditModal()" class="text-slate-400 hover:text-rose-600 font-bold text-2xl leading-none">&times;</button>
+      </div>
+      <div class="overflow-y-auto flex-1 border border-slate-200 rounded-lg">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr id="kpiAuditHeadRow" class="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-500 sticky top-0"></tr>
+          </thead>
+          <tbody id="kpiAuditBody" class="divide-y divide-slate-100"></tbody>
+          <tfoot id="kpiAuditFoot" class="bg-slate-100 font-bold text-xs border-t-2 border-slate-300 sticky bottom-0"></tfoot>
+        </table>
+      </div>
+      <div class="flex items-center justify-between gap-2 pt-1">
+        <button id="kpiAuditTrendBtn" type="button" class="px-3.5 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-lg font-bold transition">📊 View 12-Month Trend</button>
+        <button type="button" onclick="closeKpiAuditModal()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-lg font-bold transition">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Reusable 12-Month Trend Pop-Up Modal (Pure Inline SVG + Stepped Target Line + Click-to-Ledger) -->
+  <div id="kpiTrendModal" class="fixed inset-0 bg-slate-900/70 hidden items-center justify-center p-4 z-[74]">
+    <div class="bg-white rounded-2xl max-w-3xl w-full p-6 shadow-2xl space-y-4 text-xs max-h-[90vh] overflow-y-auto">
+      <div class="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+        <div>
+          <h3 id="kpiTrendTitle" class="text-base font-extrabold text-slate-900">12-Month Trend</h3>
+          <p id="kpiTrendSubtitle" class="text-[11px] text-slate-500 mt-0.5"></p>
+        </div>
+        <button type="button" onclick="closeKpiTrendModal()" class="text-slate-400 hover:text-rose-600 font-bold text-2xl leading-none">&times;</button>
+      </div>
+
+      <div id="kpiTrendLegend" class="flex flex-wrap items-center gap-4 text-[11px] text-slate-600"></div>
+
+      <div id="kpiTrendChartWrap" class="bg-slate-50/70 border border-slate-200 rounded-xl p-3 overflow-x-auto"></div>
+
+      <div id="kpiTrendFooterStats" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5"></div>
+
+      <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+        <span class="text-[10px] text-slate-400">Tip: Click any month's bar to jump directly to Transactions Ledger focused on that month.</span>
+        <button type="button" onclick="closeKpiTrendModal()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-lg font-bold transition">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODULAR SCRIPT ENGINE v6.0.0 (Classic scripts: GitHub Pages + local file:// compatible) -->
+  <script>window.APP_VERSION = '6.0.0'; window.__ktLoadErrors = []; window.__ktModuleStatus = { ok: false, missing: [], expected: 6, loaded: 0 };</script>
+  <script src="js/state-storage.js?v=6.0.0" onerror="window.__ktLoadErrors.push('js/state-storage.js')"></script>
+  <script src="js/ui-core.js?v=6.0.0" onerror="window.__ktLoadErrors.push('js/ui-core.js')"></script>
+  <script src="js/bva-views.js?v=6.0.0" onerror="window.__ktLoadErrors.push('js/bva-views.js')"></script>
+  <script src="js/ledger.js?v=6.0.0" onerror="window.__ktLoadErrors.push('js/ledger.js')"></script>
+  <script src="js/canvas-structure.js?v=6.0.0" onerror="window.__ktLoadErrors.push('js/canvas-structure.js')"></script>
+  <script src="js/importer.js?v=6.0.0" onerror="window.__ktLoadErrors.push('js/importer.js')"></script>
   <script>
     (function verifyKtModules() {
       var checks = [

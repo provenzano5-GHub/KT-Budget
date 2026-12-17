@@ -177,38 +177,136 @@ function renderKpis() {
   }
 
   const opVar = opData.target - opData.actual;
-  document.getElementById('kpiMonthlyTarget').textContent = fmtCurrency(opData.target);
-  document.getElementById('kpiTargetSub').textContent = `${scopeLabelMap[activeScope]} Categories & Group Buffers`;
-  document.getElementById('kpiCurrentActual').textContent = fmtCurrency(opData.actual);
-  document.getElementById('kpiPriorActualSub').textContent = `Prior (${priorMo}): ${fmtCurrency(opData.prior)} • Income: ${fmtCurrency(opIncome)}`;
-  document.getElementById('kpiVariance').textContent = fmtCurrency(opVar, true);
-  document.getElementById('kpiVariance').className = `text-2xl font-extrabold mt-1 font-mono-num ${opData.target === 0 && Math.abs(opData.actual) < 0.005 ? 'text-slate-700' : (opVar < -0.004 ? 'text-rose-600' : 'text-emerald-600')}`;
+  const curActualLabelEl = document.getElementById('kpiCurrentActualLabel');
+  if (curActualLabelEl) curActualLabelEl.textContent = `${monthShort} Actual`;
+
+  document.getElementById('kpiMonthlyTarget').textContent = fmtWholeCurrency(opData.target);
+  document.getElementById('kpiTargetSub').textContent = `${scopeLabelMap[activeScope]} Operating Groups • Click to audit`;
+  document.getElementById('kpiCurrentActual').textContent = fmtWholeCurrency(opData.actual);
+
+  const priorDiff = opData.actual - opData.prior;
+  const priorDeltaStr = opData.prior > 0.004 ? ` (${fmtWholeCurrency(priorDiff, true)})` : '';
+  const incShareStr = opIncome > 0.004 ? ` • ${Math.round((opData.actual / opIncome) * 100)}% of Income` : '';
+  document.getElementById('kpiPriorActualSub').textContent = `Prior: ${fmtWholeCurrency(opData.prior)}${priorDeltaStr}${incShareStr}`;
+
+  document.getElementById('kpiVariance').textContent = fmtWholeCurrency(opVar, true);
+  document.getElementById('kpiVariance').className = `text-2xl font-extrabold mt-1 font-mono-num ${opData.target === 0 && Math.abs(opData.actual) < 0.005 ? 'text-slate-700' : (opVar < -0.5 ? 'text-rose-600' : 'text-emerald-600')}`;
 
   const opVarSubEl = document.getElementById('kpiVarianceSub');
   if (opData.target > 0) {
     const opUtil = Math.round((opData.actual / opData.target) * 100);
-    opVarSubEl.textContent = opVar < -0.004
-      ? `⚠ Over operating target (${opUtil}%)`
+    opVarSubEl.textContent = opVar < -0.5
+      ? `⚠ Over ${monthShort} target (${opUtil}%)`
       : `✓ Under target (${opUtil}%)`;
-    opVarSubEl.className = `text-[11px] font-medium mt-1 leading-snug ${opVar < -0.004 ? 'text-rose-600' : 'text-emerald-600'}`;
+    opVarSubEl.className = `text-[11px] font-medium mt-1 leading-snug ${opVar < -0.5 ? 'text-rose-600' : 'text-emerald-600'}`;
   } else {
     opVarSubEl.textContent = 'No monthly target set (—)';
     opVarSubEl.className = 'text-[11px] font-medium mt-1 leading-snug text-slate-500';
   }
 
-  // Operating Card 4: YTD Pace Variance (Under +)
+  // Operating Card 4: YTD Pace with Status Pill (Green <= +2%, Amber +2% to +7%, Red > +7%) & Explicit Variance
   const ytdTargetPace = opData.ytdTargetPace;
   const ytdPaceVar = ytdTargetPace - opData.ytdActual;
+  const ytdOverAmt = opData.ytdActual - ytdTargetPace;
+  const ytdOverPct = ytdTargetPace > 0.004 ? ((ytdOverAmt / ytdTargetPace) * 100) : 0;
   const ytdPaceEl = document.getElementById('kpiYtdPaceVariance');
   const ytdPaceSubEl = document.getElementById('kpiYtdPaceSub');
+  const ytdPillEl = document.getElementById('kpiYtdPaceStatusPill');
+
+  let paceTier = 'green';
+  if (ytdTargetPace > 0.004 && ytdOverPct > 7) paceTier = 'red';
+  else if (ytdTargetPace > 0.004 && ytdOverPct > 2) paceTier = 'amber';
+
   if (opData.target === 0 && Math.abs(opData.ytdActual) < 0.005) {
-    ytdPaceEl.textContent = '$0.00';
+    ytdPaceEl.textContent = '$0';
     ytdPaceEl.className = 'text-2xl font-extrabold mt-1 font-mono-num text-slate-700';
+    if (ytdPillEl) {
+      ytdPillEl.textContent = '—';
+      ytdPillEl.className = 'px-1.5 py-0.5 rounded-full text-[9px] font-extrabold uppercase bg-slate-100 text-slate-600';
+    }
+    ytdPaceSubEl.textContent = `YTD: $0 / $0 (${moLabel})`;
   } else {
-    ytdPaceEl.textContent = fmtCurrency(ytdPaceVar, true);
-    ytdPaceEl.className = `text-2xl font-extrabold mt-1 font-mono-num ${ytdPaceVar < -0.004 ? 'text-rose-600' : 'text-emerald-600'}`;
+    const valColor = paceTier === 'red' ? 'text-rose-600' : (paceTier === 'amber' ? 'text-amber-600' : 'text-emerald-600');
+    ytdPaceEl.textContent = fmtWholeCurrency(ytdPaceVar, true);
+    ytdPaceEl.className = `text-2xl font-extrabold mt-1 font-mono-num ${valColor}`;
+    if (ytdPillEl) {
+      if (paceTier === 'red') {
+        ytdPillEl.textContent = 'Over Pace';
+        ytdPillEl.className = 'px-1.5 py-0.5 rounded-full text-[9px] font-extrabold uppercase bg-rose-100 text-rose-800 border border-rose-200';
+      } else if (paceTier === 'amber') {
+        ytdPillEl.textContent = 'Watch';
+        ytdPillEl.className = 'px-1.5 py-0.5 rounded-full text-[9px] font-extrabold uppercase bg-amber-100 text-amber-900 border border-amber-200';
+      } else {
+        ytdPillEl.textContent = 'On Pace';
+        ytdPillEl.className = 'px-1.5 py-0.5 rounded-full text-[9px] font-extrabold uppercase bg-emerald-100 text-emerald-800 border border-emerald-200';
+      }
+    }
+    const pctStr = ytdTargetPace > 0.004 ? `${ytdOverPct >= 0 ? '+' : ''}${ytdOverPct.toFixed(1)}%` : '—';
+    const dirWord = ytdOverAmt > 0.5 ? 'over pace' : 'under pace';
+    ytdPaceSubEl.textContent = `${fmtWholeCurrency(opData.ytdActual)} / ${fmtWholeCurrency(ytdTargetPace)} (${fmtWholeCurrency(ytdOverAmt, true)} • ${pctStr} ${dirWord})`;
   }
-  ytdPaceSubEl.textContent = `YTD: ${fmtCurrency(opData.ytdActual)} / ${fmtCurrency(ytdTargetPace)} pace (${moLabel})`;
+
+  // Operating Budget Nudge Banner: Top Driver (Expense Operating Category only) + Course-Correction Hint
+  const nudgeBanner = document.getElementById('kpiOpNudgeBanner');
+  const nudgeText = document.getElementById('kpiOpNudgeText');
+  const nudgeHint = document.getElementById('kpiOpNudgeHint');
+  if (nudgeBanner && nudgeText && nudgeHint) {
+    if (!opIsEmpty && ytdTargetPace > 0.004 && ytdOverAmt > 0.5) {
+      let topDriver = null;
+      db.groups.forEach(g => {
+        if (isNonExpenseGroup(g.Group_ID) || g.Goal === 'Yes') return;
+        const gImp = (g.Impact || 'personal').toLowerCase();
+        if (activeScope !== 'all' && gImp !== activeScope) return;
+        const gGc = db.group_category.filter(gc => gc.Group_ID === g.Group_ID);
+        gGc.forEach(gc => {
+          const catObj = db.categories.find(c => c.Category_ID === gc.Category_ID);
+          const catYtdTarget = getEffectiveYtdTargetPace(gc.Category_ID, appState.selectedMonth);
+          const catYtdAct = db.transactions
+            .filter(t => t.Include === '1' && t.Category_ID === gc.Category_ID && t.Month && t.Month.startsWith(`${currYear}-`) && t.Month <= appState.selectedMonth)
+            .reduce((s, t) => s + (Number(t.Amount) || 0), 0);
+          const over = catYtdAct - catYtdTarget;
+          if (over > 0.5 && (!topDriver || over > topDriver.over)) {
+            topDriver = { name: catObj ? catObj.Name : gc.Category_ID, over };
+          }
+        });
+      });
+
+      let fullYearOpTarget = 0;
+      for (let m = 1; m <= 12; m++) {
+        const mStr = `${currYear}-${String(m).padStart(2, '0')}`;
+        db.groups.forEach(g => {
+          if (isNonExpenseGroup(g.Group_ID) || g.Goal === 'Yes') return;
+          const gImp = (g.Impact || 'personal').toLowerCase();
+          if (activeScope !== 'all' && gImp !== activeScope) return;
+          const gGc = db.group_category.filter(gc => gc.Group_ID === g.Group_ID);
+          let cSum = 0;
+          gGc.forEach(gc => { cSum += getEffectiveMonthlyTarget(gc.Category_ID, mStr); });
+          const gT = getEffectiveMonthlyTarget(g.Group_ID, mStr);
+          fullYearOpTarget += Math.max(gT, cSum);
+        });
+      }
+
+      const driverHtml = topDriver
+        ? ` — top driver: <strong>${topDriver.name}</strong> (<span class="font-mono-num">${fmtWholeCurrency(topDriver.over, true)}</span>)`
+        : '';
+      nudgeText.innerHTML = `<strong>${paceTier === 'red' ? '🚨' : '⚠'} Pace alert:</strong> <span class="font-mono-num font-bold">${fmtWholeCurrency(ytdOverAmt, true)}</span> over YTD plan${driverHtml}.`;
+
+      const remMonths = 12 - M;
+      if (remMonths > 0) {
+        const remPerMo = Math.max(0, (fullYearOpTarget - opData.ytdActual) / remMonths);
+        nudgeHint.textContent = `Stay under ${fmtWholeCurrency(remPerMo)}/mo for the rest of ${currYear} to finish on plan`;
+      } else {
+        nudgeHint.textContent = `Final month of ${currYear} — ${fmtWholeCurrency(ytdOverAmt)} over annual pace`;
+      }
+
+      nudgeBanner.className = paceTier === 'red'
+        ? 'rounded-lg px-3.5 py-2.5 border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-rose-50 border-rose-300 text-rose-950'
+        : 'rounded-lg px-3.5 py-2.5 border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-amber-50 border-amber-300 text-amber-950';
+      nudgeBanner.classList.remove('hidden');
+    } else {
+      nudgeBanner.classList.add('hidden');
+    }
+  }
 
   // --- ROW 2: GOALS SUMMARY ---
   const gData = combineScope(buckets.personalGoals, buckets.businessGoals, activeScope);
@@ -252,35 +350,38 @@ function renderKpis() {
     }
   }
 
+  const gCurLabel = document.getElementById('kpiGoalCurrentActualLabel');
+  if (gCurLabel) gCurLabel.textContent = `${monthShort} Goal Actual`;
+
   const gVar = gData.target - gData.actual;
-  document.getElementById('kpiGoalMonthlyTarget').textContent = fmtCurrency(gData.target);
+  document.getElementById('kpiGoalMonthlyTarget').textContent = fmtWholeCurrency(gData.target);
   document.getElementById('kpiGoalTargetSub').textContent = gData.totalTargetPool > 0
     ? 'Scheduled Goals • Excl. Total Targets'
     : `${scopeLabelMap[activeScope]} Monthly Goal Targets`;
-  document.getElementById('kpiGoalCurrentActual').textContent = fmtCurrency(gData.actual);
-  document.getElementById('kpiGoalPriorActualSub').textContent = `Prior (${priorMo}): ${fmtCurrency(gData.prior)}`;
-  document.getElementById('kpiGoalVariance').textContent = fmtCurrency(gVar, true);
-  document.getElementById('kpiGoalVariance').className = `text-2xl font-extrabold mt-1 font-mono-num ${gData.target === 0 ? 'text-slate-700' : (gVar < -0.004 ? 'text-rose-600' : 'text-emerald-600')}`;
+  document.getElementById('kpiGoalCurrentActual').textContent = fmtWholeCurrency(gData.actual);
+  document.getElementById('kpiGoalPriorActualSub').textContent = `Prior (${priorMo}): ${fmtWholeCurrency(gData.prior)}`;
+  document.getElementById('kpiGoalVariance').textContent = fmtWholeCurrency(gVar, true);
+  document.getElementById('kpiGoalVariance').className = `text-2xl font-extrabold mt-1 font-mono-num ${gData.target === 0 ? 'text-slate-700' : (gVar < -0.5 ? 'text-rose-600' : 'text-emerald-600')}`;
 
   const gVarSubEl = document.getElementById('kpiGoalVarianceSub');
   if (gData.target > 0) {
     const gUtil = Math.round((gData.actual / gData.target) * 100);
-    gVarSubEl.textContent = gVar < -0.004
+    gVarSubEl.textContent = gVar < -0.5
       ? `⚠ Over monthly goal target (${gUtil}%)`
       : `✓ Within monthly goal target (${gUtil}%)`;
-    gVarSubEl.className = `text-[11px] font-medium mt-1 leading-snug ${gVar < -0.004 ? 'text-rose-600' : 'text-emerald-600'}`;
+    gVarSubEl.className = `text-[11px] font-medium mt-1 leading-snug ${gVar < -0.5 ? 'text-rose-600' : 'text-emerald-600'}`;
   } else {
     gVarSubEl.textContent = gData.totalTargetPool > 0 ? 'Tracked via Total Target balance' : 'No monthly goal schedule';
     gVarSubEl.className = 'text-[11px] font-medium mt-1 leading-snug text-slate-500';
   }
 
-  // Goals Card 4: YTD Goal Actual (Option 2A)
-  document.getElementById('kpiGoalYtdActual').textContent = fmtCurrency(gData.ytdActual);
+  // Goals Card 4: YTD Goal Actual
+  document.getElementById('kpiGoalYtdActual').textContent = fmtWholeCurrency(gData.ytdActual);
   const gYtdSubEl = document.getElementById('kpiGoalYtdSub');
   if (gData.target > 0 || gData.ytdTargetPace > 0) {
-    gYtdSubEl.textContent = `vs. ${fmtCurrency(gData.ytdTargetPace)} scheduled pace (${moLabel})`;
+    gYtdSubEl.textContent = `vs. ${fmtWholeCurrency(gData.ytdTargetPace)} scheduled pace (${moLabel})`;
   } else if (gData.totalTargetPool > 0) {
-    gYtdSubEl.textContent = `Jan–${monthShort} (${moLabel}) • Total Targets: ${fmtCurrency(gData.totalTargetPool)}`;
+    gYtdSubEl.textContent = `Jan–${monthShort} (${moLabel}) • Total Targets: ${fmtWholeCurrency(gData.totalTargetPool)}`;
   } else {
     gYtdSubEl.textContent = `Jan–${monthShort} Goal activity (${moLabel})`;
   }
@@ -292,12 +393,16 @@ function renderTaxSummary() {
   const scopeBadgeEl = document.getElementById('taxSummaryScopeBadge');
   const grossEl = document.getElementById('taxKpiGrossIncome');
   const grossSubEl = document.getElementById('taxKpiGrossSub');
-  const withheldEl = document.getElementById('taxKpiWithheld');
-  const withheldSubEl = document.getElementById('taxKpiWithheldSub');
+  const expectedEl = document.getElementById('taxKpiExpectedTax');
+  const expectedSubEl = document.getElementById('taxKpiExpectedSub');
+  const targetRateBadgeEl = document.getElementById('taxKpiTargetRateBadge');
+  const estResLabelEl = document.getElementById('taxKpiReserveLabel');
   const estResEl = document.getElementById('taxKpiEstReserve');
   const estResSubEl = document.getElementById('taxKpiEstReserveSub');
   const coveredEl = document.getElementById('taxKpiTotalCovered');
   const rateSubEl = document.getElementById('taxKpiEffRateSub');
+  const shortfallBanner = document.getElementById('taxShortfallBanner');
+  const shortfallBannerText = document.getElementById('taxShortfallBannerText');
   const tbody = document.getElementById('taxBreakdownBody');
   if (!previewEl || !grossEl || !tbody) return;
 
@@ -423,42 +528,109 @@ function renderTaxSummary() {
     });
   });
 
+  // 2b. Direct / Estimated Tax Payment categories (countsAsTaxPayment === true, excluding categories already counted in seenRuleTargets)
+  let ytdDirectFlagPaid = 0;
+  const directTaxCatRows = [];
+  db.categories.forEach(c => {
+    if (!c.countsAsTaxPayment || seenRuleTargets.has(c.Category_ID)) return;
+    const gc = db.group_category.find(x => x.Category_ID === c.Category_ID);
+    const pg = gc ? db.groups.find(x => x.Group_ID === gc.Group_ID) : null;
+    if (pg && getGroupClass(pg) !== 'Expense') return;
+    const impact = c.Impact || (pg && pg.Impact) || 'personal';
+    if (!matchesScope(impact)) return;
+
+    const paid = db.transactions
+      .filter(t => t.Include === '1' && t.Category_ID === c.Category_ID && t.Month && t.Month.startsWith(`${currYear}-`) && t.Month <= appState.selectedMonth)
+      .reduce((s, t) => s + (Number(t.Amount) || 0), 0);
+    ytdDirectFlagPaid += paid;
+    directTaxCatRows.push({ label: c.Name, paid });
+  });
+
+  const ytdDirectTotalPaid = ytdEstPaid + ytdDirectFlagPaid;
   const estReserveDue = ytdEstAccrued - ytdEstPaid;
-  const totalCovered = ytdWithheld + ytdEstPaid;
+  const totalCovered = ytdWithheld + ytdDirectTotalPaid;
   const effRatePaid = ytdGrossIncome > 0.004 ? ((totalCovered / ytdGrossIncome) * 100) : 0;
-  const effRateWithReserve = ytdGrossIncome > 0.004 ? (((totalCovered + Math.max(0, estReserveDue)) / ytdGrossIncome) * 100) : 0;
 
-  // Update header preview
-  const reservePreviewStr = estReserveDue > 0.004
-    ? `Est. Reserve Due: ${fmtCurrency(estReserveDue)}`
-    : (ytdEstAccrued > 0 || ytdEstPaid > 0 ? `Est. Paid Ahead: +${fmtCurrency(Math.abs(estReserveDue))}` : 'Est. Reserve Due: $0.00');
-  previewEl.textContent = `Gross: ${fmtCurrency(ytdGrossIncome)} · Taxes Covered: ${fmtCurrency(totalCovered)} (${effRatePaid.toFixed(1)}%) · ${reservePreviewStr}`;
+  const targetRate = (typeof getTargetEffectiveTaxRate === 'function') ? getTargetEffectiveTaxRate() : 0;
+  const hasTargetRate = targetRate > 0;
+  const expectedTax = hasTargetRate ? (ytdGrossIncome * (targetRate / 100)) : 0;
+  const shortfall = hasTargetRate ? (expectedTax - totalCovered) : estReserveDue;
 
-  // Update 4 KPI cards
-  grossEl.textContent = fmtCurrency(ytdGrossIncome);
-  grossSubEl.textContent = `Net: ${fmtCurrency(ytdNetIncome)} + Withheld: ${fmtCurrency(ytdWithheld)}`;
+  // Update header preview (whole dollars)
+  const reservePreviewStr = hasTargetRate
+    ? (shortfall > 0.5
+        ? `Shortfall: ${fmtWholeCurrency(shortfall)} (of ${fmtWholeCurrency(expectedTax)} @ ${targetRate}%)`
+        : `On Track (+${fmtWholeCurrency(Math.abs(shortfall))} ahead @ ${targetRate}%)`)
+    : (estReserveDue > 0.5
+        ? `Est. Reserve Due: ${fmtWholeCurrency(estReserveDue)}`
+        : (ytdEstAccrued > 0 || ytdDirectTotalPaid > 0 ? `Est. Paid Ahead: +${fmtWholeCurrency(Math.abs(estReserveDue))}` : 'Reserve Due: $0'));
+  previewEl.textContent = `Gross: ${fmtWholeCurrency(ytdGrossIncome)} · Covered: ${fmtWholeCurrency(totalCovered)} (${effRatePaid.toFixed(1)}%) · ${reservePreviewStr}`;
 
-  withheldEl.textContent = fmtCurrency(ytdWithheld);
-  withheldSubEl.textContent = withheldTxnCount > 0
-    ? `${withheldTxnCount} income deposit${withheldTxnCount === 1 ? '' : 's'} with custodian withholding`
-    : 'Edit any Income row to record Tax Withheld';
-
-  if (estReserveDue > 0.004) {
-    estResEl.textContent = fmtCurrency(estReserveDue);
-    estResEl.className = 'text-2xl font-extrabold text-amber-700 mt-1 font-mono-num';
-  } else if (ytdEstAccrued > 0 || ytdEstPaid > 0) {
-    estResEl.textContent = `+${fmtCurrency(Math.abs(estReserveDue))}`;
-    estResEl.className = 'text-2xl font-extrabold text-emerald-700 mt-1 font-mono-num';
-  } else {
-    estResEl.textContent = '$0.00';
-    estResEl.className = 'text-2xl font-extrabold text-slate-700 mt-1 font-mono-num';
+  // Update Shortfall / On-Track Nudge Banner
+  if (shortfallBanner && shortfallBannerText) {
+    if (!hasTargetRate) {
+      shortfallBannerText.innerHTML = `💡 <strong>Set your Target Effective Tax Rate %</strong> (e.g., 22% combined Fed + State) to calculate <strong>Expected Tax</strong> and projected shortfall automatically.`;
+      shortfallBanner.className = 'rounded-lg px-3.5 py-2.5 border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-50 border-slate-200 text-slate-700';
+      shortfallBanner.classList.remove('hidden');
+    } else if (shortfall > 0.5) {
+      shortfallBannerText.innerHTML = `⚠ <strong>Projected Shortfall:</strong> <span class="font-mono-num font-bold">${fmtWholeCurrency(shortfall)}</span> remaining to cover expected taxes (<span class="font-mono-num">${fmtWholeCurrency(totalCovered)}</span> covered of <span class="font-mono-num">${fmtWholeCurrency(expectedTax)}</span> expected at ${targetRate}%).`;
+      shortfallBanner.className = 'rounded-lg px-3.5 py-2.5 border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-amber-50 border-amber-300 text-amber-950';
+      shortfallBanner.classList.remove('hidden');
+    } else {
+      shortfallBannerText.innerHTML = `✓ <strong>On Track:</strong> Taxes covered exceed projected liability by <span class="font-mono-num font-bold">${fmtWholeCurrency(Math.abs(shortfall))}</span> (<span class="font-mono-num">${fmtWholeCurrency(totalCovered)}</span> covered of <span class="font-mono-num">${fmtWholeCurrency(expectedTax)}</span> expected at ${targetRate}%).`;
+      shortfallBanner.className = 'rounded-lg px-3.5 py-2.5 border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-emerald-50 border-emerald-300 text-emerald-950';
+      shortfallBanner.classList.remove('hidden');
+    }
   }
-  estResSubEl.textContent = `Accrued: ${fmtCurrency(ytdEstAccrued)} · Paid: ${fmtCurrency(ytdEstPaid)}${hasNegIncomeAny ? ' · ⚠ Neg. income' : ''}`;
 
-  coveredEl.textContent = fmtCurrency(totalCovered);
-  rateSubEl.textContent = ytdGrossIncome > 0.004
-    ? `Eff. Rate: ${effRatePaid.toFixed(1)}% paid${estReserveDue > 0.004 ? ` (${effRateWithReserve.toFixed(1)}% w/ reserve)` : ''}`
-    : `Eff. Rate: — (Jan–${currMonthStr}, ${M} mo${M === 1 ? '' : 's'})`;
+  // Update 4 KPI cards (whole dollars)
+  grossEl.textContent = fmtWholeCurrency(ytdGrossIncome);
+  grossSubEl.textContent = `Net: ${fmtWholeCurrency(ytdNetIncome)} + Withheld: ${fmtWholeCurrency(ytdWithheld)}`;
+
+  coveredEl.textContent = fmtWholeCurrency(totalCovered);
+  rateSubEl.textContent = `Withheld: ${fmtWholeCurrency(ytdWithheld)} + Direct: ${fmtWholeCurrency(ytdDirectTotalPaid)} (${effRatePaid.toFixed(1)}%)`;
+
+  if (targetRateBadgeEl) {
+    targetRateBadgeEl.textContent = hasTargetRate ? `⚙ ${targetRate}%` : '⚙ Set %';
+  }
+  if (expectedEl && expectedSubEl) {
+    if (hasTargetRate) {
+      expectedEl.textContent = fmtWholeCurrency(expectedTax);
+      expectedEl.className = 'text-2xl font-extrabold text-indigo-700 mt-1 font-mono-num';
+      expectedSubEl.textContent = `${fmtWholeCurrency(ytdGrossIncome)} Gross × ${targetRate}% target`;
+    } else {
+      expectedEl.textContent = '—';
+      expectedEl.className = 'text-2xl font-extrabold text-slate-400 mt-1 font-mono-num';
+      expectedSubEl.textContent = 'Click to set Target Effective Rate %';
+    }
+  }
+
+  if (estResLabelEl) {
+    estResLabelEl.textContent = hasTargetRate ? 'Reserve Due (Shortfall)' : 'Est. Tax Reserve Due';
+  }
+  if (hasTargetRate) {
+    if (shortfall > 0.5) {
+      estResEl.textContent = fmtWholeCurrency(shortfall);
+      estResEl.className = 'text-2xl font-extrabold text-amber-700 mt-1 font-mono-num';
+      estResSubEl.textContent = `Expected ${fmtWholeCurrency(expectedTax)} − Covered ${fmtWholeCurrency(totalCovered)}`;
+    } else {
+      estResEl.textContent = `+${fmtWholeCurrency(Math.abs(shortfall))}`;
+      estResEl.className = 'text-2xl font-extrabold text-emerald-700 mt-1 font-mono-num';
+      estResSubEl.textContent = `Ahead of ${targetRate}% target${hasNegIncomeAny ? ' · ⚠ Neg. income' : ''}`;
+    }
+  } else {
+    if (estReserveDue > 0.5) {
+      estResEl.textContent = fmtWholeCurrency(estReserveDue);
+      estResEl.className = 'text-2xl font-extrabold text-amber-700 mt-1 font-mono-num';
+    } else if (ytdEstAccrued > 0 || ytdEstPaid > 0) {
+      estResEl.textContent = `+${fmtWholeCurrency(Math.abs(estReserveDue))}`;
+      estResEl.className = 'text-2xl font-extrabold text-emerald-700 mt-1 font-mono-num';
+    } else {
+      estResEl.textContent = '$0';
+      estResEl.className = 'text-2xl font-extrabold text-slate-700 mt-1 font-mono-num';
+    }
+    estResSubEl.textContent = `Accrued: ${fmtWholeCurrency(ytdEstAccrued)} · Paid: ${fmtWholeCurrency(ytdEstPaid)}${hasNegIncomeAny ? ' · ⚠ Neg. income' : ''}`;
+  }
 
   // Render breakdown rows
   let rowsHtml = '';
@@ -490,7 +662,18 @@ function renderTaxSummary() {
       </tr>`;
   });
 
-  tbody.innerHTML = rowsHtml || `<tr><td colspan="5" class="py-4 text-center text-slate-400 italic">No Income activity or % of Income tax rules recorded for ${currYear} in this scope yet.</td></tr>`;
+  directTaxCatRows.sort((a, b) => a.label.toLowerCase().localeCompare(b.label.toLowerCase())).forEach(r => {
+    rowsHtml += `
+      <tr class="hover:bg-slate-50 bg-emerald-50/25">
+        <td class="py-2 pl-3.5 pr-2 font-semibold text-slate-800">${r.label}</td>
+        <td class="py-2 px-2"><span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900 text-[10px] font-bold">Direct Tax Payment</span></td>
+        <td class="py-2 px-2 text-right font-mono-num font-bold text-emerald-700">${fmtCurrency(r.paid)}</td>
+        <td class="py-2 px-2 text-right font-mono-num text-slate-400">—</td>
+        <td class="py-2 pl-2 pr-3.5 text-right font-mono-num text-emerald-700 font-semibold">Included in Covered</td>
+      </tr>`;
+  });
+
+  tbody.innerHTML = rowsHtml || `<tr><td colspan="5" class="py-4 text-center text-slate-400 italic">No Income activity, direct tax payments, or % of Income tax rules recorded for ${currYear} in this scope yet.</td></tr>`;
 
   renderTaxSummaryNudges(matchesScope);
 }
@@ -1937,4 +2120,438 @@ function jumpToLedger(month, scope, refId, accountId = '') {
     switchTab('ledger');
     if (typeof flashLedgerFilterBar === 'function') flashLedgerFilterBar();
     if (month && typeof scrollToHighlightedMonthRow === 'function') scrollToHighlightedMonthRow();
+}
+
+
+// --- v6.0.0: KPI CLICK-TO-AUDIT BREAKDOWN MODAL ---
+function closeKpiAuditModal() {
+  const m = document.getElementById('kpiAuditModal');
+  if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
+}
+
+function openKpiAuditModal(metricKey) {
+  const m = document.getElementById('kpiAuditModal');
+  const titleEl = document.getElementById('kpiAuditTitle');
+  const subEl = document.getElementById('kpiAuditSubtitle');
+  const headEl = document.getElementById('kpiAuditHeadRow');
+  const bodyEl = document.getElementById('kpiAuditBody');
+  const footEl = document.getElementById('kpiAuditFoot');
+  const trendBtn = document.getElementById('kpiAuditTrendBtn');
+  if (!m || !headEl || !bodyEl || !footEl) return;
+
+  const isGoals = metricKey.startsWith('goal_');
+  const isYtd = metricKey.endsWith('_ytd');
+  const [currYear, currMonthStr] = appState.selectedMonth.split('-');
+  const M = parseInt(currMonthStr, 10) || 1;
+  const monthShort = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][Math.max(0, Math.min(11, M - 1))];
+  const scopeLabelMap = { personal: 'Personal', business: 'Business', all: 'All (Personal + Business)' };
+  const scopeLabel = scopeLabelMap[activeScope] || 'Personal';
+
+  const titleMap = {
+    op_target: `Monthly Operating Target Audit (${monthShort} ${currYear})`,
+    op_actual: `${monthShort} ${currYear} Operating Spend Audit`,
+    op_variance: `${monthShort} ${currYear} Operating Variance Audit`,
+    op_ytd: `YTD Operating Pace Audit (Jan–${monthShort} ${currYear})`,
+    goal_target: `Monthly Goal Target Audit (${monthShort} ${currYear})`,
+    goal_actual: `${monthShort} ${currYear} Goal Activity Audit`,
+    goal_ytd: `YTD Goal Activity Audit (Jan–${monthShort} ${currYear})`
+  };
+  titleEl.textContent = titleMap[metricKey] || 'Summary Audit Breakdown';
+  subEl.textContent = `Scope: ${scopeLabel} • Exact full-cent breakdown matching the top-level summary pill (rounded to whole dollars).`;
+
+  if (trendBtn) {
+    trendBtn.onclick = function() {
+      closeKpiAuditModal();
+      openKpiTrendModal(isGoals ? 'goals' : 'operating');
+    };
+  }
+
+  headEl.innerHTML = `
+    <th class="py-2.5 pl-4 pr-2">Group / Category</th>
+    <th class="py-2.5 px-2 text-right">${isYtd ? 'YTD Target' : 'Monthly Target'}</th>
+    <th class="py-2.5 px-2 text-right">${isYtd ? 'YTD Actual' : `${monthShort} Actual`}</th>
+    <th class="py-2.5 pl-2 pr-4 text-right">Variance (Under +)</th>
+  `;
+
+  const rows = [];
+  let grandTarget = 0;
+  let grandActual = 0;
+
+  const matchingGroups = db.groups
+    .filter(g => {
+      if (isNonExpenseGroupId(g.Group_ID)) return false;
+      if (isGoals ? g.Goal !== 'Yes' : g.Goal === 'Yes') return false;
+      const imp = (g.Impact || 'personal').toLowerCase();
+      return activeScope === 'all' || imp === activeScope;
+    })
+    .sort((a, b) => (a.Name || '').toLowerCase().localeCompare((b.Name || '').toLowerCase()));
+
+  matchingGroups.forEach(g => {
+    const groupGc = db.group_category.filter(gc => gc.Group_ID === g.Group_ID);
+    let childrenTarget = 0;
+    let childrenActual = 0;
+    const childRows = [];
+
+    groupGc.forEach(gc => {
+      const cat = db.categories.find(c => c.Category_ID === gc.Category_ID);
+      const tAmt = isYtd
+        ? getEffectiveYtdTargetPace(gc.Category_ID, appState.selectedMonth)
+        : getEffectiveMonthlyTarget(gc.Category_ID, appState.selectedMonth);
+      const aAmt = db.transactions
+        .filter(t => t.Include === '1' && t.Category_ID === gc.Category_ID && (
+          isYtd
+            ? (t.Month && t.Month.startsWith(`${currYear}-`) && t.Month <= appState.selectedMonth)
+            : (t.Month === appState.selectedMonth)
+        ))
+        .reduce((s, t) => s + (Number(t.Amount) || 0), 0);
+      childrenTarget += tAmt;
+      childrenActual += aAmt;
+      if (Math.abs(tAmt) > 0.004 || Math.abs(aAmt) > 0.004) {
+        childRows.push({ name: cat ? cat.Name : gc.Category_ID, target: tAmt, actual: aAmt, isBuffer: false });
+      }
+    });
+
+    const directActual = db.transactions
+      .filter(t => t.Include === '1' && t.Group_ID === g.Group_ID && !t.Category_ID && (
+        isYtd
+          ? (t.Month && t.Month.startsWith(`${currYear}-`) && t.Month <= appState.selectedMonth)
+          : (t.Month === appState.selectedMonth)
+      ))
+      .reduce((s, t) => s + (Number(t.Amount) || 0), 0);
+    childrenActual += directActual;
+    if (Math.abs(directActual) > 0.004 && groupGc.length > 0) {
+      childRows.push({ name: `Direct to ${g.Name} (No Sub-Category)`, target: 0, actual: directActual, isBuffer: false });
+    }
+
+    const grpTargetRuleAmt = isYtd
+      ? getEffectiveYtdTargetPace(g.Group_ID, appState.selectedMonth)
+      : getEffectiveMonthlyTarget(g.Group_ID, appState.selectedMonth);
+    const effectiveGrpTarget = Math.max(grpTargetRuleAmt, childrenTarget);
+    const unallocatedBuffer = Math.max(0, effectiveGrpTarget - childrenTarget);
+
+    if (unallocatedBuffer > 0.004 && groupGc.length > 0) {
+      childRows.push({ name: `⚠ Unallocated ${g.Name} Group Buffer`, target: unallocatedBuffer, actual: 0, isBuffer: true });
+    }
+
+    if (Math.abs(effectiveGrpTarget) < 0.005 && Math.abs(childrenActual) < 0.005) return;
+
+    grandTarget += effectiveGrpTarget;
+    grandActual += childrenActual;
+
+    const grpVar = effectiveGrpTarget - childrenActual;
+    rows.push(`
+      <tr class="bg-slate-100/90 font-bold text-slate-900">
+        <td class="py-2 pl-4 pr-2">${g.Goal === 'Yes' ? '🎯 ' : ''}${g.Name}</td>
+        <td class="py-2 px-2 text-right font-mono-num">${fmtCurrency(effectiveGrpTarget)}</td>
+        <td class="py-2 px-2 text-right font-mono-num">${fmtCurrency(childrenActual)}</td>
+        <td class="py-2 pl-2 pr-4 text-right font-mono-num ${grpVar < -0.004 ? 'text-rose-600' : 'text-emerald-700'}">${fmtCurrency(grpVar, true)}</td>
+      </tr>
+    `);
+    childRows.sort((a, b) => (a.isBuffer ? 1 : 0) - (b.isBuffer ? 1 : 0) || b.target - a.target || b.actual - a.actual);
+    childRows.forEach(c => {
+      const cVar = c.target - c.actual;
+      rows.push(`
+        <tr class="${c.isBuffer ? 'bg-amber-50/50 text-amber-800 italic' : 'hover:bg-slate-50 text-slate-700'}">
+          <td class="py-1.5 pl-8 pr-2">${c.name}</td>
+          <td class="py-1.5 px-2 text-right font-mono-num">${fmtCurrency(c.target)}</td>
+          <td class="py-1.5 px-2 text-right font-mono-num">${fmtCurrency(c.actual)}</td>
+          <td class="py-1.5 pl-2 pr-4 text-right font-mono-num ${cVar < -0.004 ? 'text-rose-600' : 'text-emerald-600'}">${fmtCurrency(cVar, true)}</td>
+        </tr>
+      `);
+    });
+  });
+
+  bodyEl.innerHTML = rows.length > 0
+    ? rows.join('')
+    : `<tr><td colspan="4" class="py-6 text-center text-slate-400 italic">No budget targets or transactions for this scope and period.</td></tr>`;
+
+  const grandVar = grandTarget - grandActual;
+  footEl.innerHTML = `
+    <tr>
+      <td class="py-2.5 pl-4 pr-2 text-slate-900">TOTAL (Pill shows ${fmtWholeCurrency(grandTarget)} / ${fmtWholeCurrency(grandActual)})</td>
+      <td class="py-2.5 px-2 text-right font-mono-num text-slate-900">${fmtCurrency(grandTarget)}</td>
+      <td class="py-2.5 px-2 text-right font-mono-num text-slate-900">${fmtCurrency(grandActual)}</td>
+      <td class="py-2.5 pl-2 pr-4 text-right font-mono-num ${grandVar < -0.004 ? 'text-rose-600' : 'text-emerald-700'}">${fmtCurrency(grandVar, true)}</td>
+    </tr>
+  `;
+
+  m.classList.remove('hidden');
+  m.classList.add('flex');
+}
+
+// --- v6.0.0: REUSABLE 12-MONTH TREND POP-UP (PURE INLINE SVG + STEPPED TARGET LINE + CLICK-TO-LEDGER) ---
+function closeKpiTrendModal() {
+  const m = document.getElementById('kpiTrendModal');
+  if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
+}
+
+function jumpFromTrendToLedger(monthStr, metricKey) {
+  closeKpiTrendModal();
+  const monthSelect = document.getElementById('filterMonth');
+  if (monthStr && monthSelect && !Array.from(monthSelect.options).some(opt => opt.value === monthStr)) {
+    monthSelect.innerHTML += `<option value="${monthStr}">${monthStr}</option>`;
+  }
+  document.getElementById('filterMerchant').value = '';
+  document.getElementById('filterAccount').value = '';
+  document.getElementById('filterGroup').value = '';
+  document.getElementById('filterCategory').value = '';
+  document.getElementById('filterMonth').value = monthStr || '';
+
+  if (metricKey === 'income') {
+    const incGrps = db.groups.filter(g => isIncomeGroupId(g.Group_ID));
+    if (incGrps.length === 1) document.getElementById('filterGroup').value = incGrps[0].Group_ID;
+  }
+
+  ledgerState.highlightMonth = '';
+  ledgerState.sortCol = 'Date';
+  ledgerState.sortDir = 'desc';
+  updateLedgerFilters(false);
+  switchTab('ledger');
+  if (typeof flashLedgerFilterBar === 'function') flashLedgerFilterBar();
+}
+
+function openKpiTrendModal(metricKey) {
+  const m = document.getElementById('kpiTrendModal');
+  const titleEl = document.getElementById('kpiTrendTitle');
+  const subEl = document.getElementById('kpiTrendSubtitle');
+  const legendEl = document.getElementById('kpiTrendLegend');
+  const chartWrap = document.getElementById('kpiTrendChartWrap');
+  const footerEl = document.getElementById('kpiTrendFooterStats');
+  if (!m || !chartWrap || !footerEl) return;
+
+  const [currYear, currMonthStr] = appState.selectedMonth.split('-');
+  const selectedM = parseInt(currMonthStr, 10) || 1;
+  const scopeLabelMap = { personal: 'Personal', business: 'Business', all: 'All (Personal + Business)' };
+  const scopeLabel = scopeLabelMap[activeScope] || 'Personal';
+  const monthNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+  const matchesScope = (impact) => {
+    const norm = (impact || 'personal').toLowerCase();
+    return activeScope === 'all' || norm === activeScope;
+  };
+
+  const taxCatIds = new Set();
+  if (metricKey === 'taxes') {
+    db.categories.forEach(c => {
+      if (c.countsAsTaxPayment) taxCatIds.add(c.Category_ID);
+    });
+    db.budgets.forEach(b => {
+      if (isPctIncomeRule(b) && b.Target_Ref_ID && b.Scope_Level !== 'Group') {
+        taxCatIds.add(b.Target_Ref_ID);
+      }
+    });
+  }
+
+  const targetRate = (typeof getTargetEffectiveTaxRate === 'function') ? getTargetEffectiveTaxRate() : 0;
+
+  const points = [];
+  for (let i = 0; i < 12; i++) {
+    const moNum = i + 1;
+    const mStr = `${currYear}-${String(moNum).padStart(2, '0')}`;
+    let actual = 0;
+    let target = 0;
+
+    if (metricKey === 'operating' || metricKey === 'goals') {
+      const wantGoals = (metricKey === 'goals');
+      db.groups.forEach(g => {
+        if (isNonExpenseGroupId(g.Group_ID)) return;
+        if (wantGoals ? g.Goal !== 'Yes' : g.Goal === 'Yes') return;
+        if (!matchesScope(g.Impact)) return;
+        const gGc = db.group_category.filter(gc => gc.Group_ID === g.Group_ID);
+        let cTarget = 0;
+        gGc.forEach(gc => { cTarget += getEffectiveMonthlyTarget(gc.Category_ID, mStr); });
+        const gTarget = getEffectiveMonthlyTarget(g.Group_ID, mStr);
+        target += Math.max(gTarget, cTarget);
+      });
+
+      db.transactions.forEach(t => {
+        if (t.Include !== '1' || t.Month !== mStr) return;
+        let grpId = t.Group_ID;
+        if (!grpId && t.Category_ID) {
+          const gc = db.group_category.find(x => x.Category_ID === t.Category_ID);
+          if (gc) grpId = gc.Group_ID;
+        }
+        if (!grpId || isNonExpenseGroupId(grpId)) return;
+        const gObj = db.groups.find(g => g.Group_ID === grpId);
+        if (!gObj) return;
+        if (wantGoals ? gObj.Goal !== 'Yes' : gObj.Goal === 'Yes') return;
+        if (!matchesScope(gObj.Impact)) return;
+        actual += (Number(t.Amount) || 0);
+      });
+    } else if (metricKey === 'income') {
+      db.groups.filter(g => isIncomeGroupId(g.Group_ID) && matchesScope(g.Impact)).forEach(g => {
+        const gGc = db.group_category.filter(gc => gc.Group_ID === g.Group_ID);
+        let cT = 0;
+        gGc.forEach(gc => { cT += getEffectiveMonthlyTarget(gc.Category_ID, mStr); });
+        target += Math.max(getEffectiveMonthlyTarget(g.Group_ID, mStr), cT);
+      });
+      db.transactions.forEach(t => {
+        if (t.Include !== '1' || t.Month !== mStr) return;
+        let grpId = t.Group_ID;
+        if (!grpId && t.Category_ID) {
+          const gc = db.group_category.find(x => x.Category_ID === t.Category_ID);
+          if (gc) grpId = gc.Group_ID;
+        }
+        if (!isIncomeGroupId(grpId)) return;
+        const gObj = db.groups.find(g => g.Group_ID === grpId);
+        const catObj = t.Category_ID ? db.categories.find(c => c.Category_ID === t.Category_ID) : null;
+        if (!matchesScope((catObj && catObj.Impact) || (gObj && gObj.Impact))) return;
+        actual += (Number(t.Amount) || 0) + Math.max(0, Number(t.Tax_Withheld) || 0);
+      });
+    } else if (metricKey === 'taxes') {
+      let moGross = 0;
+      db.transactions.forEach(t => {
+        if (t.Include !== '1' || t.Month !== mStr) return;
+        let grpId = t.Group_ID;
+        if (!grpId && t.Category_ID) {
+          const gc = db.group_category.find(x => x.Category_ID === t.Category_ID);
+          if (gc) grpId = gc.Group_ID;
+        }
+        const gObj = grpId ? db.groups.find(g => g.Group_ID === grpId) : null;
+        const catObj = t.Category_ID ? db.categories.find(c => c.Category_ID === t.Category_ID) : null;
+        if (!matchesScope((catObj && catObj.Impact) || (gObj && gObj.Impact))) return;
+        if (isIncomeGroupId(grpId)) {
+          const tw = Math.max(0, Number(t.Tax_Withheld) || 0);
+          actual += tw;
+          moGross += (Number(t.Amount) || 0) + tw;
+        } else if (t.Category_ID && taxCatIds.has(t.Category_ID)) {
+          actual += (Number(t.Amount) || 0);
+        }
+      });
+      target = targetRate > 0 ? (moGross * (targetRate / 100)) : 0;
+    }
+
+    points.push({ moNum, mStr, label: monthNames[i], actual, target });
+  }
+
+  const titleMap = {
+    operating: `12-Month Operating Spend Trend (${currYear})`,
+    goals: `12-Month Goals Activity Trend (${currYear})`,
+    income: `12-Month Gross Income Trend (${currYear})`,
+    taxes: `12-Month Taxes Covered Trend (${currYear})`
+  };
+  titleEl.textContent = titleMap[metricKey] || `12-Month Trend (${currYear})`;
+  subEl.textContent = `Scope: ${scopeLabel} • Per-month stepped dashed Target line • Active month: ${monthNames[selectedM - 1]} ${currYear}`;
+
+  const isSpendMetric = (metricKey === 'operating' || metricKey === 'goals');
+  legendEl.innerHTML = isSpendMetric
+    ? `
+      <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-emerald-500 inline-block"></span>Under / On Target</span>
+      <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-amber-500 inline-block"></span>Slightly Over (&le;7%)</span>
+      <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-rose-500 inline-block"></span>Over Target (&gt;7%)</span>
+      <span class="inline-flex items-center gap-1.5"><span class="w-5 border-t-2 border-dashed border-indigo-600 inline-block"></span>Monthly Target (Stepped)</span>
+    `
+    : `
+      <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-sky-500 inline-block"></span>${metricKey === 'income' ? 'Monthly Gross Income' : 'Taxes Covered (Withheld + Direct)'}</span>
+      <span class="inline-flex items-center gap-1.5"><span class="w-5 border-t-2 border-dashed border-indigo-600 inline-block"></span>${metricKey === 'taxes' && targetRate > 0 ? `Expected Tax (${targetRate}%)` : 'Monthly Target (Stepped)'}</span>
+    `;
+
+  const W = 660, H = 220;
+  const padL = 56, padR = 14, padT = 18, padB = 30;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+  const maxVal = Math.max(100, ...points.map(p => Math.max(Math.abs(p.actual), p.target))) * 1.12;
+  const stepX = plotW / 12;
+  const barW = Math.max(16, Math.floor(stepX * 0.58));
+
+  const yFor = (val) => padT + plotH - (Math.max(0, val) / maxVal) * plotH;
+
+  let gridSvg = '';
+  for (let g = 0; g <= 4; g++) {
+    const v = (maxVal / 4) * g;
+    const y = yFor(v);
+    gridSvg += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="#e2e8f0" stroke-width="1" />`;
+    gridSvg += `<text x="${padL - 6}" y="${(y + 3).toFixed(1)}" text-anchor="end" font-size="9" fill="#64748b" font-family="JetBrains Mono, monospace">${fmtWholeCurrency(v)}</text>`;
+  }
+
+  let barsSvg = '';
+  let stepPathParts = [];
+  points.forEach((p, idx) => {
+    const xSlot = padL + idx * stepX;
+    const xBar = xSlot + (stepX - barW) / 2;
+    const clampedActual = Math.max(0, p.actual);
+    const yTop = yFor(clampedActual);
+    const barH = Math.max(clampedActual > 0 ? 2 : 0, (padT + plotH) - yTop);
+
+    let fill = '#0ea5e9';
+    if (isSpendMetric) {
+      if (p.target > 0.004) {
+        const overPct = ((p.actual - p.target) / p.target) * 100;
+        fill = overPct > 7 ? '#e11d48' : (overPct > 2 ? '#f59e0b' : '#10b981');
+      } else {
+        fill = p.actual > 0.004 ? '#6366f1' : '#cbd5e1';
+      }
+    } else if (metricKey === 'taxes') {
+      fill = (p.target > 0.004 && p.actual + 0.5 < p.target) ? '#f59e0b' : '#10b981';
+    }
+
+    const isSelectedMo = (p.moNum === selectedM);
+    const isFuture = (p.moNum > selectedM);
+    const opacityAttr = isFuture ? 'opacity="0.45"' : '';
+    const varStr = p.target > 0.004 ? ` | Var: ${fmtWholeCurrency(p.target - p.actual, true)}` : '';
+    const tip = `${p.label} ${currYear} (${p.mStr}) — Actual: ${fmtCurrency(p.actual)} | Target: ${fmtCurrency(p.target)}${varStr} (Click to inspect in Ledger)`;
+
+    barsSvg += `
+      <g class="trend-bar-group" onclick="jumpFromTrendToLedger('${p.mStr}', '${metricKey}')">
+        <title>${tip}</title>
+        <rect x="${xSlot.toFixed(1)}" y="${padT}" width="${stepX.toFixed(1)}" height="${plotH}" fill="${isSelectedMo ? 'rgba(99,102,241,0.08)' : 'transparent'}" />
+        <rect class="trend-bar-rect" x="${xBar.toFixed(1)}" y="${yTop.toFixed(1)}" width="${barW}" height="${barH.toFixed(1)}" rx="3" fill="${fill}" ${opacityAttr} />
+        <text x="${(xSlot + stepX / 2).toFixed(1)}" y="${H - 10}" text-anchor="middle" font-size="10" font-weight="${isSelectedMo ? '800' : '600'}" fill="${isSelectedMo ? '#4338ca' : '#475569'}">${p.label}</text>
+      </g>
+    `;
+
+    const yT = yFor(p.target);
+    const x1 = xSlot + 2;
+    const x2 = xSlot + stepX - 2;
+    if (idx === 0) {
+      stepPathParts.push(`M ${x1.toFixed(1)} ${yT.toFixed(1)} L ${x2.toFixed(1)} ${yT.toFixed(1)}`);
+    } else {
+      stepPathParts.push(`L ${x1.toFixed(1)} ${yT.toFixed(1)} L ${x2.toFixed(1)} ${yT.toFixed(1)}`);
+    }
+  });
+
+  const hasAnyTarget = points.some(p => p.target > 0.004);
+  const targetLineSvg = hasAnyTarget
+    ? `<path d="${stepPathParts.join(' ')}" fill="none" stroke="#4f46e5" stroke-width="2" stroke-dasharray="5 3" pointer-events="none" />`
+    : '';
+
+  chartWrap.innerHTML = `
+    <svg viewBox="0 0 ${W} ${H}" class="w-full h-auto min-w-[540px]" role="img" aria-label="12-Month Trend Bar Chart">
+      ${gridSvg}
+      ${barsSvg}
+      ${targetLineSvg}
+    </svg>
+  `;
+
+  const ytdPts = points.slice(0, selectedM);
+  const ytdActualSum = ytdPts.reduce((s, p) => s + p.actual, 0);
+  const ytdTargetSum = ytdPts.reduce((s, p) => s + p.target, 0);
+  const avgMo = ytdPts.length > 0 ? (ytdActualSum / ytdPts.length) : 0;
+  const nonZeroPts = ytdPts.filter(p => Math.abs(p.actual) > 0.004);
+  const statPool = nonZeroPts.length > 0 ? nonZeroPts : ytdPts;
+  const minPt = statPool.reduce((best, p) => (p.actual < best.actual ? p : best), statPool[0]);
+  const maxPt = statPool.reduce((best, p) => (p.actual > best.actual ? p : best), statPool[0]);
+  const cumVar = ytdTargetSum - ytdActualSum;
+
+  footerEl.innerHTML = `
+    <div class="bg-slate-50 border border-slate-200 rounded-lg p-2.5">
+      <div class="text-[10px] font-bold uppercase text-slate-400">YTD Monthly Avg</div>
+      <div class="text-sm font-extrabold font-mono-num text-slate-900 mt-0.5">${fmtWholeCurrency(avgMo)}</div>
+    </div>
+    <div class="bg-slate-50 border border-slate-200 rounded-lg p-2.5">
+      <div class="text-[10px] font-bold uppercase text-slate-400">Min Month</div>
+      <div class="text-sm font-extrabold font-mono-num text-slate-900 mt-0.5">${minPt ? `${fmtWholeCurrency(minPt.actual)} (${minPt.label})` : '—'}</div>
+    </div>
+    <div class="bg-slate-50 border border-slate-200 rounded-lg p-2.5">
+      <div class="text-[10px] font-bold uppercase text-slate-400">Max Month</div>
+      <div class="text-sm font-extrabold font-mono-num text-slate-900 mt-0.5">${maxPt ? `${fmtWholeCurrency(maxPt.actual)} (${maxPt.label})` : '—'}</div>
+    </div>
+    <div class="bg-slate-50 border border-slate-200 rounded-lg p-2.5">
+      <div class="text-[10px] font-bold uppercase text-slate-400">${isSpendMetric ? 'Cum. YTD Variance' : 'Cum. YTD Total'}</div>
+      <div class="text-sm font-extrabold font-mono-num mt-0.5 ${isSpendMetric ? (cumVar < -0.5 ? 'text-rose-600' : 'text-emerald-700') : 'text-indigo-700'}">${isSpendMetric ? fmtWholeCurrency(cumVar, true) : fmtWholeCurrency(ytdActualSum)}</div>
+    </div>
+  `;
+
+  m.classList.remove('hidden');
+  m.classList.add('flex');
 }

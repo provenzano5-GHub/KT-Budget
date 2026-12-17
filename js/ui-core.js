@@ -172,6 +172,14 @@ function fmtCurrency(val, showPlus = false) {
   return abs;
 }
 
+function fmtWholeCurrency(val, showPlus = false) {
+  const num = Math.round(Number(val) || 0);
+  const abs = '$' + Math.abs(num).toLocaleString('en-US', { maximumFractionDigits: 0 });
+  if (num < 0) return '-' + abs;
+  if (num > 0 && showPlus) return '+' + abs;
+  return abs;
+}
+
 // --- SHARED COLLAPSIBLE SECTION ENGINE (In-Memory Session State; Resets to Defaults on Reload) ---
 const COLLAPSIBLE_DEFAULTS = {
   'bva-kpis': true,

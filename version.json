@@ -1,13 +1,13 @@
 {
   "app": "KTBudget",
-  "version": "5.9.4",
-  "released": "2026-12-15",
+  "version": "6.0.0",
+  "released": "2026-12-16",
   "storage_key": "ktbudget_data_v2",
   "version_touchpoints": [
     "version.json",
     "index.html"
   ],
-  "notes": "v5.9.4: Smart Scope Behavior (Option A) for '% of Income (Estimated Tax Reserve)' rules \u2014 Group-level sources continue to auto-skip rows with Tax_Withheld > $0 (preventing double-reserving on fully withheld pensions/IRA draws), while Category-level sources now apply to all net deposits (totalNet) in that category so users can stack top-up reserves on partially withheld income (e.g., 7.65% FICA + 14% reserve or 22% + 2% Roth conversion); aligned negative-income warnings and in-app help/UI hints.",
+  "notes": "v6.0.0: Major Dashboard & Tax Planning upgrade \u2014 (1) Operating & Goals Summary pills stripped to whole dollars, upgraded to Click-to-Audit breakdown modals (including Unallocated Group Buffers), self-documenting (i) tooltips, dynamic '{Mon} Actual' labels, color-coded YTD Pace status pills (Green/Amber/Red) with explicit variance, and Operating Budget Nudges (Top Driver callout + remaining-year monthly course-correction hint with Dec fallback); (2) Reusable 12-Month Trend Pop-Up (pure inline SVG) on summary pills with per-month stepped dashed Target line, Avg/Min/Max/YTD footer stats, and click-any-bar jump to Transactions Ledger; (3) Tax Summary Option A with configurable Target Effective Tax Rate % in Admin & Backup, 'Counts as Direct / Estimated Tax Payment' checkbox on Expense categories, fixed Total Taxes Covered = Withheld + Direct/Est. Payments, Expected Tax, and Projected Shortfall / On Track nudge banner; (4) Fixed dark-header Budget Month dropdown option contrast in styles.css.",
   "files": {
     "version.json": {
       "role": "Release version metadata and codebase manifest (upload on Turn 1 of a new chat to plan edits without guessing files)."
