@@ -950,14 +950,16 @@ function getActiveNudges(scope = 'all', yearMonth = appState.selectedMonth, incl
       return;
     }
 
-    // 4. Unbudgeted Operating Spend (Operating Expense groups only, Goal !== Yes)
-    if (getGroupClass(g) !== 'Expense' || g.Goal === 'Yes') return;
+    // 4. Unbudgeted Operating Spend (Operating Expense groups only, Goal !== Yes, Budget !== No)
+    if (getGroupClass(g) !== 'Expense' || g.Goal === 'Yes' || g.Budget === 'No') return;
     const groupGc = db.group_category.filter(gc => gc.Group_ID === g.Group_ID);
     let unbudgCount = 0;
     let unbudgTotal = 0;
     const unbudgNames = [];
 
     groupGc.forEach(gc => {
+      const cObj = db.categories.find(c => c.Category_ID === gc.Category_ID);
+      if (cObj && cObj.Budget === 'No') return;
       const ytdT = getEffectiveYtdTargetPace(gc.Category_ID, currMo);
       if (Math.abs(ytdT) >= 0.005) return;
       const ytdA = db.transactions
@@ -966,7 +968,6 @@ function getActiveNudges(scope = 'all', yearMonth = appState.selectedMonth, incl
       if (ytdA > 0.004) {
         unbudgCount += 1;
         unbudgTotal += ytdA;
-        const cObj = db.categories.find(c => c.Category_ID === gc.Category_ID);
         if (cObj) unbudgNames.push(cObj.Name);
       }
     });
@@ -2507,6 +2508,7 @@ function jumpToLedger(month, scope, refId, accountId = '') {
     // Default to All Months so user sees surrounding months, with clicked month highlighted & scrolled into view
     document.getElementById('filterMonth').value = '';
     ledgerState.highlightMonth = month || '';
+    ledgerState.taxCoveredOnly = false;
 
     // Reset sort to Date descending so highlighted month rows form one contiguous block
     ledgerState.sortCol = 'Date';
@@ -2701,7 +2703,7 @@ function openKpiAuditModal(metricKey) {
         auditNudgeEl.innerHTML = `
           <div class="space-y-1 flex-1">${lines}</div>
           <div class="flex items-center gap-2 shrink-0">
-            <button type="button" onclick="closeKpiAuditModal(); switchTab('canvas'); expandCollapsibleSection('canvas-std');" class="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] transition">Budget Canvas &rarr;</button>
+            <button type="button" onclick="closeKpiAuditModal(); if(typeof setCanvasSortMode==='function') setCanvasSortMode('rule_first'); switchTab('canvas'); expandCollapsibleSection('canvas-std');" class="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] transition">Budget Canvas &rarr;</button>
             <button type="button" onclick="closeKpiAuditModal(); switchTab('structure'); expandCollapsibleSection('struct-categories');" class="px-2 py-1 rounded bg-white hover:bg-amber-100 text-amber-950 border border-amber-300 font-semibold text-[11px] transition">Budget Database</button>
           </div>
         `;
@@ -2727,6 +2729,33 @@ function closeKpiTrendModal() {
   if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
 }
 
+function getTaxCoveredCategoryIds(scope = 'all') {
+  const taxCatIds = new Set();
+  if (typeof getScopeTaxSettings === 'function') {
+    const pId = getScopeTaxSettings('personal').directTaxCategoryId;
+    const bId = getScopeTaxSettings('business').directTaxCategoryId;
+    if ((scope === 'personal' || scope === 'all') && pId) taxCatIds.add(pId);
+    if ((scope === 'business' || scope === 'all') && bId) taxCatIds.add(bId);
+  }
+  db.categories.forEach(c => {
+    if (!c.countsAsTaxPayment) return;
+    const gc = db.group_category.find(x => x.Category_ID === c.Category_ID);
+    const pg = gc ? db.groups.find(g => g.Group_ID === gc.Group_ID) : null;
+    const imp = (c.Impact || (pg && pg.Impact) || 'personal').toLowerCase();
+    if (scope === 'all' || imp === scope) taxCatIds.add(c.Category_ID);
+  });
+  db.budgets.forEach(b => {
+    if (isPctIncomeRule(b) && b.Target_Ref_ID && b.Scope_Level !== 'Group') {
+      const c = db.categories.find(x => x.Category_ID === b.Target_Ref_ID);
+      const gc = db.group_category.find(x => x.Category_ID === b.Target_Ref_ID);
+      const pg = gc ? db.groups.find(g => g.Group_ID === gc.Group_ID) : null;
+      const imp = ((c && c.Impact) || (pg && pg.Impact) || 'personal').toLowerCase();
+      if (scope === 'all' || imp === scope) taxCatIds.add(b.Target_Ref_ID);
+    }
+  });
+  return taxCatIds;
+}
+
 function jumpFromTrendToLedger(monthStr, metricKey) {
   closeKpiTrendModal();
   const monthSelect = document.getElementById('filterMonth');
@@ -2745,9 +2774,11 @@ function jumpFromTrendToLedger(monthStr, metricKey) {
   }
 
   ledgerState.highlightMonth = '';
+  ledgerState.taxCoveredOnly = (metricKey === 'taxes');
+  ledgerState.taxCoveredScope = activeScope;
   ledgerState.sortCol = 'Date';
   ledgerState.sortDir = 'desc';
-  updateLedgerFilters(false);
+  updateLedgerFilters(false, metricKey === 'taxes');
   switchTab('ledger');
   if (typeof flashLedgerFilterBar === 'function') flashLedgerFilterBar();
 }

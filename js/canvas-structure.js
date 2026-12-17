@@ -114,7 +114,7 @@ function renderTodosSuggestedActions() {
       `;
     } else if (n.category === 'unbudgeted_spend') {
       actionsHtml = `
-        <button type="button" onclick="switchTab('canvas'); expandCollapsibleSection('canvas-std');" class="px-2.5 py-1 rounded bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-bold text-[11px] transition">Budget Canvas &rarr;</button>
+        <button type="button" onclick="if(typeof setCanvasSortMode==='function') setCanvasSortMode('rule_first'); switchTab('canvas'); expandCollapsibleSection('canvas-std');" class="px-2.5 py-1 rounded bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-bold text-[11px] transition">Budget Canvas &rarr;</button>
         <button type="button" onclick="switchTab('structure'); expandCollapsibleSection('struct-categories');" class="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[11px] transition">Budget Database</button>
       `;
     } else if (n.category === 'investigate') {
@@ -154,10 +154,45 @@ function renderTodosSuggestedActions() {
     renderGroupBlock('Business Scope', 'bg-amber-100 text-amber-900', businessNudges);
 }
 
-// --- BUDGET CANVAS & GOALS TAB (SEPARATE LISTINGS, ALPHA-SORTED) ---
+// --- BUDGET CANVAS & GOALS TAB (DEFAULT: NO RULE FIRST, CLICKABLE RULE TYPE SORT, BUDGET=NO FILTERED) ---
+let canvasSortMode = 'rule_first'; // 'rule_first' | 'alpha'
+let showNonBudgetedCanvas = false;
+
+function setCanvasSortMode(mode) {
+  canvasSortMode = (mode === 'alpha') ? 'alpha' : 'rule_first';
+  renderBudgetAndGoalSetup();
+}
+
+function toggleCanvasSortMode() {
+  canvasSortMode = (canvasSortMode === 'rule_first') ? 'alpha' : 'rule_first';
+  renderBudgetAndGoalSetup();
+}
+
+function toggleShowNonBudgetedCanvas(checked) {
+  showNonBudgetedCanvas = Boolean(checked);
+  renderBudgetAndGoalSetup();
+}
+
 function renderBudgetAndGoalSetup() {
-  const stdGrps = db.groups.filter(g => g.Goal !== 'Yes');
+  const allStdGrps = db.groups.filter(g => g.Goal !== 'Yes');
+  const hiddenStdCount = allStdGrps.filter(g => g.Budget === 'No').length;
+  const stdGrps = showNonBudgetedCanvas ? allStdGrps : allStdGrps.filter(g => g.Budget !== 'No');
   const goalGrps = db.groups.filter(g => g.Goal === 'Yes');
+
+  const nonBudgWrap = document.getElementById('canvasNonBudgetedToggleWrap');
+  const nonBudgLbl = document.getElementById('canvasNonBudgetedLabel');
+  const nonBudgChk = document.getElementById('canvasShowNonBudgetedChk');
+  if (nonBudgWrap) nonBudgWrap.classList.toggle('hidden', hiddenStdCount === 0);
+  if (nonBudgLbl) nonBudgLbl.textContent = `Show non-budgeted (${hiddenStdCount})`;
+  if (nonBudgChk) nonBudgChk.checked = showNonBudgetedCanvas;
+
+  ['std', 'goals'].forEach(k => {
+    const iconEl = document.getElementById(`canvasRuleSortIcon-${k}`);
+    if (iconEl) {
+      iconEl.textContent = canvasSortMode === 'rule_first' ? '▲ No Rule 1st' : '⇕ A–Z';
+      iconEl.classList.toggle('sort-active', canvasSortMode === 'rule_first');
+    }
+  });
   const stdGrpIds = new Set(stdGrps.map(g => g.Group_ID));
   const goalGrpIds = new Set(goalGrps.map(g => g.Group_ID));
 
@@ -176,7 +211,7 @@ function renderBudgetAndGoalSetup() {
 
 function renderUnifiedCanvasRows(isGoalSection) {
   const targetGroups = db.groups
-    .filter(g => (g.Goal === 'Yes') === isGoalSection)
+    .filter(g => (g.Goal === 'Yes') === isGoalSection && (isGoalSection || showNonBudgetedCanvas || g.Budget !== 'No'))
     .sort((a, b) => (a.Name || '').toLowerCase().localeCompare((b.Name || '').toLowerCase()));
 
   if (targetGroups.length === 0) {
@@ -197,10 +232,31 @@ function renderUnifiedCanvasRows(isGoalSection) {
       : '';
 
     const groupGc = db.group_category
-      .filter(gc => gc.Group_ID === g.Group_ID)
+      .filter(gc => {
+        if (gc.Group_ID !== g.Group_ID) return false;
+        const cObj = db.categories.find(c => c.Category_ID === gc.Category_ID);
+        if (!cObj) return false;
+        if (!isGoalSection && !showNonBudgetedCanvas && cObj.Budget === 'No') return false;
+        return true;
+      })
       .sort((a, b) => {
         const catA = db.categories.find(c => c.Category_ID === a.Category_ID)?.Name || '';
         const catB = db.categories.find(c => c.Category_ID === b.Category_ID)?.Name || '';
+        if (canvasSortMode === 'rule_first') {
+          const histA = getBudgetRuleHistory(a.Category_ID);
+          const ruleA = getEffectiveBudgetRule(a.Category_ID, appState.selectedMonth) || (histA.length ? db.budgets[histA[histA.length - 1].origIdx] : null);
+          const histB = getBudgetRuleHistory(b.Category_ID);
+          const ruleB = getEffectiveBudgetRule(b.Category_ID, appState.selectedMonth) || (histB.length ? db.budgets[histB[histB.length - 1].origIdx] : null);
+          const hasA = ruleA ? 1 : 0;
+          const hasB = ruleB ? 1 : 0;
+          if (hasA !== hasB) return hasA - hasB; // No Rule (0) first!
+          if (hasA === 1) {
+            const rtA = formatRuleTypeLabel(ruleA.Rule_Type || ruleA.Type || 'Each Month').toLowerCase();
+            const rtB = formatRuleTypeLabel(ruleB.Rule_Type || ruleB.Type || 'Each Month').toLowerCase();
+            const rtCmp = rtA.localeCompare(rtB);
+            if (rtCmp !== 0) return rtCmp;
+          }
+        }
         return catA.toLowerCase().localeCompare(catB.toLowerCase());
       });
 

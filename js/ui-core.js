@@ -214,14 +214,33 @@ function applyAllCollapsibleSections() {
   Object.keys(COLLAPSIBLE_DEFAULTS).forEach(applyCollapsibleSectionUI);
 }
 
+const ACCORDION_GROUPS = [
+  ['struct-accounts', 'struct-std-groups', 'struct-goal-groups', 'struct-categories']
+];
+
+function collapseAccordionSiblings(sectionId) {
+  ACCORDION_GROUPS.forEach(group => {
+    if (!group.includes(sectionId)) return;
+    group.forEach(sib => {
+      if (sib !== sectionId && collapsibleState[sib]) {
+        collapsibleState[sib] = false;
+        applyCollapsibleSectionUI(sib);
+      }
+    });
+  });
+}
+
 function toggleCollapsibleSection(sectionId) {
   if (!(sectionId in collapsibleState)) return;
-  collapsibleState[sectionId] = !collapsibleState[sectionId];
+  const nextOpen = !collapsibleState[sectionId];
+  if (nextOpen) collapseAccordionSiblings(sectionId);
+  collapsibleState[sectionId] = nextOpen;
   applyCollapsibleSectionUI(sectionId);
 }
 
 function expandCollapsibleSection(sectionId) {
   if (!(sectionId in collapsibleState)) return;
+  collapseAccordionSiblings(sectionId);
   if (!collapsibleState[sectionId]) {
     collapsibleState[sectionId] = true;
     applyCollapsibleSectionUI(sectionId);

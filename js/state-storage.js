@@ -5,9 +5,16 @@ const STORAGE_KEY = 'ktbudget_data_v2';
 const DEFAULT_BACKUP_THRESHOLDS = { low: 6, medium: 10, high: 25 };
 const DEFAULT_TAX_SETTINGS = { Personal: { targetRate: 0, directTaxCategoryId: null }, Business: { targetRate: 0, directTaxCategoryId: null } };
 let db = { groups: [], categories: [], group_category: [], accounts: [], budgets: [], goals: [], todos: [], transactions: [], split_groups: [], recentlyDeleted: [], lastModified: 0, lastBackup: 0, backupThresholds: { ...DEFAULT_BACKUP_THRESHOLDS }, targetEffectiveTaxRate: 0, taxSettings: { Personal: { targetRate: 0, directTaxCategoryId: null }, Business: { targetRate: 0, directTaxCategoryId: null } } };
-let appState = { selectedMonth: '2026-10', customMonths: ['2026-10', '2026-09'], show12Mo: false };
+function getCurrentYearMonth() {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    return `${y}-${m}`;
+}
 
-let ledgerState = { search: '', month: '', account: '', group: '', category: '', highlightMonth: '', sortCol: 'Date', sortDir: 'desc' };
+let appState = { selectedMonth: getCurrentYearMonth(), customMonths: [getCurrentYearMonth()], show12Mo: false };
+
+let ledgerState = { search: '', month: '', account: '', group: '', category: '', highlightMonth: '', taxCoveredOnly: false, taxCoveredScope: 'all', sortCol: 'Date', sortDir: 'desc' };
 let bulkSelectedIds = new Set();
 let lastVisibleTxnIds = [];
 let pendingImports = [];
@@ -1423,12 +1430,11 @@ function reloadDataFromStorage() {
             ...parsedDb
         };
         normalizeAndMigrateDatabase();
-        const mSet = new Set(appState.customMonths);
+        const currentYm = getCurrentYearMonth();
+        const mSet = new Set([currentYm]);
         db.transactions.forEach(t => { if (t.Month) mSet.add(t.Month); });
         appState.customMonths = Array.from(mSet).sort().reverse();
-        if (!appState.customMonths.includes(appState.selectedMonth)) {
-            appState.selectedMonth = appState.customMonths[0];
-        }
+        appState.selectedMonth = currentYm;
         hasStaleMultiTabState = false;
         bulkSelectedIds.clear();
         clearUndoStack();
@@ -1504,10 +1510,11 @@ async function initApp() {
   }
 
   checkBackupStatus();
-  const mSet = new Set(appState.customMonths);
+  const currentYm = getCurrentYearMonth();
+  const mSet = new Set([currentYm]);
   db.transactions.forEach(t => { if (t.Month) mSet.add(t.Month); });
   appState.customMonths = Array.from(mSet).sort().reverse();
-  if (!appState.customMonths.includes(appState.selectedMonth)) appState.selectedMonth = appState.customMonths[0];
+  appState.selectedMonth = currentYm;
 
   updateEnvironmentBadge();
   populateDropdowns();

@@ -84,7 +84,7 @@ function scrollToHighlightedMonthRow() {
     });
 }
 
-function updateLedgerFilters(preserveHighlight = false) {
+function updateLedgerFilters(preserveHighlight = false, preserveTaxCovered = false) {
     ledgerState.search = document.getElementById('filterMerchant').value.toLowerCase();
     ledgerState.month = document.getElementById('filterMonth').value;
     ledgerState.account = document.getElementById('filterAccount').value;
@@ -92,6 +92,9 @@ function updateLedgerFilters(preserveHighlight = false) {
     ledgerState.category = document.getElementById('filterCategory').value;
     if (!preserveHighlight && ledgerState.month) {
         ledgerState.highlightMonth = '';
+    }
+    if (!preserveTaxCovered && (ledgerState.group || ledgerState.category || ledgerState.search || ledgerState.account)) {
+        ledgerState.taxCoveredOnly = false;
     }
     bulkSelectedIds.clear();
     renderLedger();
@@ -109,6 +112,7 @@ function clearLedgerFilters(doRender = true) {
     ledgerState.group = '';
     ledgerState.category = '';
     ledgerState.highlightMonth = '';
+    ledgerState.taxCoveredOnly = false;
     bulkSelectedIds.clear();
     if (doRender) renderLedger();
 }
@@ -313,8 +317,23 @@ function renderLedger() {
       };
   });
 
-  const isFiltered = Boolean(ledgerState.search || ledgerState.month || ledgerState.account || ledgerState.group || ledgerState.category);
+  const isFiltered = Boolean(ledgerState.search || ledgerState.month || ledgerState.account || ledgerState.group || ledgerState.category || ledgerState.taxCoveredOnly);
   document.getElementById('activeFilterNotice').classList.toggle('hidden', !isFiltered);
+
+  if (ledgerState.taxCoveredOnly) {
+      const taxScope = ledgerState.taxCoveredScope || 'all';
+      const taxCatIds = (typeof getTaxCoveredCategoryIds === 'function') ? getTaxCoveredCategoryIds(taxScope) : new Set();
+      enrichedTxns = enrichedTxns.filter(t => {
+          if (t.Include !== '1') return false;
+          const gObj = t.Group_ID ? db.groups.find(g => g.Group_ID === t.Group_ID) : null;
+          const cObj = t.Category_ID ? db.categories.find(c => c.Category_ID === t.Category_ID) : null;
+          const imp = ((cObj && cObj.Impact) || (gObj && gObj.Impact) || 'personal').toLowerCase();
+          if (taxScope !== 'all' && imp !== taxScope) return false;
+          if (isIncomeGroupId(t.Group_ID) && Number(t.Tax_Withheld) > 0.004) return true;
+          if (t.Category_ID && taxCatIds.has(t.Category_ID)) return true;
+          return false;
+      });
+  }
 
   if (ledgerState.search) {
       enrichedTxns = enrichedTxns.filter(t => t.Merchant.toLowerCase().includes(ledgerState.search));
@@ -372,6 +391,11 @@ function renderLedger() {
 
   const activeHighlightMo = (!ledgerState.month && ledgerState.highlightMonth) ? ledgerState.highlightMonth : '';
   const highlightMatchCount = activeHighlightMo ? enrichedTxns.filter(t => t.Month === activeHighlightMo).length : 0;
+  const tcNotice = document.getElementById('ledgerTaxCoveredNotice');
+  if (tcNotice) {
+      tcNotice.classList.toggle('hidden', !ledgerState.taxCoveredOnly);
+      tcNotice.classList.toggle('inline-flex', Boolean(ledgerState.taxCoveredOnly));
+  }
   const hlNotice = document.getElementById('ledgerHighlightNotice');
   const hlText = document.getElementById('ledgerHighlightText');
   const hlBtn = document.getElementById('ledgerNarrowMonthBtn');

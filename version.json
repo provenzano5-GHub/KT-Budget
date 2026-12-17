@@ -1,13 +1,13 @@
 {
   "app": "KTBudget",
-  "version": "6.1.0",
+  "version": "6.1.1",
   "released": "2026-12-17",
   "storage_key": "ktbudget_data_v2",
   "version_touchpoints": [
     "version.json",
     "index.html"
   ],
-  "notes": "v6.1.0: Unified Nudges, Dedicated Todos & Budget Database Restructure, and Hardened Direct Tax Category \u2014 (1) Moved Accounts & Balances to the top of the renamed Budget Database tab (all 4 sections start collapsed) and turned Todos into its own dedicated tab featuring live-computed Suggested Actions grouped by Personal/Business with localStorage dismissals, Manual Todos, and a collapsible AI Companion & Multi-Tab Tips card; (2) Added shared getActiveNudges(scope, yearMonth) engine pulling Tax Withholding, Direct Tax Setup/Consolidation, Unwithheld Income, Unbudgeted Operating Spend (also surfaced as an amber banner inside the YTD Operating Pace Audit modal), and Investigate Balance nudges; (3) Replaced Admin Tax Rate with per-scope taxSettings (Personal/Business targetRate & directTaxCategoryId) in a new YTD Tax Summary Tax Settings modal, added category.taxExempt, Direct Tax BvA smoothing (honest monthly actuals, suppressed red quarterly alarms, YTD-driven meter, YTD avg/mo sub-label), Unwithheld Income quick actions, and a collapsible 4-step Tax How-To Guide.",
+  "notes": "v6.1.1: Smoke-test polish & UX refinements \u2014 (1) Moved \u2705 Todos tab between Budget vs Actual and Transactions Ledger, placed collapsible AI Companion & Multi-Tab Tips at top of Todos with generic browser App-Mode-to-Tab instructions; (2) Converted the 4 Budget Database sections into a true accordion (auto-collapsing siblings to prevent inner-scroll trapping); (3) Fixed Budget Month to always default to the current local date's YYYY-MM on load, refresh, restore, and multi-tab reload; (4) Added transient 'Taxes Covered Only' Ledger filter when launching from the 12-Month Taxes Covered trend bar (showing both pre-withheld income and direct tax payments together); (5) Set Budget Canvas default sort to Group \u2192 No Rule first \u2192 Rule Type \u2192 Category (clickable Rule Type header to toggle A\u2013Z) and filtered Budget = No groups/categories by default (with a Show Non-Budgeted toggle and unbudgeted-spend nudge exclusion).",
   "files": {
     "version.json": {
       "role": "Release version metadata and codebase manifest (upload on Turn 1 of a new chat to plan edits without guessing files)."
