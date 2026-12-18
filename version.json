@@ -1,19 +1,19 @@
 {
   "app": "KTBudget",
-  "version": "6.1.4",
+  "version": "6.1.5",
   "released": "2026-12-17",
   "storage_key": "ktbudget_data_v2",
   "version_touchpoints": [
     "version.json",
     "index.html"
   ],
-  "notes": "v6.1.4: Modular refactor \u2014 Extracted the AI Receipt & Order Matcher (~390 lines) out of js/ledger.js into its own dedicated js/receipt-matcher.js module, updated index.html script loading and partial-load verifier to 7 JS modules, and updated Admin diagnostics fallback.",
+  "notes": "v6.1.5: BvA Operating / Goals Quick-Switch Toggle \u2014 Added a segmented 'Operating (N) | \ud83c\udfaf Goals (N)' toggle directly in the BvA Filter Bar (Category View) synced with the BvA accordion so Goals is always one click away even when Operating Budget is expanded, while focusing the Search input continues to default to Operating.",
   "files": {
     "version.json": {
       "role": "Release version metadata and codebase manifest (upload on Turn 1 of a new chat to plan edits without guessing files)."
     },
     "index.html": {
-      "role": "HTML shell, header/nav with Budget Database & dedicated Todos tabs, top-bar Undo (N) button, 7 tab layouts (incl. inline Rapid-Fire AI Receipt Matcher on Ledger, Suggested Actions & AI Companion Tips on Todos, Accounts in Budget Database, Tax Settings modal & Tax How-To Guide), window.APP_VERSION=6.1.4, ?v= cache-busting links, and 7-module partial-load verifier."
+      "role": "HTML shell, header/nav with Budget Database & dedicated Todos tabs, top-bar Undo (N) button, 7 tab layouts (incl. inline Rapid-Fire AI Receipt Matcher on Ledger, Suggested Actions & AI Companion Tips on Todos, Accounts in Budget Database, Tax Settings modal & Tax How-To Guide), window.APP_VERSION=6.1.5, ?v= cache-busting links, and 7-module partial-load verifier."
     },
     "styles.css": {
       "role": "Custom CSS typography, scrollbar hiding, drag-over highlight, sort-icon classes, and sticky table header / YTD frozen-column utilities."

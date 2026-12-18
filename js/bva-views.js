@@ -1216,6 +1216,8 @@ function setBvaViewMode(mode) {
   const isYtd = mode === 'ytd';
   document.getElementById('bvaCategoryViewContainer').classList.toggle('hidden', isYtd);
   document.getElementById('bvaYtdViewContainer').classList.toggle('hidden', !isYtd);
+  const secToggle = document.getElementById('bvaCatSectionToggle');
+  if (secToggle) secToggle.classList.toggle('hidden', isYtd);
 
   document.getElementById('bvaToggleCatBtn').className = !isYtd
     ? 'px-3 py-1.5 rounded-md text-xs font-bold transition bg-white text-indigo-700 shadow-sm'
@@ -1752,6 +1754,10 @@ function renderBudgetTable(autoExpandOnFilter = false) {
 
   if (opCountEl) opCountEl.textContent = `(${operatingRows.length})`;
   if (glCountEl) glCountEl.textContent = `(${goalRows.length})`;
+  const qOpEl = document.getElementById('bvaQuickOpCount');
+  const qGlEl = document.getElementById('bvaQuickGoalCount');
+  if (qOpEl) qOpEl.textContent = `(${operatingRows.length})`;
+  if (qGlEl) qGlEl.textContent = `(${goalRows.length})`;
 
   // For Operating summary, sum Expense groups (avoiding Transfer/Income distortion); if only non-Expense groups are filtered, sum those
   const opExpRows = operatingRows.filter(r => r.grpClass === 'Expense');

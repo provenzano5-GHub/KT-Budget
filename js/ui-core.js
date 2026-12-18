@@ -213,6 +213,25 @@ function applyCollapsibleSectionUI(sectionId) {
   if (bodyEl) bodyEl.classList.toggle('hidden', !isOpen);
   if (headerEl) headerEl.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
   if (chevronEl) chevronEl.textContent = isOpen ? '▾' : '▸';
+
+  if (sectionId === 'bva-operating' || sectionId === 'bva-goals') {
+    const opBtn = document.getElementById('bvaQuickToggle-operating');
+    const glBtn = document.getElementById('bvaQuickToggle-goals');
+    const opOpen = Boolean(collapsibleState['bva-operating']);
+    const glOpen = Boolean(collapsibleState['bva-goals']);
+    if (opBtn) {
+      opBtn.className = opOpen
+        ? 'px-2.5 py-1 rounded-md text-xs font-bold transition bg-indigo-600 text-white shadow-sm'
+        : 'px-2.5 py-1 rounded-md text-xs font-bold transition text-slate-600 hover:text-slate-900 hover:bg-slate-100';
+      opBtn.setAttribute('aria-pressed', opOpen ? 'true' : 'false');
+    }
+    if (glBtn) {
+      glBtn.className = glOpen
+        ? 'px-2.5 py-1 rounded-md text-xs font-bold transition bg-emerald-600 text-white shadow-sm'
+        : 'px-2.5 py-1 rounded-md text-xs font-bold transition text-slate-600 hover:text-emerald-900 hover:bg-emerald-50';
+      glBtn.setAttribute('aria-pressed', glOpen ? 'true' : 'false');
+    }
+  }
 }
 
 function applyAllCollapsibleSections() {
