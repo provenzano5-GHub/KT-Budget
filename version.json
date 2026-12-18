@@ -1,19 +1,19 @@
 {
   "app": "KTBudget",
-  "version": "6.1.3",
+  "version": "6.1.4",
   "released": "2026-12-17",
   "storage_key": "ktbudget_data_v2",
   "version_touchpoints": [
     "version.json",
     "index.html"
   ],
-  "notes": "v6.1.3: BvA Accordion, Ledger 'Thru Budget Mo.' Filter, and Full-Width Rapid-Fire AI Receipt Matcher \u2014 (1) Added BvA accordion grouping (YTD Tax Summary, Operating Budget vs Actual, Goals vs Actual) so inner scrolling never blocks access to Goals; (2) Added '\ud83e\uddfe AI Receipt Match' launcher buttons to Todos and Data Importer tabs (in addition to Transactions Ledger); (3) Added 'Thru Budget Mo. (\u2264 YYYY-MM)' option under All Months in Ledger #filterMonth with a visible active-filter pill; (4) Upgraded AI Receipt & Order Matcher from a cramped modal to a full-width inline Rapid-Fire Review workspace on Transactions Ledger (100-txn packet cap, resilient JSON parsing, auto-updating improved merchant descriptors on same-category matches with Undo, auto-pruning unchanged rows, editable single-category recategorizations, and As-Is header rows above editable penny-balanced Split Suggestions).",
+  "notes": "v6.1.4: Modular refactor \u2014 Extracted the AI Receipt & Order Matcher (~390 lines) out of js/ledger.js into its own dedicated js/receipt-matcher.js module, updated index.html script loading and partial-load verifier to 7 JS modules, and updated Admin diagnostics fallback.",
   "files": {
     "version.json": {
       "role": "Release version metadata and codebase manifest (upload on Turn 1 of a new chat to plan edits without guessing files)."
     },
     "index.html": {
-      "role": "HTML shell, header/nav with Budget Database & dedicated Todos tabs, top-bar Undo (N) button, 7 tab layouts (incl. Suggested Actions & AI Companion Tips on Todos, Accounts moved to Budget Database, Tax Settings modal & collapsible Tax How-To Guide in YTD Tax Summary, YTD Audit nudge banner), window.APP_VERSION=6.1.0, ?v= cache-busting links, and partial-load script verifier."
+      "role": "HTML shell, header/nav with Budget Database & dedicated Todos tabs, top-bar Undo (N) button, 7 tab layouts (incl. inline Rapid-Fire AI Receipt Matcher on Ledger, Suggested Actions & AI Companion Tips on Todos, Accounts in Budget Database, Tax Settings modal & Tax How-To Guide), window.APP_VERSION=6.1.4, ?v= cache-busting links, and 7-module partial-load verifier."
     },
     "styles.css": {
       "role": "Custom CSS typography, scrollbar hiding, drag-over highlight, sort-icon classes, and sticky table header / YTD frozen-column utilities."
@@ -28,13 +28,16 @@
       "role": "Budget vs Actual tab: collapsible KPI Dashboard, collapsible YTD Tax Summary (per-scope Tax Settings modal, Direct Tax category binding, Unwithheld Income detection, collapsible 4-step How-To guide), unified getActiveNudges() engine with localStorage dismissals, Direct Tax smoothing in BvA & 12-Mo drill-down, Click-to-Audit modal with YTD unbudgeted-spend nudge banner, and 12-Month Trend SVG pop-up."
     },
     "js/ledger.js": {
-      "role": "Transactions Ledger tab: filtering, sorting, class-aware coloring (via getGroupClass), clickable \u2702 split badges & Tax Withheld sub-lines, Include toggle, bulk recategorize & \u00b1 Flip Sign pill (backed by Universal Undo) with partial-split guard, Transaction CRUD modal (with gated Permanent Delete / Split Line Delete, optional Tax Withheld & live Gross preview for Income), N-row Split Editor, and 3-path Split Remediation modal."
+      "role": "Transactions Ledger tab: filtering (incl. Thru Budget Mo. & transient Taxes Covered Only), sorting, class-aware coloring, clickable \u2702 split badges & Tax Withheld sub-lines, Include toggle, bulk recategorize & \u00b1 Flip Sign pill (backed by Universal Undo) with partial-split guard, Transaction CRUD modal, N-row Split Editor, and 3-path Split Remediation modal."
     },
     "js/canvas-structure.js": {
       "role": "Dedicated Todos tab (live Suggested Actions grouped by Personal/Business + manual Todos + AI Companion Tips), Budget Database tab (4 collapsible sections: Accounts & Balances, Standard Budget Groups, Goal Groups, Categories & Mapping), Budget Canvas & Goals tab, and CRUD modals (incl. category.taxExempt on Income categories)."
     },
     "js/importer.js": {
       "role": "Data Importer tab: drag-and-drop bank CSV parser, Weekly AI Sync Packet generator (explicit positive True Income + optional Tax_Withheld), JSON staging preserving Tax_Withheld, Rapid-Fire Review table, and Import/AI Prep guide modals."
+    },
+    "js/receipt-matcher.js": {
+      "role": "Dedicated AI Receipt & Order Matcher module: generates up-to-100-transaction match packets for paper receipts or online order history (Amazon, Walmart, Kwik Trip), parses resilient JSON responses, auto-applies improved product descriptors on unchanged categories with Undo, auto-prunes unchanged rows, and renders the full-width editable Rapid-Fire Review & penny-balanced Split Suggestion table."
     }
   }
 }

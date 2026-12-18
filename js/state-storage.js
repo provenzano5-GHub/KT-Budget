@@ -1381,7 +1381,7 @@ function renderSystemDiagnostics() {
     }
 
     if (modEl) {
-        const status = window.__ktModuleStatus || { ok: true, loaded: 6, expected: 6 };
+        const status = window.__ktModuleStatus || { ok: true, loaded: 7, expected: 7 };
         modEl.textContent = status.ok
             ? `${status.loaded} / ${status.expected} Loaded ✓`
             : `${status.loaded} / ${status.expected} ⚠ Issue`;
