@@ -1,19 +1,19 @@
 {
   "app": "KTBudget",
-  "version": "6.1.5",
+  "version": "6.1.6",
   "released": "2026-12-17",
   "storage_key": "ktbudget_data_v2",
   "version_touchpoints": [
     "version.json",
     "index.html"
   ],
-  "notes": "v6.1.5: BvA Operating / Goals Quick-Switch Toggle \u2014 Added a segmented 'Operating (N) | \ud83c\udfaf Goals (N)' toggle directly in the BvA Filter Bar (Category View) synced with the BvA accordion so Goals is always one click away even when Operating Budget is expanded, while focusing the Search input continues to default to Operating.",
+  "notes": "v6.1.6: AI Receipt Matcher JSON File Export Workflow \u2014 Upgraded Step 1 in js/receipt-matcher.js to '\ud83d\udce5 Export Txns JSON & Copy Prompt', which downloads a lean ktbudget_receipt_context_YYYY-MM-DD.json file (containing ALL currently visible unsplit transactions with no 100-row cap, plus Group/Category schema) straight to Downloads and copies concise instructions to the clipboard for uploading into Ask Gemini or the Gemini mobile app. Kept a compact 'or copy inline text packet (\u2264100 txns)' link underneath for quick small runs.",
   "files": {
     "version.json": {
       "role": "Release version metadata and codebase manifest (upload on Turn 1 of a new chat to plan edits without guessing files)."
     },
     "index.html": {
-      "role": "HTML shell, header/nav with Budget Database & dedicated Todos tabs, top-bar Undo (N) button, 7 tab layouts (incl. inline Rapid-Fire AI Receipt Matcher on Ledger, Suggested Actions & AI Companion Tips on Todos, Accounts in Budget Database, Tax Settings modal & Tax How-To Guide), window.APP_VERSION=6.1.5, ?v= cache-busting links, and 7-module partial-load verifier."
+      "role": "HTML shell, header/nav with Budget Database & dedicated Todos tabs, top-bar Undo (N) button, 7 tab layouts (incl. inline Rapid-Fire AI Receipt Matcher on Ledger, Suggested Actions & AI Companion Tips on Todos, Accounts in Budget Database, Tax Settings modal & Tax How-To Guide), window.APP_VERSION=6.1.6, ?v= cache-busting links, and 7-module partial-load verifier."
     },
     "styles.css": {
       "role": "Custom CSS typography, scrollbar hiding, drag-over highlight, sort-icon classes, and sticky table header / YTD frozen-column utilities."
@@ -37,7 +37,7 @@
       "role": "Data Importer tab: drag-and-drop bank CSV parser, Weekly AI Sync Packet generator (explicit positive True Income + optional Tax_Withheld), JSON staging preserving Tax_Withheld, Rapid-Fire Review table, and Import/AI Prep guide modals."
     },
     "js/receipt-matcher.js": {
-      "role": "Dedicated AI Receipt & Order Matcher module: generates up-to-100-transaction match packets for paper receipts or online order history (Amazon, Walmart, Kwik Trip), parses resilient JSON responses, auto-applies improved product descriptors on unchanged categories with Undo, auto-prunes unchanged rows, and renders the full-width editable Rapid-Fire Review & penny-balanced Split Suggestion table."
+      "role": "Dedicated AI Receipt & Order Matcher module: exports lean ktbudget_receipt_context_YYYY-MM-DD.json files (all visible unsplit transactions + schema, no row cap) while copying concise prompt instructions for Ask Gemini / Gemini mobile app (with inline \u2264100-txn fallback), parses resilient JSON responses, auto-applies improved product descriptors on unchanged categories with Undo, auto-prunes unchanged rows, and renders the full-width editable Rapid-Fire Review & penny-balanced Split Suggestion table."
     }
   }
 }

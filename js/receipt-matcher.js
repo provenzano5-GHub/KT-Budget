@@ -17,10 +17,7 @@ function updateReceiptMatchEligibleSummary() {
     const countEl = document.getElementById('receiptMatchEligibleSummary');
     if (!countEl) return;
     const eligible = getVisibleUnsplitLedgerTxns();
-    const capNote = eligible.length > RECEIPT_MATCH_PACKET_CAP
-        ? ` (first ${RECEIPT_MATCH_PACKET_CAP} included — use Merchant or "Thru Budget Mo." filter to slice older dates)`
-        : '';
-    countEl.textContent = `${eligible.length} visible unsplit transaction${eligible.length === 1 ? '' : 's'} ready to match${capNote}.`;
+    countEl.textContent = `${eligible.length} visible unsplit transaction${eligible.length === 1 ? '' : 's'} ready to export (all included in JSON file).`;
 }
 
 function openReceiptMatchPanel(fromOtherTab = false) {
@@ -84,6 +81,108 @@ function buildReceiptDestOptionsHtml(selectedVal = '') {
         }
     });
     return html;
+}
+
+function exportReceiptContextAndCopyPrompt() {
+    const eligible = getVisibleUnsplitLedgerTxns();
+    if (eligible.length === 0) {
+        return alert('No visible unsplit transactions to export. Clear or adjust your Ledger filters so the target transactions (e.g., Amazon, Walmart, Kwik Trip) are visible.');
+    }
+
+    const txnsPayload = eligible.map(t => {
+        const acc = db.accounts.find(a => a.Account_ID === t.Account_ID);
+        const grp = db.groups.find(g => g.Group_ID === t.Group_ID);
+        const cat = t.Category_ID ? db.categories.find(c => c.Category_ID === t.Category_ID) : null;
+        return {
+            Txn_ID: t.Txn_ID,
+            Date: t.Date,
+            Month: t.Month,
+            Amount: Number(Number(t.Amount).toFixed(2)),
+            Merchant: t.Merchant,
+            Account: acc ? acc.Name : t.Account_ID,
+            Current_Group_ID: t.Group_ID || '',
+            Current_Category_ID: t.Category_ID || '',
+            Current_Label: `${grp ? grp.Name : (t.Group_ID || 'Uncategorized')}::${cat ? cat.Name : 'Direct'}`
+        };
+    });
+
+    const schemaPayload = [...db.groups]
+        .sort((a, b) => (a.Name || '').toLowerCase().localeCompare((b.Name || '').toLowerCase()))
+        .map(g => {
+            const isGoal = g.Goal === 'Yes';
+            const gcs = db.group_category.filter(gc => gc.Group_ID === g.Group_ID);
+            const cats = gcs.map(gc => db.categories.find(cat => cat.Category_ID === gc.Category_ID))
+                .filter(Boolean)
+                .sort((a, b) => (a.Name || '').toLowerCase().localeCompare((b.Name || '').toLowerCase()))
+                .map(c => ({ Category_ID: c.Category_ID, Name: c.Name }));
+            return {
+                Group_ID: g.Group_ID,
+                Name: `${isGoal ? '🎯 GOAL: ' : ''}${g.Name}`,
+                Impact: g.Impact || 'personal',
+                Categories: cats
+            };
+        });
+
+    const now = new Date();
+    const localDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const filename = `ktbudget_receipt_context_${localDate}.json`;
+
+    const exportObj = {
+        app: 'KTBudget Receipt & Order Match Context',
+        generated_at: now.toISOString(),
+        transaction_count: txnsPayload.length,
+        transactions: txnsPayload,
+        schema: schemaPayload
+    };
+
+    const blob = new Blob([JSON.stringify(exportObj, null, 2)], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.setAttribute('href', url);
+    a.setAttribute('download', filename);
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+
+    const promptText = `=== KTBUDGET RECEIPT & ORDER MATCH INSTRUCTIONS ===
+Use the attached JSON file (${filename}) containing candidate KTBudget ledger "transactions" and valid "schema" (Group_ID :: Category_ID) to match against my attached receipt photos or the open Order History page (Amazon, Walmart, Kwik Trip, Menards, etc.).
+
+STRICT MATCHING & PENNY-BALANCE RULES:
+1. MATCH BY TOTAL & DATE: Match each receipt or order to its exact Txn_ID in "transactions" using the exact total Amount and Date (allow ±4 days for shipping or bank posting lag). Omit any Txn_ID that has no matching receipt/order.
+2. SINGLE CATEGORY VS. MIXED BASKET SPLIT:
+   - If all items on a receipt/order belong to ONE category, output a single-category object with Txn_ID, Group_ID, Category_ID, and a concise descriptive Merchant label (e.g., "Amazon (Dog Food)").
+   - If a receipt/order spans MULTIPLE categories (e.g., Kwik Trip fuel + snacks, or Amazon household + pet supplies), output a "Splits" array with 2 or more lines.
+3. SALES TAX & EXACT CENT BALANCE (CRITICAL):
+   - For every split transaction, the sum of all Splits[].Amount MUST equal the transaction's exact Amount to the penny ($0.00 difference).
+   - Assign sales tax (or shipping/tips) to the taxable item line(s) — e.g., keep non-taxed fuel exact and fold food tax into the Food/Snacks line — so the sum matches the bank charge exactly.
+   - Preserve sign: standard expenses are POSITIVE; refunds/returns are NEGATIVE.
+
+OUTPUT FORMAT:
+Return ONLY a valid JSON array (no commentary outside the JSON block). Use either format per matched Txn_ID:
+[
+  {
+    "Txn_ID": "T1042",
+    "Group_ID": "G_NEC",
+    "Category_ID": "C_GROC",
+    "Merchant": "Amazon (Dog Food)"
+  },
+  {
+    "Txn_ID": "T1043",
+    "Splits": [
+      { "Group_ID": "G_NEC", "Category_ID": "C_FUEL", "Amount": 42.10, "Merchant": "Kwik Trip (Fuel)" },
+      { "Group_ID": "G_WANTS", "Category_ID": "C_DIN", "Amount": 8.45, "Merchant": "Kwik Trip (Snacks)" }
+    ]
+  }
+]`;
+
+    navigator.clipboard.writeText(promptText).then(() => {
+        alert(`✓ Downloaded ${filename} (${txnsPayload.length} transaction${txnsPayload.length === 1 ? '' : 's'}) & copied instructions to clipboard!\n\nNext:\n1. In Ask Gemini (or Gemini mobile app), tap Add files → attach ${filename} from Downloads (plus any receipt photos).\n2. Paste the instructions from your clipboard and send.\n3. Copy Gemini's JSON response into Step 2 below.`);
+    }).catch(() => {
+        const inp = document.getElementById('receiptMatchJsonInput');
+        if (inp) inp.value = promptText;
+        alert(`✓ Downloaded ${filename} (${txnsPayload.length} txns). Clipboard was blocked, so the instructions were placed in the Step 2 text box for manual copy.`);
+    });
 }
 
 function copyReceiptMatchPacket() {

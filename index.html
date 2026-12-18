@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=6.1.5" />
+  <link rel="stylesheet" href="styles.css?v=6.1.6" />
 </head>
 <body class="min-h-screen flex flex-col">
 
@@ -27,7 +27,7 @@
           <div class="flex items-center gap-2.5 flex-wrap">
             <h1 class="text-xl font-extrabold tracking-tight text-white">KTBudget 5.0</h1>
             <span id="appVersionBadge" class="px-2.5 py-0.5 text-[11px] font-semibold rounded-full bg-indigo-950/90 text-indigo-300 border border-indigo-700/60">
-              Unified Relational Engine • v6.1.5
+              Unified Relational Engine • v6.1.6
             </span>
             <span id="localSandboxBadge" class="hidden px-2.5 py-0.5 text-[11px] font-extrabold rounded-full bg-amber-400 text-slate-950 border border-amber-300 shadow-sm" title="Running locally — browser storage here is separate from GitHub Pages">
               🧪 LOCAL SANDBOX
@@ -499,13 +499,18 @@
             <div class="border border-indigo-200 bg-white rounded-xl p-4 flex flex-col justify-between space-y-3">
               <div class="space-y-1.5">
                 <div class="flex items-center justify-between gap-2">
-                  <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-indigo-600 text-white">Step 1 • Copy Packet</span>
-                  <span class="text-[11px] font-semibold text-indigo-700">Up to 100 Visible Txns</span>
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-indigo-600 text-white">Step 1 • Export &amp; Copy</span>
+                  <span class="text-[11px] font-semibold text-indigo-700">All Visible Txns (JSON File)</span>
                 </div>
-                <div id="receiptMatchEligibleSummary" class="font-bold text-slate-900 text-xs">0 visible unsplit transactions ready to match.</div>
-                <p class="text-[11px] text-slate-500 leading-snug">Matches across all accounts currently visible in the Ledger. Improved product descriptors on unchanged categories auto-apply with Undo.</p>
+                <div id="receiptMatchEligibleSummary" class="font-bold text-slate-900 text-xs">0 visible unsplit transactions ready to export (all included in JSON file).</div>
+                <p class="text-[11px] text-slate-500 leading-snug">Downloads a focused JSON file to <strong>Downloads</strong> and copies short instructions. Attach the file (+ receipt photos) in Ask Gemini or the Gemini app, then paste instructions.</p>
               </div>
-              <button type="button" onclick="copyReceiptMatchPacket()" class="bg-[#6c5ce7] hover:bg-[#5b4bc4] text-white font-bold py-2 px-4 rounded-lg text-xs shadow-sm transition w-full">📋 Copy Receipt / Order Match Packet</button>
+              <div class="space-y-1.5">
+                <button type="button" onclick="exportReceiptContextAndCopyPrompt()" class="bg-[#6c5ce7] hover:bg-[#5b4bc4] text-white font-bold py-2 px-4 rounded-lg text-xs shadow-sm transition w-full">📥 Export Txns JSON &amp; Copy Prompt</button>
+                <div class="text-center">
+                  <button type="button" onclick="copyReceiptMatchPacket()" class="text-[11px] text-indigo-600 hover:text-indigo-800 font-semibold underline">or copy inline text packet (&le;100 txns)</button>
+                </div>
+              </div>
             </div>
 
             <div class="border border-emerald-200 bg-white rounded-xl p-4 flex flex-col justify-between space-y-2.5">
@@ -1011,7 +1016,7 @@
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
                 <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">App Version</div>
-                <div id="diagAppVersion" class="text-sm font-extrabold font-mono-num text-slate-900 mt-1">v6.1.5</div>
+                <div id="diagAppVersion" class="text-sm font-extrabold font-mono-num text-slate-900 mt-1">v6.1.6</div>
             </div>
             <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
                 <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Environment</div>
@@ -2013,15 +2018,15 @@
     </div>
   </div>
 
-  <!-- MODULAR SCRIPT ENGINE v6.1.5 (Classic scripts: GitHub Pages + local file:// compatible) -->
-  <script>window.APP_VERSION = '6.1.5'; window.__ktLoadErrors = []; window.__ktModuleStatus = { ok: false, missing: [], expected: 7, loaded: 0 };</script>
-  <script src="js/state-storage.js?v=6.1.5" onerror="window.__ktLoadErrors.push('js/state-storage.js')"></script>
-  <script src="js/ui-core.js?v=6.1.5" onerror="window.__ktLoadErrors.push('js/ui-core.js')"></script>
-  <script src="js/bva-views.js?v=6.1.5" onerror="window.__ktLoadErrors.push('js/bva-views.js')"></script>
-  <script src="js/ledger.js?v=6.1.5" onerror="window.__ktLoadErrors.push('js/ledger.js')"></script>
-  <script src="js/receipt-matcher.js?v=6.1.5" onerror="window.__ktLoadErrors.push('js/receipt-matcher.js')"></script>
-  <script src="js/canvas-structure.js?v=6.1.5" onerror="window.__ktLoadErrors.push('js/canvas-structure.js')"></script>
-  <script src="js/importer.js?v=6.1.5" onerror="window.__ktLoadErrors.push('js/importer.js')"></script>
+  <!-- MODULAR SCRIPT ENGINE v6.1.6 (Classic scripts: GitHub Pages + local file:// compatible) -->
+  <script>window.APP_VERSION = '6.1.6'; window.__ktLoadErrors = []; window.__ktModuleStatus = { ok: false, missing: [], expected: 7, loaded: 0 };</script>
+  <script src="js/state-storage.js?v=6.1.6" onerror="window.__ktLoadErrors.push('js/state-storage.js')"></script>
+  <script src="js/ui-core.js?v=6.1.6" onerror="window.__ktLoadErrors.push('js/ui-core.js')"></script>
+  <script src="js/bva-views.js?v=6.1.6" onerror="window.__ktLoadErrors.push('js/bva-views.js')"></script>
+  <script src="js/ledger.js?v=6.1.6" onerror="window.__ktLoadErrors.push('js/ledger.js')"></script>
+  <script src="js/receipt-matcher.js?v=6.1.6" onerror="window.__ktLoadErrors.push('js/receipt-matcher.js')"></script>
+  <script src="js/canvas-structure.js?v=6.1.6" onerror="window.__ktLoadErrors.push('js/canvas-structure.js')"></script>
+  <script src="js/importer.js?v=6.1.6" onerror="window.__ktLoadErrors.push('js/importer.js')"></script>
   <script>
     (function verifyKtModules() {
       var checks = [
