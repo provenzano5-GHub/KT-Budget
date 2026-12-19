@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=6.1.6" />
+  <link rel="stylesheet" href="styles.css?v=6.1.7" />
 </head>
 <body class="min-h-screen flex flex-col">
 
@@ -27,7 +27,7 @@
           <div class="flex items-center gap-2.5 flex-wrap">
             <h1 class="text-xl font-extrabold tracking-tight text-white">KTBudget 5.0</h1>
             <span id="appVersionBadge" class="px-2.5 py-0.5 text-[11px] font-semibold rounded-full bg-indigo-950/90 text-indigo-300 border border-indigo-700/60">
-              Unified Relational Engine • v6.1.6
+              Unified Relational Engine • v6.1.7
             </span>
             <span id="localSandboxBadge" class="hidden px-2.5 py-0.5 text-[11px] font-extrabold rounded-full bg-amber-400 text-slate-950 border border-amber-300 shadow-sm" title="Running locally — browser storage here is separate from GitHub Pages">
               🧪 LOCAL SANDBOX
@@ -71,6 +71,11 @@
     <div id="moduleErrorBanner" class="hidden px-4 py-2.5 text-xs font-semibold items-center justify-center gap-3 border-b bg-rose-700 text-white border-rose-800 flex-wrap">
       <span id="moduleErrorText"></span>
       <button onclick="location.reload()" class="bg-white text-rose-800 hover:bg-rose-50 px-3 py-1 rounded shadow-sm font-bold text-[11px] transition">↻ Reload App</button>
+    </div>
+
+    <div id="demoSandboxBanner" class="hidden px-4 py-2 text-xs font-semibold items-center justify-center gap-3 border-b bg-amber-400 text-slate-950 border-amber-500 flex-wrap">
+      <span>🧪 <strong>DEMO SANDBOX ACTIVE</strong> — Exploring the $140k Couple Jan/Feb sample dataset. Your real budget is untouched and changes here will not overwrite it.</span>
+      <button type="button" onclick="exitDemoSandbox()" class="bg-slate-900 hover:bg-slate-800 text-white px-3 py-1 rounded shadow-sm font-bold text-[11px] transition">↩ Exit Demo &amp; Resume My Budget</button>
     </div>
 
     <div id="multiTabSyncBanner" class="hidden px-4 py-2 text-xs font-semibold items-center justify-center gap-3 border-b bg-amber-400 text-slate-950 border-amber-500 flex-wrap">
@@ -1016,7 +1021,7 @@
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
                 <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">App Version</div>
-                <div id="diagAppVersion" class="text-sm font-extrabold font-mono-num text-slate-900 mt-1">v6.1.6</div>
+                <div id="diagAppVersion" class="text-sm font-extrabold font-mono-num text-slate-900 mt-1">v6.1.7</div>
             </div>
             <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
                 <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Environment</div>
@@ -1116,6 +1121,19 @@
                 <p class="text-[11px] text-slate-500">Stores self-contained relational restore bundles (including parent links &amp; budget rules) for deleted Groups, Categories, Budget Rules, Accounts, Todos, and Ignored Transactions. Never auto-wiped on backup export.</p>
                 <div id="recentlyDeletedList" class="divide-y divide-slate-100 border border-slate-200 rounded-lg bg-slate-50/40 max-h-72 overflow-y-auto"></div>
             </div>
+        </div>
+
+        <!-- Interactive In-Memory Demo Mode Card -->
+        <div class="border border-indigo-200 bg-indigo-50/50 rounded-lg p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="space-y-1">
+                <h3 class="font-bold text-indigo-950 text-sm">🧪 Interactive Demo Sandbox ($140k Couple • Jan &amp; Feb)</h3>
+                <p class="text-xs text-indigo-900/85 leading-relaxed">
+                    Temporarily load a realistic 2-month sample dataset (W-2 pre-withheld + 1099 Side Business, splits, refunds, goals, transfers, and live nudges) in memory. <strong>Your real budget stays untouched in browser storage</strong>—test anything freely and click Exit (or refresh) to resume your budget.
+                </p>
+            </div>
+            <button id="demoModeToggleBtn" type="button" onclick="toggleDemoSandbox()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs px-4 py-2.5 rounded-lg shadow-sm transition shrink-0 whitespace-nowrap">
+                🧪 Launch Demo Mode
+            </button>
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
@@ -1469,16 +1487,6 @@
             <span class="text-[11px] text-sky-950 leading-snug"><strong>Tax-Exempt / Non-Taxable Income</strong> <span class="text-[10px] text-sky-800/80 block">Suppresses unwithheld-income nudges (e.g., Roth distributions, tax-free muni interest, gifts).</span></span>
           </label>
         </div>
-      </div>
-      <!-- Direct / Estimated Tax Payment Flag (Expense Categories Only) -->
-      <div id="catCountsAsTaxPaymentBox" class="hidden bg-emerald-50/70 border border-emerald-200 rounded-lg p-3">
-        <label class="flex items-start gap-2.5 cursor-pointer select-none">
-          <input id="newCatCountsAsTaxPayment" type="checkbox" class="mt-0.5 rounded border-emerald-400 text-emerald-600 focus:ring-emerald-500 cursor-pointer" />
-          <div>
-            <span class="block text-xs font-bold text-emerald-950">Counts as Direct / Estimated Tax Payment</span>
-            <span class="block text-[10px] text-emerald-800/80 leading-snug mt-0.5">Fallback option for secondary tax categories. Recommended: bind your primary Direct Tax category inside <strong>YTD Tax Summary &rarr; ⚙ Tax Settings</strong>.</span>
-          </div>
-        </label>
       </div>
       <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
         <button id="deleteCatModalBtn" type="button" onclick="deleteCategory(editingCatIdx, true)" class="hidden px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded font-semibold transition">🗑 Delete</button>
@@ -2018,15 +2026,15 @@
     </div>
   </div>
 
-  <!-- MODULAR SCRIPT ENGINE v6.1.6 (Classic scripts: GitHub Pages + local file:// compatible) -->
-  <script>window.APP_VERSION = '6.1.6'; window.__ktLoadErrors = []; window.__ktModuleStatus = { ok: false, missing: [], expected: 7, loaded: 0 };</script>
-  <script src="js/state-storage.js?v=6.1.6" onerror="window.__ktLoadErrors.push('js/state-storage.js')"></script>
-  <script src="js/ui-core.js?v=6.1.6" onerror="window.__ktLoadErrors.push('js/ui-core.js')"></script>
-  <script src="js/bva-views.js?v=6.1.6" onerror="window.__ktLoadErrors.push('js/bva-views.js')"></script>
-  <script src="js/ledger.js?v=6.1.6" onerror="window.__ktLoadErrors.push('js/ledger.js')"></script>
-  <script src="js/receipt-matcher.js?v=6.1.6" onerror="window.__ktLoadErrors.push('js/receipt-matcher.js')"></script>
-  <script src="js/canvas-structure.js?v=6.1.6" onerror="window.__ktLoadErrors.push('js/canvas-structure.js')"></script>
-  <script src="js/importer.js?v=6.1.6" onerror="window.__ktLoadErrors.push('js/importer.js')"></script>
+  <!-- MODULAR SCRIPT ENGINE v6.1.7 (Classic scripts: GitHub Pages + local file:// compatible) -->
+  <script>window.APP_VERSION = '6.1.7'; window.__ktLoadErrors = []; window.__ktModuleStatus = { ok: false, missing: [], expected: 7, loaded: 0 };</script>
+  <script src="js/state-storage.js?v=6.1.7" onerror="window.__ktLoadErrors.push('js/state-storage.js')"></script>
+  <script src="js/ui-core.js?v=6.1.7" onerror="window.__ktLoadErrors.push('js/ui-core.js')"></script>
+  <script src="js/bva-views.js?v=6.1.7" onerror="window.__ktLoadErrors.push('js/bva-views.js')"></script>
+  <script src="js/ledger.js?v=6.1.7" onerror="window.__ktLoadErrors.push('js/ledger.js')"></script>
+  <script src="js/receipt-matcher.js?v=6.1.7" onerror="window.__ktLoadErrors.push('js/receipt-matcher.js')"></script>
+  <script src="js/canvas-structure.js?v=6.1.7" onerror="window.__ktLoadErrors.push('js/canvas-structure.js')"></script>
+  <script src="js/importer.js?v=6.1.7" onerror="window.__ktLoadErrors.push('js/importer.js')"></script>
   <script>
     (function verifyKtModules() {
       var checks = [

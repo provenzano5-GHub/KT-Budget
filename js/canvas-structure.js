@@ -755,19 +755,16 @@ function openCategoryModal(idx) {
     const modeSel = document.getElementById('newCatDefaultWithholdingMode');
     const valIn = document.getElementById('newCatDefaultWithholdingValue');
     const bfMo = document.getElementById('catWithholdingBackfillMonth');
-    const taxPmtChk = document.getElementById('newCatCountsAsTaxPayment');
     const taxExemptChk = document.getElementById('newCatTaxExempt');
     if (idx >= 0) {
         const c = db.categories[idx];
         const m = (c.defaultWithholdingMode === 'fixed' || c.defaultWithholdingMode === 'percent') ? c.defaultWithholdingMode : 'none';
         if (modeSel) modeSel.value = m;
         if (valIn) valIn.value = (m !== 'none' && Number(c.defaultWithholdingValue) > 0) ? c.defaultWithholdingValue : '';
-        if (taxPmtChk) taxPmtChk.checked = Boolean(c.countsAsTaxPayment);
         if (taxExemptChk) taxExemptChk.checked = Boolean(c.taxExempt);
     } else {
         if (modeSel) modeSel.value = 'none';
         if (valIn) valIn.value = '';
-        if (taxPmtChk) taxPmtChk.checked = false;
         if (taxExemptChk) taxExemptChk.checked = false;
     }
     if (bfMo) bfMo.value = appState.selectedMonth;
@@ -781,11 +778,8 @@ function openCategoryModal(idx) {
 function toggleCategoryDefaultWithholdingUI() {
     const grpId = document.getElementById('newCatGroup')?.value || '';
     const isInc = isIncomeGroupId(grpId);
-    const isExp = Boolean(grpId && getGroupClass(grpId) === 'Expense');
     const box = document.getElementById('catDefaultWithholdingBox');
     if (box) box.classList.toggle('hidden', !isInc);
-    const taxPmtBox = document.getElementById('catCountsAsTaxPaymentBox');
-    if (taxPmtBox) taxPmtBox.classList.toggle('hidden', !isExp);
     updateCategoryDefaultWithholdingInputs();
 }
 
@@ -906,15 +900,13 @@ function saveCategory() {
         db.categories[editingCatIdx].Type = type;
         db.categories[editingCatIdx].Impact = impact;
         db.categories[editingCatIdx].Budget = budget;
-        const countsAsTax = (getGroupClass(grpId) === 'Expense') && Boolean(document.getElementById('newCatCountsAsTaxPayment')?.checked);
         db.categories[editingCatIdx].defaultWithholdingMode = defMode;
         db.categories[editingCatIdx].defaultWithholdingValue = defVal;
-        db.categories[editingCatIdx].countsAsTaxPayment = countsAsTax;
+        if (getGroupClass(grpId) !== 'Expense') db.categories[editingCatIdx].countsAsTaxPayment = false;
         db.categories[editingCatIdx].taxExempt = isTaxExempt;
     } else {
-        const countsAsTax = (getGroupClass(grpId) === 'Expense') && Boolean(document.getElementById('newCatCountsAsTaxPayment')?.checked);
         catId = 'C_' + Math.random().toString(36).substr(2,6).toUpperCase();
-        db.categories.push({ Category_ID: catId, Name: name, Type: type, Impact: impact, Budget: budget, defaultWithholdingMode: defMode, defaultWithholdingValue: defVal, countsAsTaxPayment: countsAsTax, taxExempt: isTaxExempt });
+        db.categories.push({ Category_ID: catId, Name: name, Type: type, Impact: impact, Budget: budget, defaultWithholdingMode: defMode, defaultWithholdingValue: defVal, countsAsTaxPayment: false, taxExempt: isTaxExempt });
     }
 
     const grp = db.groups.find(g => g.Group_ID === grpId);
