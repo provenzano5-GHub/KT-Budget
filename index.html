@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=6.1.7" />
+  <link rel="stylesheet" href="styles.css?v=6.1.8" />
 </head>
 <body class="min-h-screen flex flex-col">
 
@@ -27,7 +27,7 @@
           <div class="flex items-center gap-2.5 flex-wrap">
             <h1 class="text-xl font-extrabold tracking-tight text-white">KTBudget 5.0</h1>
             <span id="appVersionBadge" class="px-2.5 py-0.5 text-[11px] font-semibold rounded-full bg-indigo-950/90 text-indigo-300 border border-indigo-700/60">
-              Unified Relational Engine • v6.1.7
+              Unified Relational Engine • v6.1.8
             </span>
             <span id="localSandboxBadge" class="hidden px-2.5 py-0.5 text-[11px] font-extrabold rounded-full bg-amber-400 text-slate-950 border border-amber-300 shadow-sm" title="Running locally — browser storage here is separate from GitHub Pages">
               🧪 LOCAL SANDBOX
@@ -63,7 +63,7 @@
         <button id="tabBtn-ledger" onclick="switchTab('ledger')" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition whitespace-nowrap text-slate-300 hover:bg-[#1e2548]">Transactions Ledger (<span id="ledgerCountBadge">0</span>)</button>
         <button id="tabBtn-canvas" onclick="switchTab('canvas')" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition whitespace-nowrap text-slate-300 hover:bg-[#1e2548]">Budget Canvas &amp; Goals</button>
         <button id="tabBtn-structure" onclick="switchTab('structure')" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition whitespace-nowrap text-slate-300 hover:bg-[#1e2548]">🗄️ Budget Database</button>
-        <button id="tabBtn-importer" onclick="switchTab('importer')" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition whitespace-nowrap text-slate-300 hover:bg-[#1e2548]">📥 Data Importer</button>
+        <button id="tabBtn-importer" onclick="switchTab('importer')" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition whitespace-nowrap text-slate-300 hover:bg-[#1e2548]">📥 Data Imports &amp; Audits</button>
         <button id="tabBtn-admin" onclick="switchTab('admin')" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition whitespace-nowrap text-slate-300 hover:bg-[#1e2548]">⚙️ Admin &amp; Backup</button>
       </div>
     </nav>
@@ -266,6 +266,7 @@
             <span id="taxNudgeHeaderPill" class="hidden px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-bold">⚠ 0 nudges</span>
           </div>
           <div class="flex items-center gap-2 self-start sm:self-auto shrink-0">
+            <button type="button" onclick="event.stopPropagation(); openWithholdingHelpModal();" class="px-2 py-0.5 rounded-full bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-[10px] font-bold transition" title="How to setup Tax Withholding (Path A) vs. Estimated Tax Reserves (Path B)">? Withholding</button>
             <button type="button" onclick="event.stopPropagation(); expandCollapsibleSection('bva-tax'); toggleTaxHowToGuide();" class="px-2 py-0.5 rounded-full bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-[10px] font-bold transition" title="How to manage estimated taxes, reserves & prior-year tax payments">ⓘ How-To</button>
             <button type="button" onclick="event.stopPropagation(); openTaxSettingsModal();" class="px-2 py-0.5 rounded-full bg-white hover:bg-sky-100 text-sky-900 border border-sky-200 text-[10px] font-bold transition" title="Configure Personal & Business Target Tax Rates and Direct Tax Categories">⚙ Tax Settings</button>
             <span id="taxSummaryScopeBadge" class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-900 border border-sky-200 text-[10px] font-bold">Personal</span>
@@ -380,9 +381,13 @@
       <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
         <div class="px-5 py-3.5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div>
-            <div class="flex items-center gap-2 flex-wrap">
+            <div class="flex items-center gap-2.5 flex-wrap">
               <h2 class="text-sm font-extrabold uppercase tracking-wider text-slate-800">Budget vs Actual Views</h2>
-              <span id="bvaStatusText" class="text-xs text-slate-400 font-semibold font-mono-num">(0)</span>
+              <div id="bvaCatSectionToggle" class="inline-flex rounded-lg border border-slate-300 p-0.5 bg-slate-100 shadow-sm shrink-0" role="group" aria-label="Switch between Operating Budget and Goals">
+                <button id="bvaQuickToggle-operating" type="button" onclick="toggleCollapsibleSection('bva-operating')" class="px-2.5 py-1 rounded-md text-xs font-bold transition text-slate-600 hover:text-slate-900">Operating <span id="bvaQuickOpCount" class="font-mono-num text-[10px] opacity-80">(0)</span></button>
+                <button id="bvaQuickToggle-goals" type="button" onclick="toggleCollapsibleSection('bva-goals')" class="px-2.5 py-1 rounded-md text-xs font-bold transition text-slate-600 hover:text-emerald-900">🎯 Goals <span id="bvaQuickGoalCount" class="font-mono-num text-[10px] opacity-80">(0)</span></button>
+              </div>
+              <span id="bvaStatusText" class="hidden text-xs text-slate-400 font-semibold font-mono-num">(0)</span>
             </div>
             <p id="bvaSubtitle" class="text-[11px] text-slate-400 mt-0.5">Filter once across Operating Budget &amp; Goals, or switch to YTD View (By Account).</p>
           </div>
@@ -395,10 +400,6 @@
           </div>
         </div>
         <div id="bvaFilterBar" class="px-5 py-3 bg-slate-50/80 flex flex-wrap gap-3 items-center">
-          <div id="bvaCatSectionToggle" class="inline-flex rounded-lg border border-slate-300 p-0.5 bg-white shadow-sm shrink-0" role="group" aria-label="Switch between Operating Budget and Goals">
-            <button id="bvaQuickToggle-operating" type="button" onclick="toggleCollapsibleSection('bva-operating')" class="px-2.5 py-1 rounded-md text-xs font-bold transition text-slate-600 hover:text-slate-900">Operating <span id="bvaQuickOpCount" class="font-mono-num text-[10px] opacity-80">(0)</span></button>
-            <button id="bvaQuickToggle-goals" type="button" onclick="toggleCollapsibleSection('bva-goals')" class="px-2.5 py-1 rounded-md text-xs font-bold transition text-slate-600 hover:text-emerald-900">🎯 Goals <span id="bvaQuickGoalCount" class="font-mono-num text-[10px] opacity-80">(0)</span></button>
-          </div>
           <input type="text" id="bvaFilterSearch" placeholder="Search category, group, or account..." class="border border-slate-300 rounded px-3 py-1.5 text-xs flex-1 min-w-[180px] shadow-sm bg-white" onfocus="expandCollapsibleSection('bva-operating')" oninput="updateBvaFilters()" />
           <select id="bvaFilterAccount" class="border border-slate-300 rounded px-3 py-1.5 text-xs shadow-sm bg-white" onchange="updateBvaFilters()">
             <option value="">All Accounts</option>
@@ -419,8 +420,8 @@
 
       <!-- BLOCK B: CATEGORY VIEW CONTAINER (TWO INDEPENDENT COLLAPSIBLE CARDS, DEFAULT COLLAPSED) -->
       <div id="bvaCategoryViewContainer" class="space-y-4">
-        <!-- Card 1: Operating Budget vs Actual -->
-        <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <!-- Card 1: Operating Budget vs Actual (Shared Slot) -->
+        <div id="bvaOperatingCard" class="hidden bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
           <div id="collapseHeader-bva-operating" onclick="toggleCollapsibleSection('bva-operating')" aria-expanded="false" class="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 cursor-pointer hover:bg-slate-50/70 transition select-none">
             <div class="flex items-center gap-2.5 flex-wrap">
               <h3 class="text-sm font-extrabold uppercase tracking-wider text-slate-900">Operating Budget vs Actual <span id="bvaOperatingCount" class="text-xs text-slate-400 font-semibold font-mono-num ml-0.5">(0)</span></h3>
@@ -435,8 +436,8 @@
           </div>
         </div>
 
-        <!-- Card 2: Goals vs Actual -->
-        <div class="bg-white rounded-xl border border-emerald-200 shadow-sm overflow-hidden">
+        <!-- Card 2: Goals vs Actual (Shared Slot) -->
+        <div id="bvaGoalsCard" class="hidden bg-white rounded-xl border border-emerald-200 shadow-sm overflow-hidden">
           <div id="collapseHeader-bva-goals" onclick="toggleCollapsibleSection('bva-goals')" aria-expanded="false" class="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 cursor-pointer hover:bg-emerald-50/40 transition select-none">
             <div class="flex items-center gap-2.5 flex-wrap">
               <h3 class="text-sm font-extrabold uppercase tracking-wider text-emerald-950">🎯 Goals vs Actual <span id="bvaGoalsCount" class="text-xs text-emerald-700/75 font-semibold font-mono-num ml-0.5">(0)</span></h3>
@@ -589,6 +590,7 @@
                 <button id="bulkFlipSignBtn" onclick="performBulkSignFlip()" disabled class="bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold px-3.5 py-1.5 rounded-full text-xs transition shadow-sm" title="Switch positive/negative sign on all selected rows (keeps rows selected for immediate recategorization)">
                     ± Flip Sign (0)
                 </button>
+                <button type="button" onclick="openSignGuideModal()" class="px-2.5 py-1.5 rounded-full bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-bold transition" title="When should I switch the sign on a transaction?">? When to flip sign</button>
             </div>
         </div>
 
@@ -638,6 +640,7 @@
                 <input id="canvasShowNonBudgetedChk" type="checkbox" onchange="toggleShowNonBudgetedCanvas(this.checked)" class="rounded border-slate-300 text-indigo-600 cursor-pointer" />
                 <span id="canvasNonBudgetedLabel">Show non-budgeted (0)</span>
               </label>
+              <button type="button" onclick="event.stopPropagation(); openWithholdingHelpModal()" class="px-2.5 py-1.5 border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-800 rounded-lg text-[11px] font-bold transition" title="How to setup Tax Withholding vs. Estimated Tax Reserves">? How to setup withholding</button>
               <button onclick="event.stopPropagation(); openGroupModal(-1, 'No')" class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold px-3 py-2 rounded-lg transition">+ New Group</button>
               <button onclick="event.stopPropagation(); openBudgetModal(-1, false)" class="bg-[#6c5ce7] hover:bg-[#5b4bc4] text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition">+ Add/Set Budget Target</button>
               <button type="button" onclick="event.stopPropagation(); toggleCollapsibleSection('canvas-std')" class="w-7 h-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 flex items-center justify-center text-sm font-bold transition" title="Expand or collapse Budget Canvas" aria-label="Toggle Budget Canvas">
@@ -785,6 +788,7 @@
                   <p class="text-[11px] text-slate-500 mt-0.5">Tracked bank, credit card, savings, loan, and business accounts.</p>
               </div>
               <div class="flex items-center gap-2 shrink-0">
+                  <button type="button" onclick="event.stopPropagation(); openAccountsGuideModal()" class="px-2.5 py-1.5 border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded text-[11px] font-bold transition" title="Guide to Account fields, optional Balances, and default transaction signs">? Accounts &amp; Balances Guide</button>
                   <button onclick="event.stopPropagation(); openAccountModal(-1)" class="bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition">+ Add Account</button>
                   <button type="button" onclick="event.stopPropagation(); toggleCollapsibleSection('struct-accounts')" class="w-7 h-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 flex items-center justify-center text-sm font-bold transition" title="Expand or collapse Accounts & Balances" aria-label="Toggle Accounts & Balances">
                       <span id="collapseChevron-struct-accounts">▸</span>
@@ -804,7 +808,7 @@
                   <p class="text-[11px] text-slate-500 mt-0.5">Ongoing Expense, Income, and Transfer group containers (child Categories inherit their Group's Class).</p>
               </div>
               <div class="flex items-center gap-2 shrink-0 flex-wrap">
-                  <button type="button" onclick="event.stopPropagation(); openClassGuideModal()" class="px-2.5 py-1.5 border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded text-[11px] font-bold transition" title="How to organize Expense, Income, Transfer classes & Goal modes">? Class &amp; Goals Guide</button>
+                  <button type="button" onclick="event.stopPropagation(); openClassGuideModal()" class="px-2.5 py-1.5 border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded text-[11px] font-bold transition" title="How to organize Expense, Income, Transfer classes & Goal modes">? Group &amp; Goal Class Data</button>
                   <button onclick="event.stopPropagation(); expandCollapsibleSection('struct-std-groups'); toggleStructureSort('group')" class="px-2.5 py-1.5 border border-slate-200 bg-slate-50 hover:bg-slate-100 rounded text-[11px] font-bold text-slate-700 transition">
                       Sort <span id="structSort-group" class="text-indigo-600 font-extrabold">▲</span>
                   </button>
@@ -839,6 +843,7 @@
                   <p class="text-[11px] text-slate-500 mt-0.5">Goal containers (<code class="font-mono-num">Goal = Yes</code>), alpha-sorted separately.</p>
               </div>
               <div class="flex items-center gap-2 shrink-0">
+                  <button type="button" onclick="event.stopPropagation(); openClassGuideModal('goals')" class="px-2.5 py-1.5 border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 rounded text-[11px] font-bold transition" title="How Spending Cap, Save-Up, and Repayment Goal modes work">? Goal Tracking Modes</button>
                   <button onclick="event.stopPropagation(); expandCollapsibleSection('struct-goal-groups'); toggleStructureSort('goalGroup')" class="px-2.5 py-1.5 border border-emerald-200 bg-emerald-50/50 hover:bg-emerald-100 rounded text-[11px] font-bold text-emerald-800 transition">
                       Sort <span id="structSort-goalGroup" class="text-emerald-700 font-extrabold">▲</span>
                   </button>
@@ -873,6 +878,7 @@
                   <p class="text-[11px] text-slate-500 mt-0.5">Click <strong>Category Name</strong> or <strong>Parent Group</strong> headers to sort ascending/descending.</p>
               </div>
               <div class="flex items-center gap-2 shrink-0">
+                  <button type="button" onclick="event.stopPropagation(); openCategoryGuideModal()" class="px-2.5 py-1.5 border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded text-[11px] font-bold transition" title="Tips for Group numbering notation and clean Category naming">? Naming &amp; Numbering Tips</button>
                   <button onclick="event.stopPropagation(); openCategoryModal(-1)" class="bg-[#6c5ce7] hover:bg-[#5b4bc4] text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition">+ Add Category</button>
                   <button type="button" onclick="event.stopPropagation(); toggleCollapsibleSection('struct-categories')" class="w-7 h-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 flex items-center justify-center text-sm font-bold transition" title="Expand or collapse Categories & Mapping" aria-label="Toggle Categories & Mapping">
                       <span id="collapseChevron-struct-categories">▸</span>
@@ -963,7 +969,7 @@
                     <span>Staging Ledger: Rapid-Fire Review</span>
                     <span id="stagingCountBadge" class="px-2 py-0.5 text-xs rounded-full bg-indigo-100 text-indigo-800 font-mono-num">0 items</span>
                   </h3>
-                  <p class="text-xs text-slate-500 mt-0.5">Review and tweak Accounts, Goal/Group assignments, or use <strong>±</strong> to flip refunds/reimbursements to negative (<span class="text-emerald-600 font-bold">-$</span>) so they offset expenses instead of counting as income.</p>
+                  <p class="text-xs text-slate-500 mt-0.5">Review and tweak Accounts, Goal/Group assignments, or use <strong>±</strong> to flip refunds/reimbursements to negative (<span class="text-emerald-600 font-bold">-$</span>) so they offset expenses instead of counting as income. <button type="button" onclick="openSignGuideModal()" class="ml-1 text-indigo-600 hover:text-indigo-800 font-bold underline">? When to flip sign</button></p>
                 </div>
                 <div class="flex items-center gap-2 shrink-0">
                   <button onclick="clearPendingImports()" class="px-3 py-2 border border-slate-300 hover:bg-slate-100 text-slate-600 font-semibold rounded-lg text-xs transition">Clear Staging</button>
@@ -989,26 +995,50 @@
             </div>
         </div>
       </div>
+
+      <!-- Import & Architecture Guides (Moved from Admin for Balanced Workflow) -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="bg-indigo-900 rounded-xl p-5 shadow-sm text-indigo-50 flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between">
+            <div class="space-y-1">
+                <h3 class="text-sm font-bold text-white">Weekly AI Sync &amp; Monthly Actuals Guide</h3>
+                <p class="text-xs text-indigo-200 leading-snug">3 workflows for keeping your ledger current: Desktop Ask Gemini tabs, Mobile Screenshots, or Raw Bank CSVs.</p>
+            </div>
+            <button onclick="openImportGuideModal()" class="bg-white text-indigo-900 hover:bg-indigo-50 font-bold py-2 px-4 rounded-lg text-xs shadow transition shrink-0">View Sync Guide</button>
+        </div>
+        <div class="bg-slate-900 rounded-xl p-5 shadow-sm text-slate-50 flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between">
+            <div class="space-y-1">
+                <h3 class="text-sm font-bold text-white">Zero-to-One: AI Data Prep &amp; Architecture</h3>
+                <p class="text-xs text-slate-300 leading-snug">Starting fresh? Let AI analyze your raw bank CSVs to design bespoke Accounts, Groups, and Categories.</p>
+            </div>
+            <button onclick="openAiPrepGuideModal()" class="bg-white text-slate-900 hover:bg-slate-50 font-bold py-2 px-4 rounded-lg text-xs shadow transition shrink-0">View AI Prep</button>
+        </div>
+      </div>
+
+        <!-- Persisted Recently Deleted Collapsible Card (FIFO 25 items / 100 KB max) -->
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+            <div id="collapseHeader-admin-recently-deleted" onclick="toggleCollapsibleSection('admin-recently-deleted')" aria-expanded="false" class="px-5 py-3.5 flex items-center justify-between flex-wrap gap-3 cursor-pointer hover:bg-slate-50/70 transition select-none">
+                <div class="flex items-center gap-2.5 flex-wrap">
+                    <h3 class="text-sm font-bold text-slate-900">🗑 Recently Deleted <span id="recentlyDeletedCountBadge" class="text-xs text-slate-400 font-semibold font-mono-num ml-1">(0)</span></h3>
+                    <span id="recentlyDeletedSizePill" class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-mono-num font-bold">0.0 KB / 100 KB</span>
+                    <span class="text-[11px] text-slate-400 hidden sm:inline">Persisted in backups • FIFO cap: 25 items</span>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <button id="emptyTrashBtn" type="button" onclick="event.stopPropagation(); emptyRecentlyDeleted()" disabled class="px-2.5 py-1.5 border border-rose-200 bg-rose-50 hover:bg-rose-100 disabled:opacity-40 disabled:cursor-not-allowed text-rose-700 rounded text-[11px] font-bold transition">Empty Trash</button>
+                    <button type="button" onclick="event.stopPropagation(); toggleCollapsibleSection('admin-recently-deleted')" class="w-7 h-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 flex items-center justify-center text-sm font-bold transition" title="Expand or collapse Recently Deleted" aria-label="Toggle Recently Deleted">
+                        <span id="collapseChevron-admin-recently-deleted">▸</span>
+                    </button>
+                </div>
+            </div>
+            <div id="collapseBody-admin-recently-deleted" class="hidden px-5 pb-5 pt-3 border-t border-slate-100 space-y-2">
+                <p class="text-[11px] text-slate-500">Stores self-contained relational restore bundles (including parent links &amp; budget rules) for deleted Groups, Categories, Budget Rules, Accounts, Todos, and Ignored Transactions. Never auto-wiped on backup export.</p>
+                <div id="recentlyDeletedList" class="divide-y divide-slate-100 border border-slate-200 rounded-lg bg-slate-50/40 max-h-72 overflow-y-auto"></div>
+            </div>
+        </div>
+
     </section>
 
     <!-- TAB 7: ADMIN & BACKUP -->
     <section id="tab-admin" class="hidden space-y-6">
-      <div class="bg-indigo-900 rounded-xl p-6 shadow-sm text-indigo-50 flex flex-col md:flex-row gap-6 items-center justify-between">
-          <div class="space-y-2">
-              <h2 class="text-lg font-bold text-white">Weekly AI Sync &amp; Monthly Actuals Guide</h2>
-              <p class="text-sm text-indigo-200">Learn the 3 workflows for keeping your ledger current: Desktop "Ask Gemini" tabs, Mobile Screenshots, or Raw Bank CSVs.</p>
-          </div>
-          <button onclick="openImportGuideModal()" class="bg-white text-indigo-900 hover:bg-indigo-50 font-bold py-2.5 px-6 rounded-lg text-sm shadow transition shrink-0">View Import &amp; Sync Guide</button>
-      </div>
-
-      <div class="bg-slate-900 rounded-xl p-6 shadow-sm text-slate-50 flex flex-col md:flex-row gap-6 items-center justify-between mt-6">
-          <div class="space-y-2">
-              <h2 class="text-lg font-bold text-white">Zero-to-One: AI Data Prep &amp; Architecture</h2>
-              <p class="text-sm text-slate-300">Starting fresh? Let AI analyze your raw bank CSVs to automatically build your bespoke Accounts, Groups, and Categories.</p>
-          </div>
-          <button onclick="openAiPrepGuideModal()" class="bg-white text-slate-900 hover:bg-slate-50 font-bold py-2.5 px-6 rounded-lg text-sm shadow transition shrink-0">View AI Prep Guide</button>
-      </div>
-
       <div class="bg-white rounded-xl border border-slate-200 p-6 shadow-sm space-y-6">
         <div class="border-b border-slate-100 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
@@ -1021,7 +1051,7 @@
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
                 <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">App Version</div>
-                <div id="diagAppVersion" class="text-sm font-extrabold font-mono-num text-slate-900 mt-1">v6.1.7</div>
+                <div id="diagAppVersion" class="text-sm font-extrabold font-mono-num text-slate-900 mt-1">v6.1.8</div>
             </div>
             <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
                 <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Environment</div>
@@ -1099,27 +1129,6 @@
                         🔍 Scan Backup for Recoverable Items
                     </button>
                 </div>
-            </div>
-        </div>
-
-        <!-- Persisted Recently Deleted Collapsible Card (FIFO 25 items / 100 KB max) -->
-        <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-            <div id="collapseHeader-admin-recently-deleted" onclick="toggleCollapsibleSection('admin-recently-deleted')" aria-expanded="false" class="px-5 py-3.5 flex items-center justify-between flex-wrap gap-3 cursor-pointer hover:bg-slate-50/70 transition select-none">
-                <div class="flex items-center gap-2.5 flex-wrap">
-                    <h3 class="text-sm font-bold text-slate-900">🗑 Recently Deleted <span id="recentlyDeletedCountBadge" class="text-xs text-slate-400 font-semibold font-mono-num ml-1">(0)</span></h3>
-                    <span id="recentlyDeletedSizePill" class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-mono-num font-bold">0.0 KB / 100 KB</span>
-                    <span class="text-[11px] text-slate-400 hidden sm:inline">Persisted in backups • FIFO cap: 25 items</span>
-                </div>
-                <div class="flex items-center gap-2 shrink-0">
-                    <button id="emptyTrashBtn" type="button" onclick="event.stopPropagation(); emptyRecentlyDeleted()" disabled class="px-2.5 py-1.5 border border-rose-200 bg-rose-50 hover:bg-rose-100 disabled:opacity-40 disabled:cursor-not-allowed text-rose-700 rounded text-[11px] font-bold transition">Empty Trash</button>
-                    <button type="button" onclick="event.stopPropagation(); toggleCollapsibleSection('admin-recently-deleted')" class="w-7 h-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 flex items-center justify-center text-sm font-bold transition" title="Expand or collapse Recently Deleted" aria-label="Toggle Recently Deleted">
-                        <span id="collapseChevron-admin-recently-deleted">▸</span>
-                    </button>
-                </div>
-            </div>
-            <div id="collapseBody-admin-recently-deleted" class="hidden px-5 pb-5 pt-3 border-t border-slate-100 space-y-2">
-                <p class="text-[11px] text-slate-500">Stores self-contained relational restore bundles (including parent links &amp; budget rules) for deleted Groups, Categories, Budget Rules, Accounts, Todos, and Ignored Transactions. Never auto-wiped on backup export.</p>
-                <div id="recentlyDeletedList" class="divide-y divide-slate-100 border border-slate-200 rounded-lg bg-slate-50/40 max-h-72 overflow-y-auto"></div>
             </div>
         </div>
 
@@ -1205,11 +1214,11 @@
           <h4 class="font-bold text-indigo-700 text-base">Method 1: Weekly AI Sync on Desktop (Chrome "Ask Gemini" Side Panel)</h4>
           <p class="text-slate-600">Keep your budget current weekly without downloading CSV files:</p>
           <ul class="list-decimal pl-5 text-slate-600 space-y-1.5">
-              <li>Go to the <strong>📥 Data Importer</strong> tab and click <strong>📋 Copy Weekly AI Sync Packet to Clipboard</strong>.</li>
+              <li>Go to the <strong>📥 Data Imports &amp; Audits</strong> tab and click <strong>📋 Copy Weekly AI Sync Packet to Clipboard</strong>.</li>
               <li>Log into your bank/card accounts in Chrome tabs and open each account's <em>Recent Activity</em> view.</li>
               <li>Click <strong>Ask Gemini</strong> in Chrome (you can even click <strong>Add tabs / @</strong> to share up to 5–10 open account tabs at once) and paste the Sync Packet.</li>
               <li>Gemini will skip pending items, stop at your last 5 recorded cutoff transactions per account, format refunds as negative (<code class="font-mono-num">-Amount</code>), and return a JSON array.</li>
-              <li>Paste one or multiple JSON arrays into <strong>Step 2 (Stage &amp; Accumulate)</strong> on the Data Importer tab, review/tweak any Goal assignments in the <strong>Rapid-Fire Review</strong> table, and click <strong>✓ Save All to Ledger</strong>.</li>
+              <li>Paste one or multiple JSON arrays into <strong>Step 2 (Stage &amp; Accumulate)</strong> on the Data Imports &amp; Audits tab, review/tweak any Goal assignments in the <strong>Rapid-Fire Review</strong> table, and click <strong>✓ Save All to Ledger</strong>.</li>
           </ul>
       </div>
 
@@ -1217,7 +1226,7 @@
           <h4 class="font-bold text-emerald-700 text-base">Method 2: Weekly AI Sync on Mobile Phone (Screenshots Workflow)</h4>
           <p class="text-slate-600">Ideal when using banking apps on a phone where browser extensions aren't available:</p>
           <ul class="list-decimal pl-5 text-slate-600 space-y-1.5">
-              <li>In KTBudget on your phone, tap <strong>📋 Copy Weekly AI Sync Packet to Clipboard</strong> on the Data Importer tab.</li>
+              <li>In KTBudget on your phone, tap <strong>📋 Copy Weekly AI Sync Packet to Clipboard</strong> on the Data Imports &amp; Audits tab.</li>
               <li>Open your banking or Venmo/PayPal app and take 1–2 screenshots of your recent posted activity.</li>
               <li>Open the <strong>Gemini mobile app</strong>, attach the screenshots, paste the Sync Packet, and copy the resulting JSON array back into KTBudget's <strong>Stage AI JSON Output</strong> box.</li>
           </ul>
@@ -1225,7 +1234,7 @@
 
       <div class="border-t border-slate-200 pt-5 space-y-3">
           <h4 class="font-bold text-slate-800 text-base">Method 3: Native Bank CSV Drag &amp; Drop (Fallback)</h4>
-          <p class="text-slate-600">Expand the <strong>📁 Upload a Raw Bank CSV File</strong> section on the Data Importer tab and drop any bank CSV file. The engine will auto-match known merchants using your live ledger and saved Merchant Rules.</p>
+          <p class="text-slate-600">Expand the <strong>📁 Upload a Raw Bank CSV File</strong> section on the Data Imports &amp; Audits tab and drop any bank CSV file. The engine will auto-match known merchants using your live ledger and saved Merchant Rules.</p>
       </div>
 
       <div class="pt-4 text-right border-t border-slate-200">
@@ -1296,7 +1305,7 @@
         </div>
       </div>
 
-      <div class="space-y-2.5">
+      <div id="classGuideGoalsSection" class="space-y-2.5">
         <h4 class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">2. The 3 Goal Tracking Modes (For <code class="font-mono-num">Class = Expense</code>, <code class="font-mono-num">Goal = Yes</code>)</h4>
         <div class="space-y-2">
           <div class="border border-slate-200 rounded-lg p-3 bg-white">
@@ -1535,7 +1544,10 @@
           <input id="newTxnMerchant" type="text" placeholder="Merchant name..." class="w-full border rounded px-3 py-2" />
       </div>
       <div class="space-y-1">
-          <label id="newTxnAmountLabel" class="text-[10px] text-slate-500 font-bold uppercase">Amount ($)</label>
+          <div class="flex items-center justify-between gap-2">
+              <label id="newTxnAmountLabel" class="text-[10px] text-slate-500 font-bold uppercase">Amount ($)</label>
+              <button type="button" onclick="openSignGuideModal()" class="text-[10px] text-indigo-600 hover:text-indigo-800 font-bold underline">? When to flip sign</button>
+          </div>
           <input id="newTxnAmount" type="number" step="0.01" placeholder="Amount ($)..." oninput="handleTxnAmountInput()" class="w-full border rounded px-3 py-2 font-mono-num" />
       </div>
       <div id="txnTaxWithheldBox" class="hidden bg-sky-50/70 border border-sky-200 rounded-lg p-3 space-y-2">
@@ -1658,7 +1670,10 @@
   <!-- Account Modal -->
   <div id="accountModal" class="fixed inset-0 bg-slate-900/60 hidden items-center justify-center p-4 z-50">
     <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 text-xs">
-      <h3 id="accountModalTitle" class="text-base font-bold">Add New Account</h3>
+      <div class="flex items-center justify-between gap-2">
+        <h3 id="accountModalTitle" class="text-base font-bold">Add New Account</h3>
+        <button type="button" onclick="openAccountsGuideModal()" class="text-[10px] text-indigo-600 hover:text-indigo-800 font-bold underline">? Fields &amp; Balance Guide</button>
+      </div>
       <input id="newAccName" type="text" placeholder="Account Name (e.g. Chase Visa)" class="w-full border rounded px-3 py-2" />
       <select id="newAccType" class="w-full border rounded px-3 py-2">
         <option value="" disabled selected>Select Account Type...</option>
@@ -1879,37 +1894,180 @@
       <div class="space-y-3">
         <div class="border border-sky-200 bg-sky-50/50 rounded-xl p-4 space-y-2">
           <div class="flex items-center justify-between gap-2">
-            <h4 class="font-extrabold text-sky-950 text-xs">Path A — Tax Already Taken Out (W-2, Pension, Social Security)</h4>
+            <h4 class="font-extrabold text-sky-950 text-xs">Path A — Tax Already Taken Out (W-2 Payroll, Pension, Social Security)</h4>
             <span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 text-[9px] font-bold uppercase">Pre-Withheld</span>
           </div>
           <p class="text-[11px] text-slate-700 leading-relaxed">
-            <strong>Where:</strong> Go to <strong>Groups &amp; Categories</strong> &rarr; edit your Income category and choose <strong>Path A - Fixed $</strong> or <strong>Path A - Estimated %</strong> under <strong>Default Tax Withheld</strong> (leave untaxed categories on <strong>Path B - None taken</strong>), or enter <strong>Tax Withheld ($)</strong> directly on the transaction.
+            <strong>Demo Example:</strong> <em>Spouse A W-2 Payroll</em> ($5,925 net deposit + $1,575 withheld) and <em>Spouse B W-2 Payroll</em> ($2,460 net + $540 withheld).
+          </p>
+          <p class="text-[11px] text-slate-700 leading-relaxed">
+            <strong>Where:</strong> Go to <strong>🗄️ Budget Database &rarr; Categories &amp; Mapping</strong> &rarr; edit your Income category and choose <strong>Path A - Fixed $</strong> or <strong>Path A - Estimated %</strong> under <strong>Default Tax Withheld</strong> (leave untaxed categories on <strong>Path B - None taken</strong>), or enter <strong>Tax Withheld ($)</strong> directly on the transaction.
           </p>
           <p class="text-[11px] text-sky-900/90 leading-relaxed">
-            <strong>Budget Rule:</strong> <em>None needed</em> — the payer already withheld the cash before it hit your bank.
+            <strong>Budget Rule:</strong> <em>None needed</em> — the employer/custodian already withheld the tax before your net paycheck hit checking.
           </p>
         </div>
 
         <div class="border border-indigo-200 bg-indigo-50/50 rounded-xl p-4 space-y-2">
           <div class="flex items-center justify-between gap-2">
-            <h4 class="font-extrabold text-indigo-950 text-xs">Path B — Untaxed Income (1099, Salon LLC, Dividends, Untaxed Distributions)</h4>
+            <h4 class="font-extrabold text-indigo-950 text-xs">Path B — Untaxed Income (Consulting / 1099, Side Business, Dividends, Distributions)</h4>
             <span class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-[9px] font-bold uppercase">Estimated Reserve</span>
           </div>
           <p class="text-[11px] text-slate-700 leading-relaxed">
-            <strong>Where:</strong> Go to <strong>Budget Canvas &amp; Goals</strong> &rarr; create a <strong>% of Income (Estimated Tax Reserve)</strong> rule on an Operating Expense category (e.g., <em>Saved Estimated Tax for Income</em>):
+            <strong>Demo Example:</strong> <em>Consulting / 1099 Revenue</em> ($1,167/mo untaxed) paired with a <strong>25% of Income</strong> rule on <em>Business Estimated Tax Reserve</em> (bound as your Business Direct Tax category in <strong>⚙ Tax Settings</strong>).
+          </p>
+          <p class="text-[11px] text-slate-700 leading-relaxed">
+            <strong>Where:</strong> Go to <strong>Budget Canvas &amp; Goals</strong> &rarr; create a <strong>% of Income (Estimated Tax Reserve)</strong> rule on an Operating Expense category (e.g., <em>Personal Estimated Tax</em> or <em>Business Estimated Tax Reserve</em>):
           </p>
           <ul class="list-disc pl-4 space-y-1 text-[11px] text-slate-700 leading-snug">
-            <li><strong>Single blended rate:</strong> Point <strong>Source Income</strong> to your whole <strong>Income group</strong> (automatically skips any row with <code>Tax Withheld &gt; $0</code>).</li>
-            <li><strong>Different rates per stream:</strong> Pick a specific income category, save, then click <strong>+ Add Income Source</strong> to stack additional sources (e.g., 22% Pension + 20% Bank Dividends) inside the same reserve category. All configured sources appear in <strong>Configured Income Sources &amp; Rules</strong> at the bottom of the modal.</li>
+            <li><strong>Single blended rate:</strong> Point <strong>Source Income</strong> to a whole <strong>Income group</strong> (automatically skips any row with <code>Tax Withheld &gt; $0</code>).</li>
+            <li><strong>Different rates per stream:</strong> Pick a specific income category, save, then click <strong>+ Add Income Source</strong> to stack additional streams (e.g., 25% 1099 Revenue + 20% Bank Dividends) inside the same reserve category.</li>
           </ul>
           <p class="text-[11px] text-indigo-900/90 leading-relaxed">
-            <strong>Behavior:</strong> Group-level sources automatically skip rows with <code>Tax Withheld &gt; $0</code> so you never double-reserve. Category-level sources apply to all net deposits in that category — letting you stack a top-up reserve on partially withheld income (e.g., 7.65% FICA + 14% reserve, or 22% + 2% Roth conversion).
+            <strong>Behavior:</strong> Group-level sources skip rows with <code>Tax Withheld &gt; $0</code> so you never double-reserve. Category-level sources apply to all net deposits in that category—letting you stack a top-up reserve on partially withheld income.
           </p>
         </div>
       </div>
 
       <div class="flex justify-end pt-2 border-t border-slate-100">
         <button onclick="closeWithholdingHelpModal()" class="px-5 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-lg font-bold transition">Got It</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sign-Switching Helper Modal (? When to flip sign) -->
+  <div id="signGuideModal" class="fixed inset-0 bg-slate-900/70 hidden items-center justify-center p-4 z-[76]">
+    <div class="bg-white rounded-2xl max-w-xl w-full p-6 shadow-2xl space-y-4 text-xs max-h-[90vh] overflow-y-auto relative">
+      <div class="flex items-start justify-between border-b border-slate-100 pb-3">
+        <div>
+          <h3 class="text-base font-extrabold text-slate-900">± When Do I Need to Switch the Sign?</h3>
+          <p class="text-[11px] text-slate-500 mt-0.5">Quick cheat sheet for positive (<code class="font-mono-num">+$</code>) vs. negative (<code class="font-mono-num">-$</code>) amounts in KTBudget.</p>
+        </div>
+        <button type="button" onclick="closeSignGuideModal()" class="text-slate-400 hover:text-rose-600 font-bold text-2xl leading-none">&times;</button>
+      </div>
+
+      <div class="bg-amber-50 border border-amber-300 rounded-xl p-3.5 text-[11px] text-amber-950 leading-relaxed">
+        <strong>🔍 Troubleshooting Tip:</strong> If your monthly or YTD totals aren't adding up as expected—especially after <strong>reclassifying</strong> or <strong>editing</strong> a transaction—check the sign first. A refund left positive doubles your spend, and an Income deposit left negative subtracts from your earnings.
+      </div>
+
+      <div class="space-y-2">
+        <h4 class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">Expected Sign by Transaction Type</h4>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div class="border border-slate-200 rounded-lg p-3 bg-white">
+            <div class="font-bold text-rose-700 text-xs">Standard Expenses &rarr; Positive (<code class="font-mono-num">+$</code>)</div>
+            <p class="text-[11px] text-slate-600 mt-0.5">Groceries, bills, dining, and project outlays are positive numbers (e.g., <code>148.20</code>).</p>
+          </div>
+          <div class="border border-emerald-200 rounded-lg p-3 bg-emerald-50/35">
+            <div class="font-bold text-emerald-800 text-xs">Refunds &amp; Peer Splits &rarr; Negative (<code class="font-mono-num">-$</code>)</div>
+            <p class="text-[11px] text-slate-700 mt-0.5">Retail returns (Amazon, Walmart) and Venmo/PayPal reimbursements belong in the <em>original Expense category</em> as negative (e.g., <code>-38.50</code>) so they offset spending.</p>
+          </div>
+          <div class="border border-emerald-200 rounded-lg p-3 bg-white">
+            <div class="font-bold text-emerald-700 text-xs">True Income &rarr; Positive (<code class="font-mono-num">+$</code>)</div>
+            <p class="text-[11px] text-slate-600 mt-0.5">W-2 paychecks, 1099 revenue, pensions, and dividends are positive Net bank deposits (enter custodian taxes in <em>Tax Withheld</em>).</p>
+          </div>
+          <div class="border border-indigo-200 rounded-lg p-3 bg-indigo-50/30">
+            <div class="font-bold text-indigo-900 text-xs">↺ Repayment Goals &rarr; Negative (<code class="font-mono-num">-$</code>)</div>
+            <p class="text-[11px] text-slate-700 mt-0.5">Inflows like <em>Family Loan Payback</em> are logged negative (e.g., <code>-250.00</code>) and automatically count as positive forward progress.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-1.5 text-[11px] text-slate-700">
+        <div class="font-bold text-slate-900">When the System Handles or Guards Signs Automatically</div>
+        <ul class="list-disc pl-4 space-y-1 leading-snug">
+          <li><strong>AI Sync &amp; Bank CSV Imports:</strong> Raw bank exports often show purchases as negative and credits as positive. KTBudget flips bank debits to positive expenses and keeps credits/refunds negative—use <strong>±</strong> in Rapid-Fire Review if a bank formats an income deposit or refund backward.</li>
+          <li><strong>Transfers (<code>4. Transfers</code>):</strong> Credit card payments and savings moves are neutral (excluded from Operating expenses and Income), typically logged positive.</li>
+          <li><strong>Partial Split Protection:</strong> In the Ledger bulk bar, <strong>± Flip Sign</strong> blocks flipping only part of a split group so your Original Total anchor stays penny-balanced.</li>
+        </ul>
+      </div>
+
+      <div class="flex justify-end pt-2 border-t border-slate-100">
+        <button type="button" onclick="closeSignGuideModal()" class="px-5 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-lg font-bold transition">Got It</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Accounts & Balances Guide Modal -->
+  <div id="accountsGuideModal" class="fixed inset-0 bg-slate-900/70 hidden items-center justify-center p-4 z-[76]">
+    <div class="bg-white rounded-2xl max-w-xl w-full p-6 shadow-2xl space-y-4 text-xs max-h-[90vh] overflow-y-auto relative">
+      <div class="flex items-start justify-between border-b border-slate-100 pb-3">
+        <div>
+          <h3 class="text-base font-extrabold text-slate-900">🏦 Accounts, Balances &amp; Default Signs Guide</h3>
+          <p class="text-[11px] text-slate-500 mt-0.5">How Account fields work across KTBudget and Weekly AI Sync.</p>
+        </div>
+        <button type="button" onclick="closeAccountsGuideModal()" class="text-slate-400 hover:text-rose-600 font-bold text-2xl leading-none">&times;</button>
+      </div>
+
+      <div class="space-y-3 text-[11px] text-slate-700 leading-relaxed">
+        <div class="border border-slate-200 rounded-xl p-3.5 bg-slate-50/70 space-y-1">
+          <div class="font-bold text-slate-900 text-xs">1. Account Name &amp; Account Type</div>
+          <p><strong>Account Name</strong> identifies the source in your Ledger, YTD View (By Account), and Weekly AI Sync cutoff anchors (e.g., <em>Primary Checking</em>, <em>Everyday Rewards Visa</em>, <em>PayPal</em>, <em>Side Business Checking</em>).</p>
+          <p><strong>Account Type</strong> (<code>Payment</code>, <code>CCard</code>, <code>Savings</code>, <code>Income</code>, <code>Loan</code>, <code>Tax</code>, <code>Investment</code>) tags the account for quick scanning and helps AI Sync understand what kind of activity to expect.</p>
+        </div>
+
+        <div class="border border-indigo-200 rounded-xl p-3.5 bg-indigo-50/40 space-y-1">
+          <div class="font-bold text-indigo-950 text-xs">2. Account Balance (Optional &amp; Flexible)</div>
+          <p>Account balances can be used to match your purpose—they are <strong>optional</strong> and are not automatically incremented or decremented by transactions. They might be used to represent the <strong>credit limit</strong> of a credit card, a <strong>"last reviewed balance"</strong> for an asset, savings, or checking account, or simply left at <code>$0</code>.</p>
+          <p class="text-[10px] text-indigo-900/80 italic">If you have suggestions for how Account Balances could assist your workflow, please provide feedback to the developer.</p>
+        </div>
+
+        <div class="border border-emerald-200 rounded-xl p-3.5 bg-emerald-50/35 space-y-1">
+          <div class="font-bold text-emerald-950 text-xs">3. Default Transaction Signs When Loading Activity</div>
+          <ul class="list-disc pl-4 space-y-1">
+            <li><strong>Checking / Credit Cards / PayPal:</strong> Everyday purchases load as <strong>positive (<code>+$</code>)</strong> expenses; returns/refunds load as <strong>negative (<code>-$</code>)</strong> in the original Expense category.</li>
+            <li><strong>Paychecks &amp; Side Business Deposits:</strong> Load as <strong>positive (<code>+$</code>)</strong> under an <strong>Income</strong> group (matching your net bank deposit).</li>
+            <li><strong>Credit Card AutoPay &amp; Savings Moves:</strong> Log under <strong>Transfers</strong> so paying a card from checking never double-counts your spending.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+        <button type="button" onclick="closeAccountsGuideModal(); openSignGuideModal();" class="px-3 py-1.5 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 font-bold text-[11px] transition">± View Sign Guide</button>
+        <button type="button" onclick="closeAccountsGuideModal()" class="px-5 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-lg font-bold transition">Got It</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Category Naming & Group Numbering Tips Modal -->
+  <div id="categoryGuideModal" class="fixed inset-0 bg-slate-900/70 hidden items-center justify-center p-4 z-[76]">
+    <div class="bg-white rounded-2xl max-w-xl w-full p-6 shadow-2xl space-y-4 text-xs max-h-[90vh] overflow-y-auto relative">
+      <div class="flex items-start justify-between border-b border-slate-100 pb-3">
+        <div>
+          <h3 class="text-base font-extrabold text-slate-900">🗂 Category Naming &amp; Group Numbering Tips</h3>
+          <p class="text-[11px] text-slate-500 mt-0.5">Simple naming conventions that keep your dropdowns, BvA tables, and AI Sync clean.</p>
+        </div>
+        <button type="button" onclick="closeCategoryGuideModal()" class="text-slate-400 hover:text-rose-600 font-bold text-2xl leading-none">&times;</button>
+      </div>
+
+      <div class="space-y-3 text-[11px] text-slate-700 leading-relaxed">
+        <div class="border border-indigo-200 rounded-xl p-3.5 bg-indigo-50/40 space-y-1.5">
+          <div class="font-bold text-indigo-950 text-xs">1. Why Numbered Groups Work So Well</div>
+          <p>KTBudget sorts Groups alphabetically across <strong>Budget vs Actual</strong>, <strong>Budget Canvas</strong>, and all dropdowns. Prefixing Standard Groups with a number locks your preferred reading order:</p>
+          <div class="grid grid-cols-2 gap-1.5 font-mono-num text-[10px] bg-white border border-indigo-100 rounded-lg p-2.5 text-slate-800">
+            <div><strong>1.</strong> Necessities (Personal)</div>
+            <div><strong>5.</strong> Side Business Income</div>
+            <div><strong>2.</strong> Wants (Personal)</div>
+            <div><strong>6.</strong> Side Business Operating</div>
+            <div><strong>3.</strong> Personal Income</div>
+            <div><strong>7.</strong> Investigate (Holding Pen)</div>
+            <div><strong>4.</strong> Transfers (Neutral)</div>
+            <div class="text-emerald-700"><strong>🎯</strong> Goals (Sorted separately)</div>
+          </div>
+        </div>
+
+        <div class="border border-slate-200 rounded-xl p-3.5 bg-white space-y-1.5">
+          <div class="font-bold text-slate-900 text-xs">2. Clean Category Naming (<code class="font-mono-num">Group :: Category</code>)</div>
+          <ul class="list-disc pl-4 space-y-1">
+            <li><strong>Skip redundant group prefixes:</strong> Because KTBudget always displays <code>Group :: Category</code>, name it <em>Groceries</em> or <em>Utilities &amp; Internet</em> instead of <em>Personal Necessities - Groceries</em>.</li>
+            <li><strong>Keep Income streams distinct:</strong> Separating <em>Spouse A W-2 Payroll</em> (Path A pre-withheld) from <em>Consulting / 1099 Revenue</em> (Path B untaxed) makes Tax Withholding defaults and YTD Tax nudges effortless.</li>
+            <li><strong>Use an <em>Investigate</em> group for mystery charges:</strong> Any non-zero balance in a group containing the word <code>Investigate</code> automatically triggers a live Suggested Action in <strong>✅ Todos</strong> until you recategorize it.</li>
+            <li><strong>Set <code>Budgeted = No</code> for non-budgeted rows:</strong> Transfers and Investigate categories stay out of Budget Canvas by default (toggleable via <em>Show non-budgeted</em>).</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="flex justify-end pt-2 border-t border-slate-100">
+        <button type="button" onclick="closeCategoryGuideModal()" class="px-5 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-lg font-bold transition">Got It</button>
       </div>
     </div>
   </div>
@@ -2026,15 +2184,15 @@
     </div>
   </div>
 
-  <!-- MODULAR SCRIPT ENGINE v6.1.7 (Classic scripts: GitHub Pages + local file:// compatible) -->
-  <script>window.APP_VERSION = '6.1.7'; window.__ktLoadErrors = []; window.__ktModuleStatus = { ok: false, missing: [], expected: 7, loaded: 0 };</script>
-  <script src="js/state-storage.js?v=6.1.7" onerror="window.__ktLoadErrors.push('js/state-storage.js')"></script>
-  <script src="js/ui-core.js?v=6.1.7" onerror="window.__ktLoadErrors.push('js/ui-core.js')"></script>
-  <script src="js/bva-views.js?v=6.1.7" onerror="window.__ktLoadErrors.push('js/bva-views.js')"></script>
-  <script src="js/ledger.js?v=6.1.7" onerror="window.__ktLoadErrors.push('js/ledger.js')"></script>
-  <script src="js/receipt-matcher.js?v=6.1.7" onerror="window.__ktLoadErrors.push('js/receipt-matcher.js')"></script>
-  <script src="js/canvas-structure.js?v=6.1.7" onerror="window.__ktLoadErrors.push('js/canvas-structure.js')"></script>
-  <script src="js/importer.js?v=6.1.7" onerror="window.__ktLoadErrors.push('js/importer.js')"></script>
+  <!-- MODULAR SCRIPT ENGINE v6.1.8 (Classic scripts: GitHub Pages + local file:// compatible) -->
+  <script>window.APP_VERSION = '6.1.8'; window.__ktLoadErrors = []; window.__ktModuleStatus = { ok: false, missing: [], expected: 7, loaded: 0 };</script>
+  <script src="js/state-storage.js?v=6.1.8" onerror="window.__ktLoadErrors.push('js/state-storage.js')"></script>
+  <script src="js/ui-core.js?v=6.1.8" onerror="window.__ktLoadErrors.push('js/ui-core.js')"></script>
+  <script src="js/bva-views.js?v=6.1.8" onerror="window.__ktLoadErrors.push('js/bva-views.js')"></script>
+  <script src="js/ledger.js?v=6.1.8" onerror="window.__ktLoadErrors.push('js/ledger.js')"></script>
+  <script src="js/receipt-matcher.js?v=6.1.8" onerror="window.__ktLoadErrors.push('js/receipt-matcher.js')"></script>
+  <script src="js/canvas-structure.js?v=6.1.8" onerror="window.__ktLoadErrors.push('js/canvas-structure.js')"></script>
+  <script src="js/importer.js?v=6.1.8" onerror="window.__ktLoadErrors.push('js/importer.js')"></script>
   <script>
     (function verifyKtModules() {
       var checks = [

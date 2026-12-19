@@ -1218,6 +1218,8 @@ function setBvaViewMode(mode) {
   document.getElementById('bvaYtdViewContainer').classList.toggle('hidden', !isYtd);
   const secToggle = document.getElementById('bvaCatSectionToggle');
   if (secToggle) secToggle.classList.toggle('hidden', isYtd);
+  const statusTextEl = document.getElementById('bvaStatusText');
+  if (statusTextEl) statusTextEl.classList.toggle('hidden', !isYtd);
 
   document.getElementById('bvaToggleCatBtn').className = !isYtd
     ? 'px-3 py-1.5 rounded-md text-xs font-bold transition bg-white text-indigo-700 shadow-sm'
@@ -1789,8 +1791,7 @@ function renderBudgetTable(autoExpandOnFilter = false) {
     } else if (goalRows.length > 0 && operatingRows.length === 0) {
       expandCollapsibleSection('bva-goals');
     } else if (operatingRows.length > 0 && goalRows.length > 0) {
-      expandCollapsibleSection('bva-operating');
-      expandCollapsibleSection('bva-goals');
+      if (!collapsibleState['bva-goals']) expandCollapsibleSection('bva-operating');
     }
   }
 }

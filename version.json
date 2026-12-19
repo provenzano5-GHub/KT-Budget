@@ -1,19 +1,19 @@
 {
   "app": "KTBudget",
-  "version": "6.1.7",
-  "released": "2026-12-18",
+  "version": "6.1.8",
+  "released": "2026-12-19",
   "storage_key": "ktbudget_data_v2",
   "version_touchpoints": [
     "version.json",
     "index.html"
   ],
-  "notes": "v6.1.7: Interactive In-Memory Demo Sandbox ($140k Couple Jan/Feb Dataset) & Category Modal Cleanup \u2014 (1) Added '\ud83e\uddea Launch Demo Mode' in Admin & Backup with a sticky amber Exit banner: loads a realistic 2-month (Jan & Feb of current year) $140k couple sample dataset in memory without touching localStorage, featuring 7 accounts (Checking, High-Yield Savings, 3 Credit Cards, PayPal, Side Business Checking), W-2 Path A pre-withheld + 1099 Path B untaxed income, ~70% net operating spend, 2 balanced splits, refund, transfers, 3 goal modes, pre-configured Personal/Business Tax Settings, and 1 live Investigate nudge. (2) Removed the legacy 'Counts as Direct / Estimated Tax Payment' callout box from the Category modal (Direct Tax binding lives cleanly in YTD Tax Summary \u2192 \u2699 Tax Settings; backend fallback preserved for older backups).",
+  "notes": "v6.1.8: Contextual Sign/Account/Category/Withholding Helpers, Balanced 'Data Imports & Audits' Tab & Shared-Slot BvA Toggle \u2014 (1) Moved the 'Operating (N) | \ud83c\udfaf Goals (N)' toggle into the BvA Views header (replacing the redundant status count in Category View) and unified Operating/Goals into a single shared display slot so collapsed sections reserve zero space. (2) Added '? When to flip sign' helper modal next to Ledger \u00b1 Flip Sign, Rapid-Fire Review, and Transaction Amount. (3) Added '? Accounts & Balances Guide', '? Goal Tracking Modes', and '? Naming & Numbering Tips' pills in Budget Database; renamed '? Class & Goals Guide' to '? Group & Goal Class Data'; updated '? How to setup withholding' to match the $140k Couple demo data and placed it in Budget Canvas & YTD Tax Summary. (4) Renamed 'Data Importer' to 'Data Imports & Audits' and moved the Import/AI Prep Guides and Recently Deleted card over from Admin & Backup.",
   "files": {
     "version.json": {
       "role": "Release version metadata and codebase manifest (upload on Turn 1 of a new chat to plan edits without guessing files)."
     },
     "index.html": {
-      "role": "HTML shell, header/nav with Budget Database & dedicated Todos tabs, top-bar Undo (N) button, 7 tab layouts (incl. inline Rapid-Fire AI Receipt Matcher on Ledger, Suggested Actions & AI Companion Tips on Todos, Accounts in Budget Database, Tax Settings modal & Tax How-To Guide), window.APP_VERSION=6.1.7, ?v= cache-busting links, and 7-module partial-load verifier."
+      "role": "HTML shell, header/nav with Budget Database & dedicated Todos tabs, top-bar Undo (N) button, 7 tab layouts (incl. inline Rapid-Fire AI Receipt Matcher on Ledger, Suggested Actions & AI Companion Tips on Todos, Accounts in Budget Database, Tax Settings modal & Tax How-To Guide), window.APP_VERSION=6.1.8, ?v= cache-busting links, and 7-module partial-load verifier."
     },
     "styles.css": {
       "role": "Custom CSS typography, scrollbar hiding, drag-over highlight, sort-icon classes, and sticky table header / YTD frozen-column utilities."

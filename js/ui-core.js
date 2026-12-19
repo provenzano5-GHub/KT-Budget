@@ -147,6 +147,36 @@ function closeWithholdingHelpModal() {
     if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
 }
 
+function openSignGuideModal() {
+    const m = document.getElementById('signGuideModal');
+    if (m) { m.classList.remove('hidden'); m.classList.add('flex'); }
+}
+
+function closeSignGuideModal() {
+    const m = document.getElementById('signGuideModal');
+    if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
+}
+
+function openAccountsGuideModal() {
+    const m = document.getElementById('accountsGuideModal');
+    if (m) { m.classList.remove('hidden'); m.classList.add('flex'); }
+}
+
+function closeAccountsGuideModal() {
+    const m = document.getElementById('accountsGuideModal');
+    if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
+}
+
+function openCategoryGuideModal() {
+    const m = document.getElementById('categoryGuideModal');
+    if (m) { m.classList.remove('hidden'); m.classList.add('flex'); }
+}
+
+function closeCategoryGuideModal() {
+    const m = document.getElementById('categoryGuideModal');
+    if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
+}
+
 function calculateWithholdingAmount(mode, value, amount) {
     const normMode = (mode || 'none').toString().trim().toLowerCase();
     const val = parseFloat(value) || 0;
@@ -217,18 +247,22 @@ function applyCollapsibleSectionUI(sectionId) {
   if (sectionId === 'bva-operating' || sectionId === 'bva-goals') {
     const opBtn = document.getElementById('bvaQuickToggle-operating');
     const glBtn = document.getElementById('bvaQuickToggle-goals');
+    const opCard = document.getElementById('bvaOperatingCard');
+    const glCard = document.getElementById('bvaGoalsCard');
     const opOpen = Boolean(collapsibleState['bva-operating']);
     const glOpen = Boolean(collapsibleState['bva-goals']);
+    if (opCard) opCard.classList.toggle('hidden', !opOpen);
+    if (glCard) glCard.classList.toggle('hidden', !glOpen);
     if (opBtn) {
       opBtn.className = opOpen
         ? 'px-2.5 py-1 rounded-md text-xs font-bold transition bg-indigo-600 text-white shadow-sm'
-        : 'px-2.5 py-1 rounded-md text-xs font-bold transition text-slate-600 hover:text-slate-900 hover:bg-slate-100';
+        : 'px-2.5 py-1 rounded-md text-xs font-bold transition text-slate-600 hover:text-slate-900 hover:bg-white/70';
       opBtn.setAttribute('aria-pressed', opOpen ? 'true' : 'false');
     }
     if (glBtn) {
       glBtn.className = glOpen
         ? 'px-2.5 py-1 rounded-md text-xs font-bold transition bg-emerald-600 text-white shadow-sm'
-        : 'px-2.5 py-1 rounded-md text-xs font-bold transition text-slate-600 hover:text-emerald-900 hover:bg-emerald-50';
+        : 'px-2.5 py-1 rounded-md text-xs font-bold transition text-slate-600 hover:text-emerald-900 hover:bg-white/70';
       glBtn.setAttribute('aria-pressed', glOpen ? 'true' : 'false');
     }
   }

@@ -565,9 +565,15 @@ function renderStructure() {
     }).join('');
 }
 
-function openClassGuideModal() {
-    document.getElementById('classGuideModal').classList.remove('hidden');
-    document.getElementById('classGuideModal').classList.add('flex');
+function openClassGuideModal(focusSection = '') {
+    const m = document.getElementById('classGuideModal');
+    if (!m) return;
+    m.classList.remove('hidden');
+    m.classList.add('flex');
+    if (focusSection === 'goals') {
+        const gSec = document.getElementById('classGuideGoalsSection');
+        if (gSec) setTimeout(() => gSec.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+    }
 }
 function closeClassGuideModal() {
     document.getElementById('classGuideModal').classList.add('hidden');
