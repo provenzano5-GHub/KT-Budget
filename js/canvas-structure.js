@@ -205,6 +205,11 @@ function renderBudgetAndGoalSetup() {
   const goalCountEl = document.getElementById('count-canvas-goals');
   if (goalCountEl) goalCountEl.textContent = `(${goalGrps.length} grp${goalGrps.length === 1 ? '' : 's'} · ${goalCatCount} cat${goalCatCount === 1 ? '' : 's'})`;
 
+  const qStdEl = document.getElementById('canvasQuickStdCount');
+  const qGoalEl = document.getElementById('canvasQuickGoalCount');
+  if (qStdEl) qStdEl.textContent = `(${stdGrps.length})`;
+  if (qGoalEl) qGoalEl.textContent = `(${goalGrps.length})`;
+
   document.getElementById('budgetSetupTableBody').innerHTML = renderUnifiedCanvasRows(false);
   document.getElementById('goalsSetupTableBody').innerHTML = renderUnifiedCanvasRows(true);
 }

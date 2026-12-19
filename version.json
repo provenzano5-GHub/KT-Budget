@@ -1,19 +1,19 @@
 {
   "app": "KTBudget",
-  "version": "6.1.8",
+  "version": "6.1.9",
   "released": "2026-12-19",
   "storage_key": "ktbudget_data_v2",
   "version_touchpoints": [
     "version.json",
     "index.html"
   ],
-  "notes": "v6.1.8: Contextual Sign/Account/Category/Withholding Helpers, Balanced 'Data Imports & Audits' Tab & Shared-Slot BvA Toggle \u2014 (1) Moved the 'Operating (N) | \ud83c\udfaf Goals (N)' toggle into the BvA Views header (replacing the redundant status count in Category View) and unified Operating/Goals into a single shared display slot so collapsed sections reserve zero space. (2) Added '? When to flip sign' helper modal next to Ledger \u00b1 Flip Sign, Rapid-Fire Review, and Transaction Amount. (3) Added '? Accounts & Balances Guide', '? Goal Tracking Modes', and '? Naming & Numbering Tips' pills in Budget Database; renamed '? Class & Goals Guide' to '? Group & Goal Class Data'; updated '? How to setup withholding' to match the $140k Couple demo data and placed it in Budget Canvas & YTD Tax Summary. (4) Renamed 'Data Importer' to 'Data Imports & Audits' and moved the Import/AI Prep Guides and Recently Deleted card over from Admin & Backup.",
+  "notes": "v6.1.9: BvA Goals Search Fix, Budget Canvas Shared-Slot Toggle & Budget Database Pill Alignment \u2014 (1) Fixed BvA Search focus/typing so searching while Goals is active stays in Goals instead of snapping back to Operating (still defaults to Operating if neither is open). (2) Added a BvA-style 'Operating (N) | \ud83c\udfaf Goals (N)' shared-slot toggle to Budget Canvas & Goals with Operating Budget Canvas expanded by default. (3) Standardized all Budget Database header pills to uniform h-8 proportional sizing and moved both Sort pills to the left-most position.",
   "files": {
     "version.json": {
       "role": "Release version metadata and codebase manifest (upload on Turn 1 of a new chat to plan edits without guessing files)."
     },
     "index.html": {
-      "role": "HTML shell, header/nav with Budget Database & dedicated Todos tabs, top-bar Undo (N) button, 7 tab layouts (incl. inline Rapid-Fire AI Receipt Matcher on Ledger, Suggested Actions & AI Companion Tips on Todos, Accounts in Budget Database, Tax Settings modal & Tax How-To Guide), window.APP_VERSION=6.1.8, ?v= cache-busting links, and 7-module partial-load verifier."
+      "role": "HTML shell, header/nav with Budget Database & dedicated Todos tabs, top-bar Undo (N) button, 7 tab layouts (incl. inline Rapid-Fire AI Receipt Matcher on Ledger, Suggested Actions & AI Companion Tips on Todos, Accounts in Budget Database, Tax Settings modal & Tax How-To Guide), window.APP_VERSION=6.1.9, ?v= cache-busting links, and 7-module partial-load verifier."
     },
     "styles.css": {
       "role": "Custom CSS typography, scrollbar hiding, drag-over highlight, sort-icon classes, and sticky table header / YTD frozen-column utilities."

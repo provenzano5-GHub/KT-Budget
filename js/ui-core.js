@@ -221,7 +221,7 @@ const COLLAPSIBLE_DEFAULTS = {
   'bva-tax': false,
   'bva-operating': false,
   'bva-goals': false,
-  'canvas-std': false,
+  'canvas-std': true,
   'canvas-goals': false,
   'struct-accounts': false,
   'struct-std-groups': false,
@@ -266,6 +266,29 @@ function applyCollapsibleSectionUI(sectionId) {
       glBtn.setAttribute('aria-pressed', glOpen ? 'true' : 'false');
     }
   }
+
+  if (sectionId === 'canvas-std' || sectionId === 'canvas-goals') {
+    const stdBtn = document.getElementById('canvasQuickToggle-std');
+    const glBtn = document.getElementById('canvasQuickToggle-goals');
+    const stdCard = document.getElementById('canvasStdCard');
+    const glCard = document.getElementById('canvasGoalsCard');
+    const stdOpen = Boolean(collapsibleState['canvas-std']);
+    const glOpen = Boolean(collapsibleState['canvas-goals']);
+    if (stdCard) stdCard.classList.toggle('hidden', !stdOpen);
+    if (glCard) glCard.classList.toggle('hidden', !glOpen);
+    if (stdBtn) {
+      stdBtn.className = stdOpen
+        ? 'px-2.5 py-1 rounded-md text-xs font-bold transition bg-indigo-600 text-white shadow-sm'
+        : 'px-2.5 py-1 rounded-md text-xs font-bold transition text-slate-600 hover:text-slate-900 hover:bg-white/70';
+      stdBtn.setAttribute('aria-pressed', stdOpen ? 'true' : 'false');
+    }
+    if (glBtn) {
+      glBtn.className = glOpen
+        ? 'px-2.5 py-1 rounded-md text-xs font-bold transition bg-emerald-600 text-white shadow-sm'
+        : 'px-2.5 py-1 rounded-md text-xs font-bold transition text-slate-600 hover:text-emerald-900 hover:bg-white/70';
+      glBtn.setAttribute('aria-pressed', glOpen ? 'true' : 'false');
+    }
+  }
 }
 
 function applyAllCollapsibleSections() {
@@ -274,7 +297,8 @@ function applyAllCollapsibleSections() {
 
 const ACCORDION_GROUPS = [
   ['struct-accounts', 'struct-std-groups', 'struct-goal-groups', 'struct-categories'],
-  ['bva-tax', 'bva-operating', 'bva-goals']
+  ['bva-tax', 'bva-operating', 'bva-goals'],
+  ['canvas-std', 'canvas-goals']
 ];
 
 function collapseAccordionSiblings(sectionId) {

@@ -1260,6 +1260,13 @@ function syncBvaFilterDropdowns() {
   if (impSel) impSel.value = bvaState.impact;
 }
 
+function handleBvaSearchFocus() {
+  if (bvaState.viewMode !== 'category') return;
+  if (!collapsibleState['bva-operating'] && !collapsibleState['bva-goals']) {
+    expandCollapsibleSection('bva-operating');
+  }
+}
+
 function updateBvaFilters() {
   bvaState.search = (document.getElementById('bvaFilterSearch').value || '').toLowerCase().trim();
   bvaState.account = document.getElementById('bvaFilterAccount').value;
@@ -1784,14 +1791,19 @@ function renderBudgetTable(autoExpandOnFilter = false) {
     statusEl.textContent = `(${operatingRows.length} op · ${goalRows.length} goal${goalRows.length === 1 ? '' : 's'})`;
   }
 
-  // Targeted-filter auto-expand rule
+  // Targeted-filter auto-expand rule (preserves active Goals/Operating toggle while typing in Search)
   if (autoExpandOnFilter) {
-    if (operatingRows.length > 0 && goalRows.length === 0) {
-      expandCollapsibleSection('bva-operating');
-    } else if (goalRows.length > 0 && operatingRows.length === 0) {
-      expandCollapsibleSection('bva-goals');
-    } else if (operatingRows.length > 0 && goalRows.length > 0) {
-      if (!collapsibleState['bva-goals']) expandCollapsibleSection('bva-operating');
+    const activeEl = document.activeElement;
+    const isTypingSearch = Boolean(activeEl && activeEl.id === 'bvaFilterSearch');
+    if (!collapsibleState['bva-operating'] && !collapsibleState['bva-goals']) {
+      if (operatingRows.length > 0) expandCollapsibleSection('bva-operating');
+      else if (goalRows.length > 0) expandCollapsibleSection('bva-goals');
+    } else if (!isTypingSearch) {
+      if (operatingRows.length > 0 && goalRows.length === 0) {
+        expandCollapsibleSection('bva-operating');
+      } else if (goalRows.length > 0 && operatingRows.length === 0) {
+        expandCollapsibleSection('bva-goals');
+      }
     }
   }
 }

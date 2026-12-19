@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=6.1.8" />
+  <link rel="stylesheet" href="styles.css?v=6.1.9" />
 </head>
 <body class="min-h-screen flex flex-col">
 
@@ -27,7 +27,7 @@
           <div class="flex items-center gap-2.5 flex-wrap">
             <h1 class="text-xl font-extrabold tracking-tight text-white">KTBudget 5.0</h1>
             <span id="appVersionBadge" class="px-2.5 py-0.5 text-[11px] font-semibold rounded-full bg-indigo-950/90 text-indigo-300 border border-indigo-700/60">
-              Unified Relational Engine • v6.1.8
+              Unified Relational Engine • v6.1.9
             </span>
             <span id="localSandboxBadge" class="hidden px-2.5 py-0.5 text-[11px] font-extrabold rounded-full bg-amber-400 text-slate-950 border border-amber-300 shadow-sm" title="Running locally — browser storage here is separate from GitHub Pages">
               🧪 LOCAL SANDBOX
@@ -400,7 +400,7 @@
           </div>
         </div>
         <div id="bvaFilterBar" class="px-5 py-3 bg-slate-50/80 flex flex-wrap gap-3 items-center">
-          <input type="text" id="bvaFilterSearch" placeholder="Search category, group, or account..." class="border border-slate-300 rounded px-3 py-1.5 text-xs flex-1 min-w-[180px] shadow-sm bg-white" onfocus="expandCollapsibleSection('bva-operating')" oninput="updateBvaFilters()" />
+          <input type="text" id="bvaFilterSearch" placeholder="Search category, group, or account..." class="border border-slate-300 rounded px-3 py-1.5 text-xs flex-1 min-w-[180px] shadow-sm bg-white" onfocus="handleBvaSearchFocus()" oninput="updateBvaFilters()" />
           <select id="bvaFilterAccount" class="border border-slate-300 rounded px-3 py-1.5 text-xs shadow-sm bg-white" onchange="updateBvaFilters()">
             <option value="">All Accounts</option>
           </select>
@@ -626,29 +626,45 @@
       </div>
     </section>
 
-    <!-- TAB 3: BUDGET CANVAS & GOALS (SEPARATE COLLAPSIBLE LISTINGS, ALPHA-SORTED) -->
+    <!-- TAB 3: BUDGET CANVAS & GOALS (SHARED-SLOT BVA-STYLE TOGGLE, OPERATING DEFAULT OPEN) -->
     <section id="tab-canvas" class="hidden space-y-5">
-      <!-- Top Card: Standard Budgets & Categories (Goal = No, Default Collapsed) -->
-      <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <div id="collapseHeader-canvas-std" onclick="toggleCollapsibleSection('canvas-std')" aria-expanded="false" class="px-5 py-4 flex items-center justify-between flex-wrap gap-3 cursor-pointer hover:bg-slate-50/70 transition select-none">
+      <!-- Top Switcher Bar (Matches BvA Operating | Goals Toggle) -->
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <div class="flex items-center gap-2.5 flex-wrap">
+            <h2 class="text-sm font-extrabold uppercase tracking-wider text-slate-800">Budget Canvas &amp; Goals</h2>
+            <div id="canvasSectionToggle" class="inline-flex rounded-lg border border-slate-300 p-0.5 bg-slate-100 shadow-sm shrink-0" role="group" aria-label="Switch between Operating Budget Canvas and Goals">
+              <button id="canvasQuickToggle-std" type="button" onclick="toggleCollapsibleSection('canvas-std')" aria-pressed="true" class="px-2.5 py-1 rounded-md text-xs font-bold transition bg-indigo-600 text-white shadow-sm">Operating <span id="canvasQuickStdCount" class="font-mono-num text-[10px] opacity-80">(0)</span></button>
+              <button id="canvasQuickToggle-goals" type="button" onclick="toggleCollapsibleSection('canvas-goals')" aria-pressed="false" class="px-2.5 py-1 rounded-md text-xs font-bold transition text-slate-600 hover:text-emerald-900 hover:bg-white/70">🎯 Goals <span id="canvasQuickGoalCount" class="font-mono-num text-[10px] opacity-80">(0)</span></button>
+            </div>
+          </div>
+          <p class="text-[11px] text-slate-400 mt-0.5">Configure ongoing monthly, annual, target-month, or cumulative target rules for Operating Groups &amp; Goals.</p>
+        </div>
+        <div class="flex items-center gap-2 shrink-0 flex-wrap">
+          <button type="button" onclick="openWithholdingHelpModal()" class="h-8 inline-flex items-center px-3 border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-800 rounded-lg text-xs font-semibold transition whitespace-nowrap" title="How to setup Tax Withholding vs. Estimated Tax Reserves">? How to setup withholding</button>
+        </div>
+      </div>
+
+      <!-- Shared Slot Card 1: Standard Budgets & Categories (Goal = No, Default Expanded) -->
+      <div id="canvasStdCard" class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div id="collapseHeader-canvas-std" onclick="toggleCollapsibleSection('canvas-std')" aria-expanded="true" class="px-5 py-4 flex items-center justify-between flex-wrap gap-3 cursor-pointer hover:bg-slate-50/70 transition select-none">
             <div>
-              <h2 class="text-base font-bold text-slate-900">Budget Canvas <span id="count-canvas-std" class="text-xs text-slate-400 font-semibold font-mono-num ml-1">(0 grps · 0 cats)</span></h2>
+              <h2 class="text-base font-bold text-slate-900">Operating Budget Canvas <span id="count-canvas-std" class="text-xs text-slate-400 font-semibold font-mono-num ml-1">(0 grps · 0 cats)</span></h2>
               <p class="text-xs text-slate-400 mt-0.5">Manage ongoing monthly, annual, or target-month spending limits for standard budget Groups (alpha-sorted parent rows) and their Categories (child rows).</p>
             </div>
             <div class="flex items-center gap-2 shrink-0 flex-wrap">
-              <label id="canvasNonBudgetedToggleWrap" onclick="event.stopPropagation()" class="hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600 cursor-pointer select-none">
+              <label id="canvasNonBudgetedToggleWrap" onclick="event.stopPropagation()" class="hidden h-8 inline-flex items-center gap-1.5 px-3 rounded-lg border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 cursor-pointer select-none">
                 <input id="canvasShowNonBudgetedChk" type="checkbox" onchange="toggleShowNonBudgetedCanvas(this.checked)" class="rounded border-slate-300 text-indigo-600 cursor-pointer" />
                 <span id="canvasNonBudgetedLabel">Show non-budgeted (0)</span>
               </label>
-              <button type="button" onclick="event.stopPropagation(); openWithholdingHelpModal()" class="px-2.5 py-1.5 border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-800 rounded-lg text-[11px] font-bold transition" title="How to setup Tax Withholding vs. Estimated Tax Reserves">? How to setup withholding</button>
-              <button onclick="event.stopPropagation(); openGroupModal(-1, 'No')" class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold px-3 py-2 rounded-lg transition">+ New Group</button>
-              <button onclick="event.stopPropagation(); openBudgetModal(-1, false)" class="bg-[#6c5ce7] hover:bg-[#5b4bc4] text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition">+ Add/Set Budget Target</button>
-              <button type="button" onclick="event.stopPropagation(); toggleCollapsibleSection('canvas-std')" class="w-7 h-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 flex items-center justify-center text-sm font-bold transition" title="Expand or collapse Budget Canvas" aria-label="Toggle Budget Canvas">
-                <span id="collapseChevron-canvas-std">▸</span>
+              <button onclick="event.stopPropagation(); openGroupModal(-1, 'No')" class="h-8 inline-flex items-center bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold px-3 rounded-lg transition">+ New Group</button>
+              <button onclick="event.stopPropagation(); openBudgetModal(-1, false)" class="h-8 inline-flex items-center bg-[#6c5ce7] hover:bg-[#5b4bc4] text-white text-xs font-semibold px-3 rounded-lg transition">+ Add/Set Budget Target</button>
+              <button type="button" onclick="event.stopPropagation(); toggleCollapsibleSection('canvas-std')" class="w-8 h-8 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 flex items-center justify-center text-sm font-bold transition" title="Expand or collapse Budget Canvas" aria-label="Toggle Budget Canvas">
+                <span id="collapseChevron-canvas-std">▾</span>
               </button>
             </div>
         </div>
-        <div id="collapseBody-canvas-std" class="hidden px-5 pb-5 pt-3 border-t border-slate-100">
+        <div id="collapseBody-canvas-std" class="px-5 pb-5 pt-3 border-t border-slate-100">
           <div class="sticky-table-wrap">
             <table class="sticky-table w-full text-left border-collapse min-w-[950px]">
               <thead>
@@ -668,8 +684,8 @@
         </div>
       </div>
 
-      <!-- Bottom Card: Goals & Special Projects (Goal = Yes, Default Collapsed) -->
-      <div class="bg-white rounded-xl border border-emerald-200 shadow-sm overflow-hidden">
+      <!-- Shared Slot Card 2: Goals & Special Projects (Goal = Yes, Default Hidden until toggled) -->
+      <div id="canvasGoalsCard" class="hidden bg-white rounded-xl border border-emerald-200 shadow-sm overflow-hidden">
         <div id="collapseHeader-canvas-goals" onclick="toggleCollapsibleSection('canvas-goals')" aria-expanded="false" class="px-5 py-4 flex items-center justify-between flex-wrap gap-3 cursor-pointer hover:bg-emerald-50/40 transition select-none">
             <div>
               <h2 class="text-base font-bold text-emerald-950">🎯 Goals &amp; Special Projects <span id="count-canvas-goals" class="text-xs text-emerald-700/75 font-semibold font-mono-num ml-1">(0 grps · 0 cats)</span></h2>
@@ -787,10 +803,10 @@
                   <h2 class="text-base font-bold text-slate-900">🏦 Accounts &amp; Balances <span id="count-struct-accounts" class="text-xs text-slate-400 font-semibold font-mono-num ml-1">(0)</span></h2>
                   <p class="text-[11px] text-slate-500 mt-0.5">Tracked bank, credit card, savings, loan, and business accounts.</p>
               </div>
-              <div class="flex items-center gap-2 shrink-0">
-                  <button type="button" onclick="event.stopPropagation(); openAccountsGuideModal()" class="px-2.5 py-1.5 border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded text-[11px] font-bold transition" title="Guide to Account fields, optional Balances, and default transaction signs">? Accounts &amp; Balances Guide</button>
-                  <button onclick="event.stopPropagation(); openAccountModal(-1)" class="bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition">+ Add Account</button>
-                  <button type="button" onclick="event.stopPropagation(); toggleCollapsibleSection('struct-accounts')" class="w-7 h-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 flex items-center justify-center text-sm font-bold transition" title="Expand or collapse Accounts & Balances" aria-label="Toggle Accounts & Balances">
+              <div class="flex items-center gap-2 shrink-0 flex-wrap">
+                  <button type="button" onclick="event.stopPropagation(); openAccountsGuideModal()" class="h-8 inline-flex items-center px-3 border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-lg text-xs font-semibold transition whitespace-nowrap" title="Guide to Account fields, optional Balances, and default transaction signs">? Accounts &amp; Balances Guide</button>
+                  <button onclick="event.stopPropagation(); openAccountModal(-1)" class="h-8 inline-flex items-center px-3 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-xs font-semibold transition whitespace-nowrap">+ Add Account</button>
+                  <button type="button" onclick="event.stopPropagation(); toggleCollapsibleSection('struct-accounts')" class="w-8 h-8 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 flex items-center justify-center text-sm font-bold transition shrink-0" title="Expand or collapse Accounts & Balances" aria-label="Toggle Accounts & Balances">
                       <span id="collapseChevron-struct-accounts">▸</span>
                   </button>
               </div>
@@ -808,12 +824,12 @@
                   <p class="text-[11px] text-slate-500 mt-0.5">Ongoing Expense, Income, and Transfer group containers (child Categories inherit their Group's Class).</p>
               </div>
               <div class="flex items-center gap-2 shrink-0 flex-wrap">
-                  <button type="button" onclick="event.stopPropagation(); openClassGuideModal()" class="px-2.5 py-1.5 border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded text-[11px] font-bold transition" title="How to organize Expense, Income, Transfer classes & Goal modes">? Group &amp; Goal Class Data</button>
-                  <button onclick="event.stopPropagation(); expandCollapsibleSection('struct-std-groups'); toggleStructureSort('group')" class="px-2.5 py-1.5 border border-slate-200 bg-slate-50 hover:bg-slate-100 rounded text-[11px] font-bold text-slate-700 transition">
+                  <button onclick="event.stopPropagation(); expandCollapsibleSection('struct-std-groups'); toggleStructureSort('group')" class="h-8 inline-flex items-center gap-1 px-3 border border-slate-200 bg-slate-50 hover:bg-slate-100 rounded-lg text-xs font-semibold text-slate-700 transition whitespace-nowrap">
                       Sort <span id="structSort-group" class="text-indigo-600 font-extrabold">▲</span>
                   </button>
-                  <button onclick="event.stopPropagation(); openGroupModal(-1, 'No')" class="bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition">+ Add Group</button>
-                  <button type="button" onclick="event.stopPropagation(); toggleCollapsibleSection('struct-std-groups')" class="w-7 h-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 flex items-center justify-center text-sm font-bold transition" title="Expand or collapse Standard Budget Groups" aria-label="Toggle Standard Budget Groups">
+                  <button type="button" onclick="event.stopPropagation(); openClassGuideModal()" class="h-8 inline-flex items-center px-3 border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-lg text-xs font-semibold transition whitespace-nowrap" title="How to organize Expense, Income, Transfer classes & Goal modes">? Group &amp; Goal Class Data</button>
+                  <button onclick="event.stopPropagation(); openGroupModal(-1, 'No')" class="h-8 inline-flex items-center px-3 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-xs font-semibold transition whitespace-nowrap">+ Add Group</button>
+                  <button type="button" onclick="event.stopPropagation(); toggleCollapsibleSection('struct-std-groups')" class="w-8 h-8 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 flex items-center justify-center text-sm font-bold transition shrink-0" title="Expand or collapse Standard Budget Groups" aria-label="Toggle Standard Budget Groups">
                       <span id="collapseChevron-struct-std-groups">▸</span>
                   </button>
               </div>
@@ -842,13 +858,13 @@
                   <h2 class="text-base font-bold text-emerald-950">🎯 Goal Groups &amp; Special Projects <span id="count-struct-goal-groups" class="text-xs text-emerald-700/75 font-semibold font-mono-num ml-1">(0)</span></h2>
                   <p class="text-[11px] text-slate-500 mt-0.5">Goal containers (<code class="font-mono-num">Goal = Yes</code>), alpha-sorted separately.</p>
               </div>
-              <div class="flex items-center gap-2 shrink-0">
-                  <button type="button" onclick="event.stopPropagation(); openClassGuideModal('goals')" class="px-2.5 py-1.5 border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 rounded text-[11px] font-bold transition" title="How Spending Cap, Save-Up, and Repayment Goal modes work">? Goal Tracking Modes</button>
-                  <button onclick="event.stopPropagation(); expandCollapsibleSection('struct-goal-groups'); toggleStructureSort('goalGroup')" class="px-2.5 py-1.5 border border-emerald-200 bg-emerald-50/50 hover:bg-emerald-100 rounded text-[11px] font-bold text-emerald-800 transition">
+              <div class="flex items-center gap-2 shrink-0 flex-wrap">
+                  <button onclick="event.stopPropagation(); expandCollapsibleSection('struct-goal-groups'); toggleStructureSort('goalGroup')" class="h-8 inline-flex items-center gap-1 px-3 border border-emerald-200 bg-emerald-50/60 hover:bg-emerald-100 rounded-lg text-xs font-semibold text-emerald-800 transition whitespace-nowrap">
                       Sort <span id="structSort-goalGroup" class="text-emerald-700 font-extrabold">▲</span>
                   </button>
-                  <button onclick="event.stopPropagation(); openGroupModal(-1, 'Yes')" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition">+ Add Goal Group</button>
-                  <button type="button" onclick="event.stopPropagation(); toggleCollapsibleSection('struct-goal-groups')" class="w-7 h-7 rounded-lg border border-emerald-200 bg-emerald-50/60 hover:bg-emerald-100 text-emerald-800 flex items-center justify-center text-sm font-bold transition" title="Expand or collapse Goal Groups" aria-label="Toggle Goal Groups">
+                  <button type="button" onclick="event.stopPropagation(); openClassGuideModal('goals')" class="h-8 inline-flex items-center px-3 border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 rounded-lg text-xs font-semibold transition whitespace-nowrap" title="How Spending Cap, Save-Up, and Repayment Goal modes work">? Goal Tracking Modes</button>
+                  <button onclick="event.stopPropagation(); openGroupModal(-1, 'Yes')" class="h-8 inline-flex items-center px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold transition whitespace-nowrap">+ Add Goal Group</button>
+                  <button type="button" onclick="event.stopPropagation(); toggleCollapsibleSection('struct-goal-groups')" class="w-8 h-8 rounded-lg border border-emerald-200 bg-emerald-50/60 hover:bg-emerald-100 text-emerald-800 flex items-center justify-center text-sm font-bold transition shrink-0" title="Expand or collapse Goal Groups" aria-label="Toggle Goal Groups">
                       <span id="collapseChevron-struct-goal-groups">▸</span>
                   </button>
               </div>
@@ -877,10 +893,10 @@
                   <h2 class="text-base font-bold text-slate-900">Categories &amp; Mapping <span id="count-struct-categories" class="text-xs text-slate-400 font-semibold font-mono-num ml-1">(0)</span></h2>
                   <p class="text-[11px] text-slate-500 mt-0.5">Click <strong>Category Name</strong> or <strong>Parent Group</strong> headers to sort ascending/descending.</p>
               </div>
-              <div class="flex items-center gap-2 shrink-0">
-                  <button type="button" onclick="event.stopPropagation(); openCategoryGuideModal()" class="px-2.5 py-1.5 border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded text-[11px] font-bold transition" title="Tips for Group numbering notation and clean Category naming">? Naming &amp; Numbering Tips</button>
-                  <button onclick="event.stopPropagation(); openCategoryModal(-1)" class="bg-[#6c5ce7] hover:bg-[#5b4bc4] text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition">+ Add Category</button>
-                  <button type="button" onclick="event.stopPropagation(); toggleCollapsibleSection('struct-categories')" class="w-7 h-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 flex items-center justify-center text-sm font-bold transition" title="Expand or collapse Categories & Mapping" aria-label="Toggle Categories & Mapping">
+              <div class="flex items-center gap-2 shrink-0 flex-wrap">
+                  <button type="button" onclick="event.stopPropagation(); openCategoryGuideModal()" class="h-8 inline-flex items-center px-3 border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-lg text-xs font-semibold transition whitespace-nowrap" title="Tips for Group numbering notation and clean Category naming">? Naming &amp; Numbering Tips</button>
+                  <button onclick="event.stopPropagation(); openCategoryModal(-1)" class="h-8 inline-flex items-center px-3 bg-[#6c5ce7] hover:bg-[#5b4bc4] text-white rounded-lg text-xs font-semibold transition whitespace-nowrap">+ Add Category</button>
+                  <button type="button" onclick="event.stopPropagation(); toggleCollapsibleSection('struct-categories')" class="w-8 h-8 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 flex items-center justify-center text-sm font-bold transition shrink-0" title="Expand or collapse Categories & Mapping" aria-label="Toggle Categories & Mapping">
                       <span id="collapseChevron-struct-categories">▸</span>
                   </button>
               </div>
@@ -1051,7 +1067,7 @@
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
                 <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">App Version</div>
-                <div id="diagAppVersion" class="text-sm font-extrabold font-mono-num text-slate-900 mt-1">v6.1.8</div>
+                <div id="diagAppVersion" class="text-sm font-extrabold font-mono-num text-slate-900 mt-1">v6.1.9</div>
             </div>
             <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
                 <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Environment</div>
@@ -2184,15 +2200,15 @@
     </div>
   </div>
 
-  <!-- MODULAR SCRIPT ENGINE v6.1.8 (Classic scripts: GitHub Pages + local file:// compatible) -->
-  <script>window.APP_VERSION = '6.1.8'; window.__ktLoadErrors = []; window.__ktModuleStatus = { ok: false, missing: [], expected: 7, loaded: 0 };</script>
-  <script src="js/state-storage.js?v=6.1.8" onerror="window.__ktLoadErrors.push('js/state-storage.js')"></script>
-  <script src="js/ui-core.js?v=6.1.8" onerror="window.__ktLoadErrors.push('js/ui-core.js')"></script>
-  <script src="js/bva-views.js?v=6.1.8" onerror="window.__ktLoadErrors.push('js/bva-views.js')"></script>
-  <script src="js/ledger.js?v=6.1.8" onerror="window.__ktLoadErrors.push('js/ledger.js')"></script>
-  <script src="js/receipt-matcher.js?v=6.1.8" onerror="window.__ktLoadErrors.push('js/receipt-matcher.js')"></script>
-  <script src="js/canvas-structure.js?v=6.1.8" onerror="window.__ktLoadErrors.push('js/canvas-structure.js')"></script>
-  <script src="js/importer.js?v=6.1.8" onerror="window.__ktLoadErrors.push('js/importer.js')"></script>
+  <!-- MODULAR SCRIPT ENGINE v6.1.9 (Classic scripts: GitHub Pages + local file:// compatible) -->
+  <script>window.APP_VERSION = '6.1.9'; window.__ktLoadErrors = []; window.__ktModuleStatus = { ok: false, missing: [], expected: 7, loaded: 0 };</script>
+  <script src="js/state-storage.js?v=6.1.9" onerror="window.__ktLoadErrors.push('js/state-storage.js')"></script>
+  <script src="js/ui-core.js?v=6.1.9" onerror="window.__ktLoadErrors.push('js/ui-core.js')"></script>
+  <script src="js/bva-views.js?v=6.1.9" onerror="window.__ktLoadErrors.push('js/bva-views.js')"></script>
+  <script src="js/ledger.js?v=6.1.9" onerror="window.__ktLoadErrors.push('js/ledger.js')"></script>
+  <script src="js/receipt-matcher.js?v=6.1.9" onerror="window.__ktLoadErrors.push('js/receipt-matcher.js')"></script>
+  <script src="js/canvas-structure.js?v=6.1.9" onerror="window.__ktLoadErrors.push('js/canvas-structure.js')"></script>
+  <script src="js/importer.js?v=6.1.9" onerror="window.__ktLoadErrors.push('js/importer.js')"></script>
   <script>
     (function verifyKtModules() {
       var checks = [
