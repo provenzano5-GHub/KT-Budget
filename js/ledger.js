@@ -465,14 +465,20 @@ function renderLedger() {
           </td>
           <td class="py-3 font-semibold text-slate-700">${t.AccountName}</td>
           <td class="py-3 text-slate-800">
-            ${t.Merchant}${t.SplitBadgeHtml || ''}
+            ${t.Merchant}${t.SplitBadgeHtml || ''}${(() => {
+                if (t.Split_Group_ID || typeof getUnsplitParentBillForTxn !== 'function') return '';
+                const pBill = getUnsplitParentBillForTxn(t);
+                if (!pBill) return '';
+                return ` <button type="button" onclick="applyBillSplitBlueprint('${String(t.Txn_ID).replace(/'/g, "\\'")}', '${String(pBill.id).replace(/'/g, "\\'")}')" class="ml-1.5 px-1.5 py-0.5 rounded bg-indigo-600 hover:bg-indigo-700 text-white text-[9px] font-bold align-middle shadow-sm transition" title="Apply bundled Split Blueprint for ${escapeHtmlAttr(pBill.name)}">✂ Apply Split</button>`;
+            })()}
           </td>
           <td class="py-3">${groupBadge}</td>
           <td class="py-3 text-slate-600 font-medium">${t.TargetName}</td>
           <td class="py-3 text-right font-mono-num font-bold ${amountColor}" title="${Number(t.Tax_Withheld) > 0 ? `Net Deposit: ${fmtCurrency(t.Amount)} | Tax Withheld: ${fmtCurrency(t.Tax_Withheld)} | Gross: ${fmtCurrency((Number(t.Amount) || 0) + Number(t.Tax_Withheld))}` : `Amount: ${fmtCurrency(t.Amount)}`}">${fmtCurrency(t.Amount)}${Number(t.Tax_Withheld) > 0 ? `<span class="block text-[9px] font-semibold text-sky-700 mt-0.5">Withheld: ${fmtCurrency(t.Tax_Withheld)}</span>` : ''}</td>
           <td class="py-3 pl-2 pr-4 text-right whitespace-nowrap">
-             <button onclick="openTransactionModal(${t.originalIndex})" class="text-indigo-600 hover:text-indigo-800 font-bold text-sm mr-2.5" title="Edit">✎</button>
-             <button onclick="openSplitModal(${t.originalIndex})" class="text-slate-500 hover:text-indigo-700 font-bold text-sm" title="${t.Split_Group_ID ? 'Edit Full Split Group' : 'Split Transaction'}">✂</button>
+             <button onclick="openTransactionModal(${t.originalIndex})" class="text-indigo-600 hover:text-indigo-800 font-bold text-sm mr-2" title="Edit">✎</button>
+             <button onclick="openSplitModal(${t.originalIndex})" class="text-slate-500 hover:text-indigo-700 font-bold text-sm mr-2" title="${t.Split_Group_ID ? 'Edit Full Split Group' : 'Split Transaction'}">✂</button>
+             ${!t.Split_Group_ID ? `<button onclick="promoteTxnToBill(${t.originalIndex})" class="text-slate-400 hover:text-indigo-700 text-xs" title="Promote to Recurring Bill">📅</button>` : ''}
           </td>
         </tr>
       `}).join('');
@@ -670,7 +676,7 @@ function openTransactionModal(idx = -1) {
     document.getElementById('txnModal').classList.remove('hidden'); document.getElementById('txnModal').classList.add('flex');
 }
 
-function closeTransactionModal() { document.getElementById('txnModal').classList.add('hidden'); document.getElementById('txnModal').classList.remove('flex'); }
+function closeTransactionModal() { if (typeof pendingTxnBillMeta !== 'undefined') pendingTxnBillMeta = null; document.getElementById('txnModal').classList.add('hidden'); document.getElementById('txnModal').classList.remove('flex'); }
 
 function saveNewTransaction() {
     const txnDate = document.getElementById('newTxnDate').value;
@@ -740,6 +746,11 @@ function saveNewTransaction() {
             Date: txnDate, Month: txnMonth, Account_ID: acc, Merchant: merchant, Amount: amount,
             Group_ID: grp, Category_ID: catId, Include: includeVal
         };
+        if (typeof pendingTxnBillMeta !== 'undefined' && pendingTxnBillMeta && pendingTxnBillMeta.billId) {
+            newRow.billId = pendingTxnBillMeta.billId;
+            newRow.billPeriod = pendingTxnBillMeta.billPeriod || txnMonth;
+            pendingTxnBillMeta = null;
+        }
         if (taxWithheld > 0) newRow.Tax_Withheld = Number(taxWithheld.toFixed(2));
         db.transactions.push(newRow);
     }

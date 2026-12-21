@@ -227,6 +227,7 @@ const COLLAPSIBLE_DEFAULTS = {
   'struct-std-groups': false,
   'struct-goal-groups': false,
   'struct-categories': false,
+  'struct-bills': false,
   'todos-nudges': true,
   'todos-ai-tips': false,
   'admin-recently-deleted': false
@@ -296,7 +297,7 @@ function applyAllCollapsibleSections() {
 }
 
 const ACCORDION_GROUPS = [
-  ['struct-accounts', 'struct-std-groups', 'struct-goal-groups', 'struct-categories'],
+  ['struct-accounts', 'struct-std-groups', 'struct-goal-groups', 'struct-categories', 'struct-bills'],
   ['bva-tax', 'bva-operating', 'bva-goals'],
   ['canvas-std', 'canvas-goals']
 ];
@@ -615,6 +616,8 @@ function renderAll() {
   renderKpis();
   if (typeof renderTaxSummary === 'function') renderTaxSummary();
   renderBudgetTable();
+  if (typeof renderBillPayView === 'function') renderBillPayView();
+  if (typeof renderBillsDatabase === 'function') renderBillsDatabase();
   renderLedger();
   renderAccountsAndTodos();
   renderBudgetAndGoalSetup();

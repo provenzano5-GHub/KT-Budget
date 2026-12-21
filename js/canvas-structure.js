@@ -79,7 +79,10 @@ function renderTodosSuggestedActions() {
     tax_consolidate: ['Tax Consolidate', 'bg-sky-100 text-sky-900 border-sky-300'],
     unwithheld_income: ['Unwithheld Income', 'bg-indigo-100 text-indigo-900 border-indigo-300'],
     unbudgeted_spend: ['Unbudgeted Spend', 'bg-amber-100 text-amber-900 border-amber-300'],
-    investigate: ['Investigate', 'bg-rose-100 text-rose-900 border-rose-300']
+    investigate: ['Investigate', 'bg-rose-100 text-rose-900 border-rose-300'],
+    bill_due: ['Bill Due', 'bg-amber-100 text-amber-900 border-amber-300'],
+    bill_autopay: ['Missing Autopay', 'bg-rose-100 text-rose-900 border-rose-300'],
+    bill_split: ['Split Blueprint', 'bg-indigo-100 text-indigo-900 border-indigo-300']
   };
 
   const renderNudgeRow = (n) => {
@@ -120,6 +123,17 @@ function renderTodosSuggestedActions() {
     } else if (n.category === 'investigate') {
       const safeGrpId = escapeHtmlAttr(n.meta.groupId || '');
       actionsHtml = `<button type="button" onclick="jumpToLedger('', 'Group', '${safeGrpId}')" class="px-2.5 py-1 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-[11px] transition">Review in Ledger &rarr;</button>`;
+    } else if (n.category === 'bill_due' || n.category === 'bill_autopay') {
+      const safeBillId = escapeHtmlAttr(n.meta.billId || '');
+      const safeMo = escapeHtmlAttr(n.meta.month || appState.selectedMonth);
+      actionsHtml = `
+        <button type="button" onclick="openLogBillTransaction('${safeBillId}', '${safeMo}')" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] transition">+ Log Payment</button>
+        <button type="button" onclick="switchTab('bva'); setBvaViewMode('billpay');" class="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[11px] transition">Bill Pay &rarr;</button>
+      `;
+    } else if (n.category === 'bill_split') {
+      const safeBillId = escapeHtmlAttr(n.meta.billId || '');
+      const safeTxnId = escapeHtmlAttr(n.meta.txnId || '');
+      actionsHtml = `<button type="button" onclick="applyBillSplitBlueprint('${safeTxnId}', '${safeBillId}')" class="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[11px] transition">✂ Apply Split Blueprint</button>`;
     }
 
     return `
@@ -317,7 +331,15 @@ function renderUnifiedCanvasRows(isGoalSection) {
       return `
             <tr class="${isGoalSection ? 'bg-emerald-50/10 hover:bg-emerald-50/40' : 'hover:bg-slate-50'}">
               <td class="py-2.5 pl-8 pr-3 font-medium text-slate-700">
-                ↳ ${catObj.Name} <span class="text-[10px] font-mono-num text-slate-400 ml-1">(${catObj.Category_ID})</span>
+                ↳ ${catObj.Name} <span class="text-[10px] font-mono-num text-slate-400 ml-1">(${catObj.Category_ID})</span>${(() => {
+                    if (isGoalSection || getGroupClass(g) === 'Transfer' || catObj.Budget === 'No' || typeof getScheduledBillsSumForCategory !== 'function') return '';
+                    const billSum = getScheduledBillsSumForCategory(catObj.Category_ID, appState.selectedMonth);
+                    const moTarget = getEffectiveMonthlyTarget(catObj.Category_ID, appState.selectedMonth);
+                    if (billSum > moTarget + 0.01 && billSum > 0) {
+                        return ` <button type="button" onclick="openDrillDown('Category', '${catObj.Category_ID}', '${escapedCatName}')" class="ml-1.5 px-1.5 py-0.5 rounded bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 text-[9px] font-bold transition" title="Scheduled recurring bills (${fmtCurrency(billSum)}) exceed this month's target (${fmtCurrency(moTarget)}). Click to adjust target.">⚠ Bills ${fmtCurrency(billSum)} &gt; Target</button>`;
+                    }
+                    return '';
+                })()}
               </td>
               <td class="py-2.5">
                 <span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${cImpBadge}">${cImpact}</span>
@@ -971,6 +993,7 @@ function openAccountModal(idx) {
     }
     const delBtn = document.getElementById('deleteAccModalBtn');
     if (delBtn) delBtn.classList.toggle('hidden', idx < 0);
+    document.getElementById('walletAccountHelperCard')?.classList.add('hidden');
     document.getElementById('accountModal').classList.remove('hidden'); document.getElementById('accountModal').classList.add('flex');
 }
 function closeAccountModal() { document.getElementById('accountModal').classList.add('hidden'); document.getElementById('accountModal').classList.remove('flex'); }

@@ -986,6 +986,44 @@ function getActiveNudges(scope = 'all', yearMonth = appState.selectedMonth, incl
     }
   });
 
+  // --- 6. BILL PAY LIVE NUDGES (Manual due <=5d / past due, Check Missing Autopay, Unsplit Parent Blueprints) ---
+  if (typeof matchBillsForMonth === 'function' && Array.isArray(db.bills) && db.bills.length > 0) {
+    const billMatches = matchBillsForMonth(currMo);
+    billMatches.forEach(r => {
+      const bImpact = getBillImpact(r.bill);
+      if (!matchesScope(bImpact)) return;
+      if (r.status === 'action_needed' || r.status === 'due_soon') {
+        pushNudge({
+          id: `bill_manual_${r.bill.id}`,
+          dismissScope: 'month',
+          scope: bImpact,
+          category: 'bill_due',
+          message: `Bill "${r.bill.name}" (${fmtCurrency(r.expectedAmt)}, Manual, Day ${r.dueDay}) is ${r.status === 'action_needed' ? 'past due (Action Needed)' : r.label}.`,
+          meta: { billId: r.bill.id, month: currMo }
+        });
+      } else if (r.status === 'check_missing') {
+        pushNudge({
+          id: `bill_autopay_${r.bill.id}`,
+          dismissScope: 'month',
+          scope: bImpact,
+          category: 'bill_autopay',
+          message: `Autopay bill "${r.bill.name}" (${fmtCurrency(r.expectedAmt)}, Day ${r.dueDay}) has no match past its grace window — Check Missing Autopay.`,
+          meta: { billId: r.bill.id, month: currMo }
+        });
+      }
+      if (r.needsSplitBlueprint && r.matchedTxn) {
+        pushNudge({
+          id: `bill_split_${r.bill.id}`,
+          dismissScope: 'month',
+          scope: bImpact,
+          category: 'bill_split',
+          message: `Parent bill "${r.bill.name}" (${fmtCurrency(r.matchedTxn.Amount)}) arrived unsplit — apply its Split Blueprint ([✂]) to allocate bundled child bills.`,
+          meta: { billId: r.bill.id, txnId: r.matchedTxn.Txn_ID, month: currMo }
+        });
+      }
+    });
+  }
+
   return nudges;
 }
 
@@ -1213,26 +1251,38 @@ let bvaState = {
 
 function setBvaViewMode(mode) {
   bvaState.viewMode = mode;
+  const isCat = mode === 'category';
   const isYtd = mode === 'ytd';
-  document.getElementById('bvaCategoryViewContainer').classList.toggle('hidden', isYtd);
+  const isBill = mode === 'billpay';
+
+  document.getElementById('bvaCategoryViewContainer').classList.toggle('hidden', !isCat);
   document.getElementById('bvaYtdViewContainer').classList.toggle('hidden', !isYtd);
+  document.getElementById('bvaBillPayViewContainer')?.classList.toggle('hidden', !isBill);
+  document.getElementById('bvaFilterBar')?.classList.toggle('hidden', isBill);
+
   const secToggle = document.getElementById('bvaCatSectionToggle');
-  if (secToggle) secToggle.classList.toggle('hidden', isYtd);
+  if (secToggle) secToggle.classList.toggle('hidden', !isCat);
   const statusTextEl = document.getElementById('bvaStatusText');
   if (statusTextEl) statusTextEl.classList.toggle('hidden', !isYtd);
 
-  document.getElementById('bvaToggleCatBtn').className = !isYtd
-    ? 'px-3 py-1.5 rounded-md text-xs font-bold transition bg-white text-indigo-700 shadow-sm'
-    : 'px-3 py-1.5 rounded-md text-xs font-bold transition text-slate-600 hover:text-slate-900';
-  document.getElementById('bvaToggleYtdBtn').className = isYtd
-    ? 'px-3 py-1.5 rounded-md text-xs font-bold transition bg-white text-indigo-700 shadow-sm'
-    : 'px-3 py-1.5 rounded-md text-xs font-bold transition text-slate-600 hover:text-slate-900';
+  const activeCls = 'px-3 py-1.5 rounded-md text-xs font-bold transition bg-white text-indigo-700 shadow-sm';
+  const idleCls = 'px-3 py-1.5 rounded-md text-xs font-bold transition text-slate-600 hover:text-slate-900';
+  document.getElementById('bvaToggleCatBtn').className = isCat ? activeCls : idleCls;
+  document.getElementById('bvaToggleYtdBtn').className = isYtd ? activeCls : idleCls;
+  const billBtn = document.getElementById('bvaToggleBillBtn');
+  if (billBtn) billBtn.className = isBill ? activeCls : idleCls;
 
   document.getElementById('bvaSubtitle').textContent = isYtd
     ? '12-Month YTD View by Account & Category. Click [12-Mo] for a vertical breakdown or click any month amount to jump directly to Transactions Ledger.'
-    : 'Filter once across Operating Budget & Goals, or switch to YTD View (By Account).';
+    : (isBill
+        ? 'Bill Pay View: Track monthly ACH bills, credit card recurring floor, bundled splits, and 30/90/12-Month Forward Runway.'
+        : 'Filter once across Operating Budget & Goals, or switch to YTD View (By Account) or Bill Pay.');
 
-  renderBudgetTable();
+  if (isBill) {
+    if (typeof renderBillPayView === 'function') renderBillPayView();
+  } else {
+    renderBudgetTable();
+  }
 }
 
 function syncBvaFilterDropdowns() {

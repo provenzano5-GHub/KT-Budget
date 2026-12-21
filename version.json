@@ -1,19 +1,19 @@
 {
   "app": "KTBudget",
-  "version": "6.1.9",
-  "released": "2026-12-19",
+  "version": "6.2.0",
+  "released": "2026-12-21",
   "storage_key": "ktbudget_data_v2",
   "version_touchpoints": [
     "version.json",
     "index.html"
   ],
-  "notes": "v6.1.9: BvA Goals Search Fix, Budget Canvas Shared-Slot Toggle & Budget Database Pill Alignment \u2014 (1) Fixed BvA Search focus/typing so searching while Goals is active stays in Goals instead of snapping back to Operating (still defaults to Operating if neither is open). (2) Added a BvA-style 'Operating (N) | \ud83c\udfaf Goals (N)' shared-slot toggle to Budget Canvas & Goals with Operating Budget Canvas expanded by default. (3) Standardized all Budget Database header pills to uniform h-8 proportional sizing and moved both Sort pills to the left-most position.",
+  "notes": "v6.2.0: Bill Pay View, Recurring Bills & Bundled Split Blueprints, Forward Runway & Mixed Personal/Business PayPal Demo \u2014 (1) Added dedicated js/bills.js module (8/8 Loaded) and top-level bills[] & uiPrefs.dismissedHelpers state. (2) Added 3-way BvA toggle (Category View | YTD View | Bill Pay) with independent All/Personal/Business scope filter, 3 summary pills, Tier 1/2/3 account grouping, Forward Runway (30/90/12-Mo Radar) with Goal Coverage badges, and 1-click Split Blueprints ([\u2702]). (3) Added Account-Flexible Matching (\u00b14 day cross-month 1-to-1 claim lock), Smart Autopay Due-Date Escalation (latestAccountTxDate), Credit Card Statement Credit & Wallet Funding Pull importer nudges, Budget Canvas 'Bills > Target' pill, Ledger 'Promote to Bill' & 'Apply Split' actions, Scan Ledger onboarding, and Todos Bill Pay nudges. (4) Upgraded Interactive Demo Sandbox with 10 showcase bills & Mixed Personal/Business PayPal activity merged into the $140k Couple demo.",
   "files": {
     "version.json": {
       "role": "Release version metadata and codebase manifest (upload on Turn 1 of a new chat to plan edits without guessing files)."
     },
     "index.html": {
-      "role": "HTML shell, header/nav with Budget Database & dedicated Todos tabs, top-bar Undo (N) button, 7 tab layouts (incl. inline Rapid-Fire AI Receipt Matcher on Ledger, Suggested Actions & AI Companion Tips on Todos, Accounts in Budget Database, Tax Settings modal & Tax How-To Guide), window.APP_VERSION=6.1.9, ?v= cache-busting links, and 7-module partial-load verifier."
+      "role": "HTML shell, header/nav with Budget Database & dedicated Todos tabs, top-bar Undo (N) button, 7 tab layouts (incl. inline Rapid-Fire AI Receipt Matcher on Ledger, Suggested Actions & AI Companion Tips on Todos, Accounts in Budget Database, Tax Settings modal & Tax How-To Guide), window.APP_VERSION=6.2.0, ?v= cache-busting links, and 8-module partial-load verifier."
     },
     "styles.css": {
       "role": "Custom CSS typography, scrollbar hiding, drag-over highlight, sort-icon classes, and sticky table header / YTD frozen-column utilities."
@@ -38,6 +38,9 @@
     },
     "js/receipt-matcher.js": {
       "role": "Dedicated AI Receipt & Order Matcher module: exports lean ktbudget_receipt_context_YYYY-MM-DD.json files (all visible unsplit transactions + schema, no row cap) while copying concise prompt instructions for Ask Gemini / Gemini mobile app (with inline \u2264100-txn fallback), parses resilient JSON responses, auto-applies improved product descriptors on unchanged categories with Undo, auto-prunes unchanged rows, and renders the full-width editable Rapid-Fire Review & penny-balanced Split Suggestion table."
+    },
+    "js/bills.js": {
+      "role": "Bill Pay View (Current Month Tier 1/2/3 + Forward Runway 30/90/12-Mo Radar), Account-Flexible Matching (\u00b14 day cross-month 1-to-1 claim lock), Smart Autopay Escalation, 1-click Split Blueprints, Recurring Bills CRUD & Budget Database card, Scan Ledger onboarding, Wallet/Cash non-blocking helper, and Bill Pay Guide modal."
     }
   }
 }

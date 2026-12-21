@@ -4,7 +4,7 @@ const APP_VERSION = window.APP_VERSION || '0.0.0';
 const STORAGE_KEY = 'ktbudget_data_v2';
 const DEFAULT_BACKUP_THRESHOLDS = { low: 6, medium: 10, high: 25 };
 const DEFAULT_TAX_SETTINGS = { Personal: { targetRate: 0, directTaxCategoryId: null }, Business: { targetRate: 0, directTaxCategoryId: null } };
-let db = { groups: [], categories: [], group_category: [], accounts: [], budgets: [], goals: [], todos: [], transactions: [], split_groups: [], recentlyDeleted: [], lastModified: 0, lastBackup: 0, backupThresholds: { ...DEFAULT_BACKUP_THRESHOLDS }, targetEffectiveTaxRate: 0, taxSettings: { Personal: { targetRate: 0, directTaxCategoryId: null }, Business: { targetRate: 0, directTaxCategoryId: null } } };
+let db = { groups: [], categories: [], group_category: [], accounts: [], budgets: [], goals: [], todos: [], transactions: [], split_groups: [], bills: [], recentlyDeleted: [], uiPrefs: { dismissedHelpers: {} }, lastModified: 0, lastBackup: 0, backupThresholds: { ...DEFAULT_BACKUP_THRESHOLDS }, targetEffectiveTaxRate: 0, taxSettings: { Personal: { targetRate: 0, directTaxCategoryId: null }, Business: { targetRate: 0, directTaxCategoryId: null } } };
 function getCurrentYearMonth() {
     const now = new Date();
     const y = now.getFullYear();
@@ -93,8 +93,8 @@ function performUniversalUndo() {
         const restored = JSON.parse(entry.snapshot);
         db = {
             groups: [], categories: [], group_category: [], accounts: [],
-            budgets: [], goals: [], todos: [], transactions: [], split_groups: [],
-            recentlyDeleted: [],
+            budgets: [], goals: [], todos: [], transactions: [], split_groups: [], bills: [],
+            recentlyDeleted: [], uiPrefs: { dismissedHelpers: {} },
             ...restored
         };
         db.lastBackup = preservedLastBackup;
@@ -162,6 +162,7 @@ function formatEntityTypeBadge(entityType) {
         budget: ['Budget Rule', 'bg-emerald-100 text-emerald-800'],
         account: ['Account', 'bg-sky-100 text-sky-800'],
         todo: ['Todo', 'bg-amber-100 text-amber-900'],
+        bill: ['Bill', 'bg-indigo-100 text-indigo-900'],
         transaction: ['Transaction', 'bg-rose-100 text-rose-800']
     };
     const [txt, cls] = map[entityType] || [entityType || 'Item', 'bg-slate-100 text-slate-700'];
@@ -230,6 +231,12 @@ function restoreEntityBundle(entityType, rawBundle) {
     } else if (entityType === 'todo' && bundle.todo) {
         if (!db.todos.some(td => td.Todo_ID === bundle.todo.Todo_ID)) {
             db.todos.push(bundle.todo);
+            restoredAny = true;
+        }
+    } else if (entityType === 'bill' && bundle.bill) {
+        if (!Array.isArray(db.bills)) db.bills = [];
+        if (!db.bills.some(b => b.id === bundle.bill.id)) {
+            db.bills.push(bundle.bill);
             restoredAny = true;
         }
     } else if (entityType === 'transaction' && bundle.transaction) {
@@ -350,6 +357,7 @@ function scanBackupForRecoverableItems() {
             const liveBudgIds = new Set(db.budgets.map(b => b.Budget_ID));
             const liveAccIds = new Set(db.accounts.map(a => a.Account_ID));
             const liveTodoIds = new Set(db.todos.map(td => td.Todo_ID));
+            const liveBillIds = new Set((db.bills || []).map(b => b.id));
             const liveTxnIds = new Set(db.transactions.map(t => t.Txn_ID));
 
             const fromTrash = [];
@@ -427,6 +435,18 @@ function scanBackupForRecoverableItems() {
                     label: td.Task || td.Todo_ID,
                     subtitle: `${td.Type || 'General'} • Priority: ${td.Priority || 'Medium'}${td.Due_Date ? ` • Due ${td.Due_Date}` : ''}`,
                     bundle: { todo: td },
+                    restored: false
+                });
+            });
+
+            (parsed.bills || []).forEach((b, i) => {
+                if (!b || !b.id || liveBillIds.has(b.id)) return;
+                missingActive.push({
+                    scanId: `bill_${i}_${b.id}`,
+                    entityType: 'bill',
+                    label: b.name || b.id,
+                    subtitle: `Day ${(b.schedule && b.schedule.dueDay) || 1} • ${fmtCurrency(b.amount && b.amount.expected)} • ${(b.schedule && b.schedule.cadence) || 'monthly'}`,
+                    bundle: { bill: b },
                     restored: false
                 });
             });
@@ -947,7 +967,7 @@ function wipeTransactionsOnly() {
     const ruleCount = db.merchant_rules ? db.merchant_rules.length : 0;
     const txnCount = db.transactions.length;
 
-    if (confirm(`🧹 SMART TRANSACTION WIPE:\n\nThis will remove all ${txnCount} transaction(s) from your ledger so you can load a fresh transaction set.\n\n✓ Preserves all Accounts, Groups, Goal Groups, Categories, Budgets, and Todos.\n✓ Preserves ${ruleCount} unique Merchant -> (Account, Group, Category) mapping hint(s) to assist AI Sync and CSV imports.\n\nProceed with wiping transactions only?`)) {
+    if (confirm(`🧹 SMART TRANSACTION WIPE:\n\nThis will remove all ${txnCount} transaction(s) from your ledger so you can load a fresh transaction set.\n\n✓ Preserves all Accounts, Groups, Goal Groups, Categories, Budgets, Bills, and Todos.\n✓ Preserves ${ruleCount} unique Merchant -> (Account, Group, Category) mapping hint(s) to assist AI Sync and CSV imports.\n\nProceed with wiping transactions only?`)) {
         pushUndoSnapshot(`Wiped ${txnCount} transaction(s)`);
         db.transactions = [];
         db.split_groups = [];
@@ -985,132 +1005,225 @@ function buildDemoDatabase(yearStr) {
             { Group_ID: 'G_BIZ_OP', Name: '6. Side Business Operating', Class: 'Expense', Type: 'Flexible', Impact: 'business', Budget: 'Yes', Goal: 'No', Goal_Mode: '', isInflow: false },
             { Group_ID: 'G_INV', Name: '7. Investigate', Class: 'Expense', Type: 'Flexible', Impact: 'personal', Budget: 'No', Goal: 'No', Goal_Mode: '', isInflow: false },
             { Group_ID: 'G_GOAL_HOME', Name: 'Home Projects', Class: 'Expense', Type: 'Flexible', Impact: 'personal', Budget: 'Yes', Goal: 'Yes', Goal_Mode: 'cap', isInflow: false, Description: 'Spending cap for annual home upgrades', Linked_Account: 'Checking_1' },
-            { Group_ID: 'G_GOAL_EMERG', Name: 'Emergency & Travel Reserve', Class: 'Expense', Type: 'Flexible', Impact: 'personal', Budget: 'Yes', Goal: 'Yes', Goal_Mode: 'save_up', isInflow: false, Description: 'Monthly save-up transfer into High-Yield Savings', Linked_Account: 'Savings_1' },
-            { Group_ID: 'G_GOAL_LOAN', Name: 'Family Loan Payback', Class: 'Expense', Type: 'Flexible', Impact: 'personal', Budget: 'Yes', Goal: 'Yes', Goal_Mode: 'repayment', isInflow: true, Description: 'Tracks negative inflow repayments against family loan', Linked_Account: 'Checking_1' }
+            { Group_ID: 'G_GOAL_TAX', Name: 'Quarterly Tax Reserve', Class: 'Expense', Type: 'Flexible', Impact: 'personal', Budget: 'Yes', Goal: 'Yes', Goal_Mode: 'save_up', isInflow: false, Description: 'Save-Up reserve funding quarterly estimated taxes', Linked_Account: 'Checking_1' },
+            { Group_ID: 'G_GOAL_LOAN', Name: 'Family Loan Repayment', Class: 'Expense', Type: 'Flexible', Impact: 'personal', Budget: 'Yes', Goal: 'Yes', Goal_Mode: 'repayment', isInflow: true, Description: 'Tracks $600 personal loan with incoming PayPal repayments', Linked_Account: 'PayPal_1' }
         ],
         categories: [
-            { Category_ID: 'C_HOUSE', Name: 'Housing & Mortgage', Type: 'Fixed', Impact: 'personal', Budget: 'Yes', defaultWithholdingMode: 'none', defaultWithholdingValue: 0 },
+            { Category_ID: 'C_HOUSE', Name: 'Mortgage & Housing', Type: 'Fixed', Impact: 'personal', Budget: 'Yes', defaultWithholdingMode: 'none', defaultWithholdingValue: 0 },
             { Category_ID: 'C_GROC', Name: 'Groceries', Type: 'Flexible', Impact: 'personal', Budget: 'Yes', defaultWithholdingMode: 'none', defaultWithholdingValue: 0 },
-            { Category_ID: 'C_UTIL', Name: 'Utilities & Internet', Type: 'Fixed', Impact: 'personal', Budget: 'Yes', defaultWithholdingMode: 'none', defaultWithholdingValue: 0 },
+            { Category_ID: 'C_UTIL', Name: 'Utilities & Electric/Gas', Type: 'Fixed', Impact: 'personal', Budget: 'Yes', defaultWithholdingMode: 'none', defaultWithholdingValue: 0 },
+            { Category_ID: 'C_PHONE', Name: 'Phone Plans', Type: 'Fixed', Impact: 'personal', Budget: 'Yes', defaultWithholdingMode: 'none', defaultWithholdingValue: 0 },
+            { Category_ID: 'C_HOA', Name: 'HOA / Club Dues', Type: 'Fixed', Impact: 'personal', Budget: 'Yes', defaultWithholdingMode: 'none', defaultWithholdingValue: 0 },
             { Category_ID: 'C_FUEL', Name: 'Fuel & Auto', Type: 'Flexible', Impact: 'personal', Budget: 'Yes', defaultWithholdingMode: 'none', defaultWithholdingValue: 0 },
             { Category_ID: 'C_INS', Name: 'Insurance & Health', Type: 'Fixed', Impact: 'personal', Budget: 'Yes', defaultWithholdingMode: 'none', defaultWithholdingValue: 0 },
             { Category_ID: 'C_PTAX', Name: 'Personal Estimated Tax', Type: 'Flexible', Impact: 'personal', Budget: 'Yes', defaultWithholdingMode: 'none', defaultWithholdingValue: 0 },
             { Category_ID: 'C_DIN', Name: 'Dining & Coffee', Type: 'Flexible', Impact: 'personal', Budget: 'Yes', defaultWithholdingMode: 'none', defaultWithholdingValue: 0 },
             { Category_ID: 'C_SHOP', Name: 'Shopping & Household', Type: 'Flexible', Impact: 'personal', Budget: 'Yes', defaultWithholdingMode: 'none', defaultWithholdingValue: 0 },
-            { Category_ID: 'C_SUBS', Name: 'Subscriptions & Media', Type: 'Fixed', Impact: 'personal', Budget: 'Yes', defaultWithholdingMode: 'none', defaultWithholdingValue: 0 },
-            { Category_ID: 'C_ENT', Name: 'Entertainment & Fun', Type: 'Flexible', Impact: 'personal', Budget: 'Yes', defaultWithholdingMode: 'none', defaultWithholdingValue: 0 },
+            { Category_ID: 'C_SUBS', Name: 'Streaming & Media', Type: 'Fixed', Impact: 'personal', Budget: 'Yes', defaultWithholdingMode: 'none', defaultWithholdingValue: 0 },
+            { Category_ID: 'C_GIFTS', Name: 'Family Gifts', Type: 'Flexible', Impact: 'personal', Budget: 'Yes', defaultWithholdingMode: 'none', defaultWithholdingValue: 0 },
+            { Category_ID: 'C_CHARITY', Name: 'Charity', Type: 'Fixed', Impact: 'personal', Budget: 'Yes', defaultWithholdingMode: 'none', defaultWithholdingValue: 0 },
             { Category_ID: 'C_W2_A', Name: 'Spouse A W-2 Payroll', Type: 'Fixed', Impact: 'personal', Budget: 'Yes', defaultWithholdingMode: 'fixed', defaultWithholdingValue: 1575 },
             { Category_ID: 'C_W2_B', Name: 'Spouse B W-2 Payroll', Type: 'Fixed', Impact: 'personal', Budget: 'Yes', defaultWithholdingMode: 'fixed', defaultWithholdingValue: 540 },
-            { Category_ID: 'C_CCPAY', Name: 'Credit Card AutoPay', Type: 'Flexible', Impact: 'personal', Budget: 'No', defaultWithholdingMode: 'none', defaultWithholdingValue: 0 },
-            { Category_ID: 'C_SAVTRF', Name: 'Savings Transfer', Type: 'Flexible', Impact: 'personal', Budget: 'No', defaultWithholdingMode: 'none', defaultWithholdingValue: 0 },
-            { Category_ID: 'C_BIZ_REV', Name: 'Consulting / 1099 Revenue', Type: 'Flexible', Impact: 'business', Budget: 'Yes', defaultWithholdingMode: 'none', defaultWithholdingValue: 0 },
-            { Category_ID: 'C_BIZ_SUP', Name: 'Business Supplies & Software', Type: 'Flexible', Impact: 'business', Budget: 'Yes', defaultWithholdingMode: 'none', defaultWithholdingValue: 0 },
+            { Category_ID: 'C_REWARDS', Name: 'Rewards / Cash Back', Type: 'Flexible', Impact: 'personal', Budget: 'No', defaultWithholdingMode: 'none', defaultWithholdingValue: 0, taxExempt: true },
+            { Category_ID: 'C_CCPAY', Name: 'To Rewards Card', Type: 'Flexible', Impact: 'personal', Budget: 'No', defaultWithholdingMode: 'none', defaultWithholdingValue: 0 },
+            { Category_ID: 'C_PPSWEEP', Name: 'PayPal Sweep', Type: 'Flexible', Impact: 'personal', Budget: 'No', defaultWithholdingMode: 'none', defaultWithholdingValue: 0 },
+            { Category_ID: 'C_BIZ_REV', Name: 'Client Services (1099)', Type: 'Flexible', Impact: 'business', Budget: 'Yes', defaultWithholdingMode: 'none', defaultWithholdingValue: 0 },
+            { Category_ID: 'C_BIZ_FEE', Name: 'Payment Processing Fees', Type: 'Flexible', Impact: 'business', Budget: 'Yes', defaultWithholdingMode: 'none', defaultWithholdingValue: 0 },
+            { Category_ID: 'C_BIZ_SAAS', Name: 'Business Software', Type: 'Fixed', Impact: 'business', Budget: 'Yes', defaultWithholdingMode: 'none', defaultWithholdingValue: 0 },
+            { Category_ID: 'C_BIZ_SUP', Name: 'Salon / Client Supplies', Type: 'Flexible', Impact: 'business', Budget: 'Yes', defaultWithholdingMode: 'none', defaultWithholdingValue: 0 },
             { Category_ID: 'C_BTAX', Name: 'Business Estimated Tax Reserve', Type: 'Flexible', Impact: 'business', Budget: 'Yes', defaultWithholdingMode: 'none', defaultWithholdingValue: 0 },
             { Category_ID: 'C_UNCAT', Name: 'Uncategorized Review', Type: 'Flexible', Impact: 'personal', Budget: 'No', defaultWithholdingMode: 'none', defaultWithholdingValue: 0 }
         ],
         group_category: [
-            { GC_ID: 'GC_1', Group_ID: 'G_NEC', Category_ID: 'C_HOUSE', Display_Label: '1. Necessities::Housing & Mortgage' },
+            { GC_ID: 'GC_1', Group_ID: 'G_NEC', Category_ID: 'C_HOUSE', Display_Label: '1. Necessities::Mortgage & Housing' },
             { GC_ID: 'GC_2', Group_ID: 'G_NEC', Category_ID: 'C_GROC', Display_Label: '1. Necessities::Groceries' },
-            { GC_ID: 'GC_3', Group_ID: 'G_NEC', Category_ID: 'C_UTIL', Display_Label: '1. Necessities::Utilities & Internet' },
-            { GC_ID: 'GC_4', Group_ID: 'G_NEC', Category_ID: 'C_FUEL', Display_Label: '1. Necessities::Fuel & Auto' },
-            { GC_ID: 'GC_5', Group_ID: 'G_NEC', Category_ID: 'C_INS', Display_Label: '1. Necessities::Insurance & Health' },
-            { GC_ID: 'GC_6', Group_ID: 'G_NEC', Category_ID: 'C_PTAX', Display_Label: '1. Necessities::Personal Estimated Tax' },
-            { GC_ID: 'GC_7', Group_ID: 'G_WANTS', Category_ID: 'C_DIN', Display_Label: '2. Wants::Dining & Coffee' },
-            { GC_ID: 'GC_8', Group_ID: 'G_WANTS', Category_ID: 'C_SHOP', Display_Label: '2. Wants::Shopping & Household' },
-            { GC_ID: 'GC_9', Group_ID: 'G_WANTS', Category_ID: 'C_SUBS', Display_Label: '2. Wants::Subscriptions & Media' },
-            { GC_ID: 'GC_10', Group_ID: 'G_WANTS', Category_ID: 'C_ENT', Display_Label: '2. Wants::Entertainment & Fun' },
-            { GC_ID: 'GC_11', Group_ID: 'G_INC', Category_ID: 'C_W2_A', Display_Label: '3. Personal Income::Spouse A W-2 Payroll' },
-            { GC_ID: 'GC_12', Group_ID: 'G_INC', Category_ID: 'C_W2_B', Display_Label: '3. Personal Income::Spouse B W-2 Payroll' },
-            { GC_ID: 'GC_13', Group_ID: 'G_TRF', Category_ID: 'C_CCPAY', Display_Label: '4. Transfers::Credit Card AutoPay' },
-            { GC_ID: 'GC_14', Group_ID: 'G_TRF', Category_ID: 'C_SAVTRF', Display_Label: '4. Transfers::Savings Transfer' },
-            { GC_ID: 'GC_15', Group_ID: 'G_BIZ_INC', Category_ID: 'C_BIZ_REV', Display_Label: '5. Side Business Income::Consulting / 1099 Revenue' },
-            { GC_ID: 'GC_16', Group_ID: 'G_BIZ_OP', Category_ID: 'C_BIZ_SUP', Display_Label: '6. Side Business Operating::Business Supplies & Software' },
-            { GC_ID: 'GC_17', Group_ID: 'G_BIZ_OP', Category_ID: 'C_BTAX', Display_Label: '6. Side Business Operating::Business Estimated Tax Reserve' },
-            { GC_ID: 'GC_18', Group_ID: 'G_INV', Category_ID: 'C_UNCAT', Display_Label: '7. Investigate::Uncategorized Review' }
+            { GC_ID: 'GC_3', Group_ID: 'G_NEC', Category_ID: 'C_UTIL', Display_Label: '1. Necessities::Utilities & Electric/Gas' },
+            { GC_ID: 'GC_4', Group_ID: 'G_NEC', Category_ID: 'C_PHONE', Display_Label: '1. Necessities::Phone Plans' },
+            { GC_ID: 'GC_5', Group_ID: 'G_NEC', Category_ID: 'C_HOA', Display_Label: '1. Necessities::HOA / Club Dues' },
+            { GC_ID: 'GC_6', Group_ID: 'G_NEC', Category_ID: 'C_FUEL', Display_Label: '1. Necessities::Fuel & Auto' },
+            { GC_ID: 'GC_7', Group_ID: 'G_NEC', Category_ID: 'C_INS', Display_Label: '1. Necessities::Insurance & Health' },
+            { GC_ID: 'GC_8', Group_ID: 'G_NEC', Category_ID: 'C_PTAX', Display_Label: '1. Necessities::Personal Estimated Tax' },
+            { GC_ID: 'GC_9', Group_ID: 'G_WANTS', Category_ID: 'C_DIN', Display_Label: '2. Wants::Dining & Coffee' },
+            { GC_ID: 'GC_10', Group_ID: 'G_WANTS', Category_ID: 'C_SHOP', Display_Label: '2. Wants::Shopping & Household' },
+            { GC_ID: 'GC_11', Group_ID: 'G_WANTS', Category_ID: 'C_SUBS', Display_Label: '2. Wants::Streaming & Media' },
+            { GC_ID: 'GC_12', Group_ID: 'G_WANTS', Category_ID: 'C_GIFTS', Display_Label: '2. Wants::Family Gifts' },
+            { GC_ID: 'GC_13', Group_ID: 'G_WANTS', Category_ID: 'C_CHARITY', Display_Label: '2. Wants::Charity' },
+            { GC_ID: 'GC_14', Group_ID: 'G_INC', Category_ID: 'C_W2_A', Display_Label: '3. Personal Income::Spouse A W-2 Payroll' },
+            { GC_ID: 'GC_15', Group_ID: 'G_INC', Category_ID: 'C_W2_B', Display_Label: '3. Personal Income::Spouse B W-2 Payroll' },
+            { GC_ID: 'GC_16', Group_ID: 'G_INC', Category_ID: 'C_REWARDS', Display_Label: '3. Personal Income::Rewards / Cash Back' },
+            { GC_ID: 'GC_17', Group_ID: 'G_TRF', Category_ID: 'C_CCPAY', Display_Label: '4. Transfers::To Rewards Card' },
+            { GC_ID: 'GC_18', Group_ID: 'G_TRF', Category_ID: 'C_PPSWEEP', Display_Label: '4. Transfers::PayPal Sweep' },
+            { GC_ID: 'GC_19', Group_ID: 'G_BIZ_INC', Category_ID: 'C_BIZ_REV', Display_Label: '5. Side Business Income::Client Services (1099)' },
+            { GC_ID: 'GC_20', Group_ID: 'G_BIZ_OP', Category_ID: 'C_BIZ_FEE', Display_Label: '6. Side Business Operating::Payment Processing Fees' },
+            { GC_ID: 'GC_21', Group_ID: 'G_BIZ_OP', Category_ID: 'C_BIZ_SAAS', Display_Label: '6. Side Business Operating::Business Software' },
+            { GC_ID: 'GC_22', Group_ID: 'G_BIZ_OP', Category_ID: 'C_BIZ_SUP', Display_Label: '6. Side Business Operating::Salon / Client Supplies' },
+            { GC_ID: 'GC_23', Group_ID: 'G_BIZ_OP', Category_ID: 'C_BTAX', Display_Label: '6. Side Business Operating::Business Estimated Tax Reserve' },
+            { GC_ID: 'GC_24', Group_ID: 'G_INV', Category_ID: 'C_UNCAT', Display_Label: '7. Investigate::Uncategorized Review' }
         ],
         accounts: [
-            { Account_ID: 'Checking_1', Name: 'Primary Checking', Type: 'Payment', Balance: '8450.00' },
-            { Account_ID: 'Savings_1', Name: 'High-Yield Savings', Type: 'Savings', Balance: '18500.00' },
-            { Account_ID: 'Visa_CC', Name: 'Everyday Rewards Visa', Type: 'CCard', Balance: '1420.50' },
-            { Account_ID: 'Mastercard_CC', Name: 'Travel & Dining Mastercard', Type: 'CCard', Balance: '685.20' },
-            { Account_ID: 'Store_CC', Name: 'Prime Store Card', Type: 'CCard', Balance: '312.40' },
-            { Account_ID: 'PayPal_1', Name: 'PayPal', Type: 'Payment', Balance: '145.00' },
-            { Account_ID: 'Biz_Checking', Name: 'Side Business Checking', Type: 'Income', Balance: '3240.00' }
+            { Account_ID: 'Checking_1', Name: 'Primary MoneyMarket', Type: 'Payment', Balance: '14250.00' },
+            { Account_ID: 'Visa_CC', Name: 'Rewards Credit Card', Type: 'CCard', Balance: '1420.50' },
+            { Account_ID: 'PayPal_1', Name: 'PayPal Account', Type: 'Wallet / Cash', Balance: '425.00' }
         ],
         budgets: [
             { Budget_ID: 'B_001', Scope_Level: 'Category', Target_Ref_ID: 'C_HOUSE', Priority_Type: 'Necessity', Rule_Type: 'Each Month', Amount: 2250, Start_Month: janMo, Target_Month: '', Is_Demo: '1', Notes: 'Principal, interest, escrow' },
             { Budget_ID: 'B_002', Scope_Level: 'Category', Target_Ref_ID: 'C_GROC', Priority_Type: 'Necessity', Rule_Type: 'Annual', Amount: 10800, Start_Month: janMo, Target_Month: '', Is_Demo: '1', Notes: 'Averages $900/mo' },
-            { Budget_ID: 'B_003', Scope_Level: 'Category', Target_Ref_ID: 'C_UTIL', Priority_Type: 'Necessity', Rule_Type: 'Each Month', Amount: 360, Start_Month: janMo, Target_Month: '', Is_Demo: '1', Notes: 'Electric, gas, water, fiber' },
-            { Budget_ID: 'B_004', Scope_Level: 'Category', Target_Ref_ID: 'C_FUEL', Priority_Type: 'Necessity', Rule_Type: 'Each Month', Amount: 300, Start_Month: janMo, Target_Month: '', Is_Demo: '1', Notes: 'Gas & routine maintenance' },
-            { Budget_ID: 'B_005', Scope_Level: 'Category', Target_Ref_ID: 'C_INS', Priority_Type: 'Necessity', Rule_Type: 'Each Month', Amount: 680, Start_Month: janMo, Target_Month: '', Is_Demo: '1', Notes: 'Auto, home & dental/medical' },
-            { Budget_ID: 'B_006', Scope_Level: 'Category', Target_Ref_ID: 'C_DIN', Priority_Type: 'Want', Rule_Type: 'Each Month', Amount: 480, Start_Month: janMo, Target_Month: '', Is_Demo: '1', Notes: 'Restaurants, takeout & coffee' },
-            { Budget_ID: 'B_007', Scope_Level: 'Category', Target_Ref_ID: 'C_SHOP', Priority_Type: 'Want', Rule_Type: 'Each Month', Amount: 620, Start_Month: janMo, Target_Month: '', Is_Demo: '1', Notes: 'Household goods & online orders' },
-            { Budget_ID: 'B_008', Scope_Level: 'Category', Target_Ref_ID: 'C_SUBS', Priority_Type: 'Want', Rule_Type: 'Each Month', Amount: 145, Start_Month: janMo, Target_Month: '', Is_Demo: '1', Notes: 'Streaming, cloud & memberships' },
-            { Budget_ID: 'B_009', Scope_Level: 'Category', Target_Ref_ID: 'C_ENT', Priority_Type: 'Want', Rule_Type: 'Each Month', Amount: 320, Start_Month: janMo, Target_Month: '', Is_Demo: '1', Notes: 'Concerts, movies & weekend outings' },
-            { Budget_ID: 'B_010', Scope_Level: 'Category', Target_Ref_ID: 'C_W2_A', Priority_Type: 'Necessity', Rule_Type: 'Each Month', Amount: 5925, Start_Month: janMo, Target_Month: '', Is_Demo: '1', Notes: '$7,500 gross − $1,575 withheld (Path A)' },
-            { Budget_ID: 'B_011', Scope_Level: 'Category', Target_Ref_ID: 'C_W2_B', Priority_Type: 'Necessity', Rule_Type: 'Each Month', Amount: 2460, Start_Month: janMo, Target_Month: '', Is_Demo: '1', Notes: '$3,000 gross − $540 withheld (Path A)' },
-            { Budget_ID: 'B_012', Scope_Level: 'Category', Target_Ref_ID: 'C_BIZ_REV', Priority_Type: 'Necessity', Rule_Type: 'Each Month', Amount: 1167, Start_Month: janMo, Target_Month: '', Is_Demo: '1', Notes: 'Untaxed 1099 / Side Business income (Path B)' },
-            { Budget_ID: 'B_013', Scope_Level: 'Category', Target_Ref_ID: 'C_BIZ_SUP', Priority_Type: 'Necessity', Rule_Type: 'Each Month', Amount: 180, Start_Month: janMo, Target_Month: '', Is_Demo: '1', Notes: 'Software tools & client supplies' },
-            { Budget_ID: 'B_014', Scope_Level: 'Category', Target_Ref_ID: 'C_BTAX', Priority_Type: 'Necessity', Rule_Type: 'pct_income', Amount: 25, Start_Month: janMo, Target_Month: '', Source_Scope: 'Category', Source_Ref_ID: 'C_BIZ_REV', Is_Demo: '1', Notes: '25% estimated tax reserve on 1099 Side Business' },
-            { Budget_ID: 'B_015', Scope_Level: 'Group', Target_Ref_ID: 'G_GOAL_HOME', Priority_Type: 'Want', Rule_Type: 'total_target', Amount: 5000, Start_Month: janMo, Target_Month: '', Is_Demo: '1', Notes: 'Total cap for home projects this year', Linked_Account: 'Checking_1' },
-            { Budget_ID: 'B_016', Scope_Level: 'Group', Target_Ref_ID: 'G_GOAL_EMERG', Priority_Type: 'Necessity', Rule_Type: 'Each Month', Amount: 500, Start_Month: janMo, Target_Month: '', Is_Demo: '1', Notes: 'Monthly Save-Up goal contribution', Linked_Account: 'Savings_1' },
-            { Budget_ID: 'B_017', Scope_Level: 'Group', Target_Ref_ID: 'G_GOAL_LOAN', Priority_Type: 'Necessity', Rule_Type: 'total_target', Amount: 2000, Start_Month: janMo, Target_Month: '', Is_Demo: '1', Notes: 'Tracks repayments (negative inflows)', Linked_Account: 'Checking_1' }
+            { Budget_ID: 'B_003', Scope_Level: 'Category', Target_Ref_ID: 'C_UTIL', Priority_Type: 'Necessity', Rule_Type: 'Each Month', Amount: 240, Start_Month: janMo, Target_Month: '', Is_Demo: '1', Notes: 'Electric & Gas' },
+            { Budget_ID: 'B_004', Scope_Level: 'Category', Target_Ref_ID: 'C_PHONE', Priority_Type: 'Necessity', Rule_Type: 'Each Month', Amount: 110, Start_Month: janMo, Target_Month: '', Is_Demo: '1', Notes: 'Wireless carrier net of streaming split' },
+            { Budget_ID: 'B_005', Scope_Level: 'Category', Target_Ref_ID: 'C_HOA', Priority_Type: 'Necessity', Rule_Type: 'Each Month', Amount: 125, Start_Month: janMo, Target_Month: '', Is_Demo: '1', Notes: 'Monthly HOA / Club dues' },
+            { Budget_ID: 'B_006', Scope_Level: 'Category', Target_Ref_ID: 'C_FUEL', Priority_Type: 'Necessity', Rule_Type: 'Each Month', Amount: 300, Start_Month: janMo, Target_Month: '', Is_Demo: '1', Notes: 'Gas & routine maintenance' },
+            { Budget_ID: 'B_007', Scope_Level: 'Category', Target_Ref_ID: 'C_INS', Priority_Type: 'Necessity', Rule_Type: 'Each Month', Amount: 680, Start_Month: janMo, Target_Month: '', Is_Demo: '1', Notes: 'Auto, home & health' },
+            { Budget_ID: 'B_008', Scope_Level: 'Category', Target_Ref_ID: 'C_DIN', Priority_Type: 'Want', Rule_Type: 'Each Month', Amount: 480, Start_Month: janMo, Target_Month: '', Is_Demo: '1', Notes: 'Restaurants & coffee' },
+            { Budget_ID: 'B_009', Scope_Level: 'Category', Target_Ref_ID: 'C_SHOP', Priority_Type: 'Want', Rule_Type: 'Each Month', Amount: 620, Start_Month: janMo, Target_Month: '', Is_Demo: '1', Notes: 'Household goods & online orders' },
+            { Budget_ID: 'B_010', Scope_Level: 'Category', Target_Ref_ID: 'C_SUBS', Priority_Type: 'Want', Rule_Type: 'Each Month', Amount: 12, Start_Month: janMo, Target_Month: '', Is_Demo: '1', Notes: 'Set below $15.49 bill to demo Budget Canvas helper' },
+            { Budget_ID: 'B_011', Scope_Level: 'Category', Target_Ref_ID: 'C_GIFTS', Priority_Type: 'Want', Rule_Type: 'Each Month', Amount: 100, Start_Month: janMo, Target_Month: '', Is_Demo: '1', Notes: 'Family gifts & birthdays' },
+            { Budget_ID: 'B_012', Scope_Level: 'Category', Target_Ref_ID: 'C_CHARITY', Priority_Type: 'Want', Rule_Type: 'Each Month', Amount: 25, Start_Month: janMo, Target_Month: '', Is_Demo: '1', Notes: 'Monthly giving' },
+            { Budget_ID: 'B_013', Scope_Level: 'Category', Target_Ref_ID: 'C_W2_A', Priority_Type: 'Necessity', Rule_Type: 'Each Month', Amount: 5925, Start_Month: janMo, Target_Month: '', Is_Demo: '1', Notes: '$7,500 gross − $1,575 withheld (Path A)' },
+            { Budget_ID: 'B_014', Scope_Level: 'Category', Target_Ref_ID: 'C_W2_B', Priority_Type: 'Necessity', Rule_Type: 'Each Month', Amount: 2460, Start_Month: janMo, Target_Month: '', Is_Demo: '1', Notes: '$3,000 gross − $540 withheld (Path A)' },
+            { Budget_ID: 'B_015', Scope_Level: 'Category', Target_Ref_ID: 'C_BIZ_REV', Priority_Type: 'Necessity', Rule_Type: 'Each Month', Amount: 1500, Start_Month: janMo, Target_Month: '', Is_Demo: '1', Notes: 'Side-hustle / Client Services 1099 revenue (Path B)' },
+            { Budget_ID: 'B_016', Scope_Level: 'Category', Target_Ref_ID: 'C_BIZ_FEE', Priority_Type: 'Necessity', Rule_Type: 'Each Month', Amount: 60, Start_Month: janMo, Target_Month: '', Is_Demo: '1', Notes: 'PayPal / Stripe processing fees' },
+            { Budget_ID: 'B_017', Scope_Level: 'Category', Target_Ref_ID: 'C_BIZ_SAAS', Priority_Type: 'Necessity', Rule_Type: 'Each Month', Amount: 50, Start_Month: janMo, Target_Month: '', Is_Demo: '1', Notes: 'Booking SaaS & cloud tools' },
+            { Budget_ID: 'B_018', Scope_Level: 'Category', Target_Ref_ID: 'C_BIZ_SUP', Priority_Type: 'Necessity', Rule_Type: 'Each Month', Amount: 200, Start_Month: janMo, Target_Month: '', Is_Demo: '1', Notes: 'Salon & client supplies' },
+            { Budget_ID: 'B_019', Scope_Level: 'Category', Target_Ref_ID: 'C_BTAX', Priority_Type: 'Necessity', Rule_Type: 'pct_income', Amount: 25, Start_Month: janMo, Target_Month: '', Source_Scope: 'Category', Source_Ref_ID: 'C_BIZ_REV', Is_Demo: '1', Notes: '25% estimated tax reserve on 1099 revenue' },
+            { Budget_ID: 'B_020', Scope_Level: 'Group', Target_Ref_ID: 'G_GOAL_HOME', Priority_Type: 'Want', Rule_Type: 'total_target', Amount: 5000, Start_Month: janMo, Target_Month: '', Is_Demo: '1', Notes: 'Annual home upgrades cap', Linked_Account: 'Checking_1' },
+            { Budget_ID: 'B_021', Scope_Level: 'Group', Target_Ref_ID: 'G_GOAL_TAX', Priority_Type: 'Necessity', Rule_Type: 'Each Month', Amount: 500, Start_Month: janMo, Target_Month: '', Is_Demo: '1', Notes: 'Quarterly Tax Reserve Save-Up', Linked_Account: 'Checking_1' },
+            { Budget_ID: 'B_022', Scope_Level: 'Group', Target_Ref_ID: 'G_GOAL_LOAN', Priority_Type: 'Necessity', Rule_Type: 'total_target', Amount: 600, Start_Month: janMo, Target_Month: '', Is_Demo: '1', Notes: 'Personal $600 loan tracked via PayPal repayments', Linked_Account: 'PayPal_1' }
         ],
         goals: [],
+        bills: [
+            {
+                id: 'bill_mortgage', name: 'Mortgage', isActive: true, categoryId: 'C_HOUSE',
+                merchantMatch: ['LAKEVIEW MORTGAGE', 'MORTGAGE'],
+                paymentRail: { type: 'account', accountId: 'Checking_1', parentBillId: null, payMethod: 'autopay' },
+                bundleConfig: null,
+                schedule: { cadence: 'monthly', dueDay: 1, dueMonths: [1,2,3,4,5,6,7,8,9,10,11,12], graceDays: 4 },
+                amount: { expected: 2250.00, type: 'fixed' }, goalGroupId: null, notes: 'Standard Tier-1 Bank ACH'
+            },
+            {
+                id: 'bill_electric', name: 'Electric & Gas', isActive: true, categoryId: 'C_UTIL',
+                merchantMatch: ['METRO ELECTRIC', 'ELECTRIC'],
+                paymentRail: { type: 'account', accountId: 'Checking_1', parentBillId: null, payMethod: 'autopay' },
+                bundleConfig: null,
+                schedule: { cadence: 'monthly', dueDay: 22, dueMonths: [1,2,3,4,5,6,7,8,9,10,11,12], graceDays: 4 },
+                amount: { expected: 235.00, type: 'variable' }, goalGroupId: null, notes: 'Paid Jan; Likely Covered (Awaiting Sync) in Feb'
+            },
+            {
+                id: 'bill_cc_payoff', name: 'Rewards Card Payoff', isActive: true, categoryId: 'C_CCPAY',
+                merchantMatch: ['REWARDS CARD AUTOPAY', 'CARD AUTOPAY'],
+                paymentRail: { type: 'account', accountId: 'Checking_1', parentBillId: null, payMethod: 'autopay' },
+                bundleConfig: null,
+                schedule: { cadence: 'monthly', dueDay: 12, dueMonths: [1,2,3,4,5,6,7,8,9,10,11,12], graceDays: 4 },
+                amount: { expected: 1420.50, type: 'variable' }, goalGroupId: null, notes: 'Month+1 cash settlement (4. Transfers — zero double-counting)'
+            },
+            {
+                id: 'bill_wireless', name: 'Wireless Carrier', isActive: true, categoryId: 'C_PHONE',
+                merchantMatch: ['WIRELESS CARRIER', 'T-MOBILE', 'VERIZON'],
+                paymentRail: { type: 'account', accountId: 'Visa_CC', parentBillId: null, payMethod: 'autopay' },
+                bundleConfig: null,
+                schedule: { cadence: 'monthly', dueDay: 17, dueMonths: [1,2,3,4,5,6,7,8,9,10,11,12], graceDays: 4 },
+                amount: { expected: 115.00, type: 'variable' }, goalGroupId: null, notes: 'Parent bill hosting Mode A Streaming split & Mode B News perk'
+            },
+            {
+                id: 'bill_streaming', name: 'Streaming Service', isActive: true, categoryId: 'C_SUBS',
+                merchantMatch: ['NETFLIX', 'STREAMING SERVICE'],
+                paymentRail: { type: 'bundled', accountId: null, parentBillId: 'bill_wireless', payMethod: 'autopay' },
+                bundleConfig: { mode: 'split_allocation', allocatedAmount: 15.49, standaloneValue: 15.49 },
+                schedule: { cadence: 'monthly', dueDay: 17, dueMonths: [1,2,3,4,5,6,7,8,9,10,11,12], graceDays: 4 },
+                amount: { expected: 15.49, type: 'fixed' }, goalGroupId: null, notes: 'Split applied in Jan; unsplit in Feb to test 1-click Split Blueprint'
+            },
+            {
+                id: 'bill_news_perk', name: 'News / Cloud Bundle', isActive: true, categoryId: 'C_SUBS',
+                merchantMatch: ['NEWS CLOUD'],
+                paymentRail: { type: 'bundled', accountId: null, parentBillId: 'bill_wireless', payMethod: 'autopay' },
+                bundleConfig: { mode: 'included_perk', allocatedAmount: 0, standaloneValue: 9.99 },
+                schedule: { cadence: 'monthly', dueDay: 17, dueMonths: [1,2,3,4,5,6,7,8,9,10,11,12], graceDays: 4 },
+                amount: { expected: 0, type: 'fixed' }, goalGroupId: null, notes: 'Mode B Included Perk ($0 cash impact; $9.99 value)'
+            },
+            {
+                id: 'bill_hoa', name: 'HOA / Club Dues', isActive: true, categoryId: 'C_HOA',
+                merchantMatch: ['HOA', 'CLUB DUES'],
+                paymentRail: { type: 'account', accountId: 'Checking_1', parentBillId: null, payMethod: 'manual' },
+                bundleConfig: null,
+                schedule: { cadence: 'monthly', dueDay: 18, dueMonths: [1,2,3,4,5,6,7,8,9,10,11,12], graceDays: 4 },
+                amount: { expected: 125.00, type: 'fixed' }, goalGroupId: null, notes: 'Unpaid in Feb -> triggers Action Needed + Todos nudge'
+            },
+            {
+                id: 'bill_qtax', name: 'Quarterly Estimated Tax', isActive: true, categoryId: 'C_PTAX',
+                merchantMatch: ['IRS', 'ESTIMATED TAX'],
+                paymentRail: { type: 'account', accountId: 'Checking_1', parentBillId: null, payMethod: 'manual' },
+                bundleConfig: null,
+                schedule: { cadence: 'quarterly', dueDay: 15, dueMonths: [1, 4, 6, 9], graceDays: 4 },
+                amount: { expected: 900.00, type: 'variable' }, goalGroupId: 'G_GOAL_TAX', notes: 'Showcases Forward Runway + Goal Ready badge'
+            },
+            {
+                id: 'bill_booking_saas', name: 'Booking SaaS', isActive: true, categoryId: 'C_BIZ_SAAS',
+                merchantMatch: ['BOOKINGPRO', 'BOOKING SAAS'],
+                paymentRail: { type: 'account', accountId: 'PayPal_1', parentBillId: null, payMethod: 'autopay' },
+                bundleConfig: null,
+                schedule: { cadence: 'monthly', dueDay: 10, dueMonths: [1,2,3,4,5,6,7,8,9,10,11,12], graceDays: 4 },
+                amount: { expected: 29.00, type: 'fixed' }, goalGroupId: null, notes: 'Business PayPal bill; Feb settles on Rewards Card to demo Account-Flexible Matching'
+            },
+            {
+                id: 'bill_charity', name: 'Monthly Charity', isActive: true, categoryId: 'C_CHARITY',
+                merchantMatch: ['PUBLIC RADIO', 'CHARITY'],
+                paymentRail: { type: 'account', accountId: 'PayPal_1', parentBillId: null, payMethod: 'autopay' },
+                bundleConfig: null,
+                schedule: { cadence: 'monthly', dueDay: 5, dueMonths: [1,2,3,4,5,6,7,8,9,10,11,12], graceDays: 4 },
+                amount: { expected: 15.00, type: 'fixed' }, goalGroupId: null, notes: 'Personal PayPal recurring bill'
+            }
+        ],
         split_groups: [
-            { Split_Group_ID: 'SG_DEMO_1', Original_Total: 214.60, Date: `${febMo}-08`, Account_ID: 'Visa_CC', Merchant: 'Superstore Market' },
-            { Split_Group_ID: 'SG_DEMO_2', Original_Total: 64.40, Date: `${febMo}-15`, Account_ID: 'Mastercard_CC', Merchant: 'Corner Fuel & Market' }
+            { Split_Group_ID: 'SG_DEMO_WIRELESS_JAN', Original_Total: 115.00, Date: `${janMo}-17`, Account_ID: 'Visa_CC', Merchant: 'Wireless Carrier' },
+            { Split_Group_ID: 'SG_DEMO_1', Original_Total: 214.60, Date: `${febMo}-08`, Account_ID: 'Visa_CC', Merchant: 'Superstore Market' }
         ],
         transactions: [
-            // === JANUARY ===
-            { Txn_ID: 'T101', Date: `${janMo}-02`, Month: janMo, Account_ID: 'Checking_1', Merchant: 'Acme Corp Payroll (Spouse A)', Group_ID: 'G_INC', Category_ID: 'C_W2_A', Amount: 5925.00, Tax_Withheld: 1575.00, Include: '1' },
-            { Txn_ID: 'T102', Date: `${janMo}-02`, Month: janMo, Account_ID: 'Checking_1', Merchant: 'Northstar Health Payroll (Spouse B)', Group_ID: 'G_INC', Category_ID: 'C_W2_B', Amount: 2460.00, Tax_Withheld: 540.00, Include: '1' },
-            { Txn_ID: 'T103', Date: `${janMo}-05`, Month: janMo, Account_ID: 'Checking_1', Merchant: 'Lakeview Mortgage Servicing', Group_ID: 'G_NEC', Category_ID: 'C_HOUSE', Amount: 2250.00, Include: '1' },
-            { Txn_ID: 'T104', Date: `${janMo}-08`, Month: janMo, Account_ID: 'Visa_CC', Merchant: 'Fresh Market Groceries', Group_ID: 'G_NEC', Category_ID: 'C_GROC', Amount: 865.40, Include: '1' },
-            { Txn_ID: 'T105', Date: `${janMo}-10`, Month: janMo, Account_ID: 'Checking_1', Merchant: 'Metro Electric, Gas & Fiber', Group_ID: 'G_NEC', Category_ID: 'C_UTIL', Amount: 352.80, Include: '1' },
-            { Txn_ID: 'T106', Date: `${janMo}-12`, Month: janMo, Account_ID: 'Mastercard_CC', Merchant: 'Corner Fuel Station', Group_ID: 'G_NEC', Category_ID: 'C_FUEL', Amount: 274.50, Include: '1' },
-            { Txn_ID: 'T107', Date: `${janMo}-14`, Month: janMo, Account_ID: 'Checking_1', Merchant: 'Harbor Mutual Insurance', Group_ID: 'G_NEC', Category_ID: 'C_INS', Amount: 680.00, Include: '1' },
-            { Txn_ID: 'T108', Date: `${janMo}-15`, Month: janMo, Account_ID: 'Biz_Checking', Merchant: 'Client Retainer Invoice #104', Group_ID: 'G_BIZ_INC', Category_ID: 'C_BIZ_REV', Amount: 1167.00, Include: '1' },
-            { Txn_ID: 'T109', Date: `${janMo}-16`, Month: janMo, Account_ID: 'Biz_Checking', Merchant: 'Cloud Design Suite & Supplies', Group_ID: 'G_BIZ_OP', Category_ID: 'C_BIZ_SUP', Amount: 158.00, Include: '1' },
-            { Txn_ID: 'T110', Date: `${janMo}-18`, Month: janMo, Account_ID: 'Mastercard_CC', Merchant: 'Bistro & Local Coffee', Group_ID: 'G_WANTS', Category_ID: 'C_DIN', Amount: 462.30, Include: '1' },
-            { Txn_ID: 'T111', Date: `${janMo}-19`, Month: janMo, Account_ID: 'Store_CC', Merchant: 'Online Marketplace (Household Goods)', Group_ID: 'G_WANTS', Category_ID: 'C_SHOP', Amount: 585.00, Include: '1' },
-            { Txn_ID: 'T112', Date: `${janMo}-20`, Month: janMo, Account_ID: 'PayPal_1', Merchant: 'Streaming & Cloud Bundle', Group_ID: 'G_WANTS', Category_ID: 'C_SUBS', Amount: 142.00, Include: '1' },
-            { Txn_ID: 'T113', Date: `${janMo}-22`, Month: janMo, Account_ID: 'Mastercard_CC', Merchant: 'Downtown Theater & Tickets', Group_ID: 'G_WANTS', Category_ID: 'C_ENT', Amount: 295.00, Include: '1' },
-            { Txn_ID: 'T114', Date: `${janMo}-24`, Month: janMo, Account_ID: 'Savings_1', Merchant: 'Monthly Emergency Reserve Contribution', Group_ID: 'G_GOAL_EMERG', Category_ID: '', Amount: 500.00, Include: '1' },
-            { Txn_ID: 'T115', Date: `${janMo}-25`, Month: janMo, Account_ID: 'Checking_1', Merchant: 'Family Loan Repayment (Jan)', Group_ID: 'G_GOAL_LOAN', Category_ID: '', Amount: -250.00, Include: '1' },
-            { Txn_ID: 'T116', Date: `${janMo}-28`, Month: janMo, Account_ID: 'Checking_1', Merchant: 'Everyday Rewards Visa AutoPay', Group_ID: 'G_TRF', Category_ID: 'C_CCPAY', Amount: 1350.00, Include: '1' },
+            { Txn_ID: 'T101', Date: `${janMo}-01`, Month: janMo, Account_ID: 'Checking_1', Merchant: 'Lakeview Mortgage Servicing', Group_ID: 'G_NEC', Category_ID: 'C_HOUSE', Amount: 2250.00, Include: '1', billId: 'bill_mortgage', billPeriod: janMo },
+            { Txn_ID: 'T102', Date: `${janMo}-02`, Month: janMo, Account_ID: 'Checking_1', Merchant: 'Acme Corp Payroll (Spouse A)', Group_ID: 'G_INC', Category_ID: 'C_W2_A', Amount: 5925.00, Tax_Withheld: 1575.00, Include: '1' },
+            { Txn_ID: 'T103', Date: `${janMo}-02`, Month: janMo, Account_ID: 'Checking_1', Merchant: 'Northstar Health Payroll (Spouse B)', Group_ID: 'G_INC', Category_ID: 'C_W2_B', Amount: 2460.00, Tax_Withheld: 540.00, Include: '1' },
+            { Txn_ID: 'T104', Date: `${janMo}-05`, Month: janMo, Account_ID: 'PayPal_1', Merchant: 'Public Radio Monthly', Group_ID: 'G_WANTS', Category_ID: 'C_CHARITY', Amount: 15.00, Include: '1', billId: 'bill_charity', billPeriod: janMo },
+            { Txn_ID: 'T105', Date: `${janMo}-08`, Month: janMo, Account_ID: 'Visa_CC', Merchant: 'Fresh Market Groceries', Group_ID: 'G_NEC', Category_ID: 'C_GROC', Amount: 865.40, Include: '1' },
+            { Txn_ID: 'T106', Date: `${janMo}-10`, Month: janMo, Account_ID: 'PayPal_1', Merchant: 'BookingPro SaaS', Group_ID: 'G_BIZ_OP', Category_ID: 'C_BIZ_SAAS', Amount: 29.00, Include: '1', billId: 'bill_booking_saas', billPeriod: janMo },
+            { Txn_ID: 'T107', Date: `${janMo}-12`, Month: janMo, Account_ID: 'Checking_1', Merchant: 'Rewards Card AutoPay', Group_ID: 'G_TRF', Category_ID: 'C_CCPAY', Amount: 1350.00, Include: '1', billId: 'bill_cc_payoff', billPeriod: janMo },
+            { Txn_ID: 'T108', Date: `${janMo}-14`, Month: janMo, Account_ID: 'Checking_1', Merchant: 'Harbor Mutual Insurance', Group_ID: 'G_NEC', Category_ID: 'C_INS', Amount: 680.00, Include: '1' },
+            { Txn_ID: 'T109', Date: `${janMo}-15`, Month: janMo, Account_ID: 'Checking_1', Merchant: 'IRS Q4/Q1 Estimated Tax', Group_ID: 'G_NEC', Category_ID: 'C_PTAX', Amount: 900.00, Include: '1', billId: 'bill_qtax', billPeriod: janMo },
+            { Txn_ID: 'T110', Date: `${janMo}-15`, Month: janMo, Account_ID: 'PayPal_1', Merchant: 'Client Invoice - Styling Session', Group_ID: 'G_BIZ_INC', Category_ID: 'C_BIZ_REV', Amount: 450.00, Include: '1' },
+            { Txn_ID: 'T111', Date: `${janMo}-15`, Month: janMo, Account_ID: 'PayPal_1', Merchant: 'PayPal Processing Fee', Group_ID: 'G_BIZ_OP', Category_ID: 'C_BIZ_FEE', Amount: 13.50, Include: '1' },
+            { Txn_ID: 'T112', Date: `${janMo}-16`, Month: janMo, Account_ID: 'PayPal_1', Merchant: 'Pro Supply Co.', Group_ID: 'G_BIZ_OP', Category_ID: 'C_BIZ_SUP', Amount: 85.00, Include: '1' },
+            { Txn_ID: 'T113-A', Date: `${janMo}-17`, Month: janMo, Account_ID: 'Visa_CC', Merchant: 'Wireless Carrier', Group_ID: 'G_NEC', Category_ID: 'C_PHONE', Amount: 99.51, Include: '1', Split_Group_ID: 'SG_DEMO_WIRELESS_JAN', billId: 'bill_wireless', billPeriod: janMo },
+            { Txn_ID: 'T113-B', Date: `${janMo}-17`, Month: janMo, Account_ID: 'Visa_CC', Merchant: 'Wireless Carrier (Streaming Service)', Group_ID: 'G_WANTS', Category_ID: 'C_SUBS', Amount: 15.49, Include: '1', Split_Group_ID: 'SG_DEMO_WIRELESS_JAN', billId: 'bill_streaming', billPeriod: janMo },
+            { Txn_ID: 'T114', Date: `${janMo}-18`, Month: janMo, Account_ID: 'Checking_1', Merchant: 'HOA / Club Dues', Group_ID: 'G_NEC', Category_ID: 'C_HOA', Amount: 125.00, Include: '1', billId: 'bill_hoa', billPeriod: janMo },
+            { Txn_ID: 'T115', Date: `${janMo}-22`, Month: janMo, Account_ID: 'Checking_1', Merchant: 'Metro Electric & Gas', Group_ID: 'G_NEC', Category_ID: 'C_UTIL', Amount: 238.40, Include: '1', billId: 'bill_electric', billPeriod: janMo },
+            { Txn_ID: 'T116', Date: `${janMo}-24`, Month: janMo, Account_ID: 'Checking_1', Merchant: 'Quarterly Tax Reserve Contribution (Jan)', Group_ID: 'G_GOAL_TAX', Category_ID: '', Amount: 500.00, Include: '1' },
+            { Txn_ID: 'T117', Date: `${janMo}-25`, Month: janMo, Account_ID: 'PayPal_1', Merchant: 'Sam - Loan Repayment (Jan)', Group_ID: 'G_GOAL_LOAN', Category_ID: '', Amount: -100.00, Include: '1' },
 
-            // === FEBRUARY (SELECTED DEMO MONTH) ===
-            { Txn_ID: 'T201', Date: `${febMo}-02`, Month: febMo, Account_ID: 'Checking_1', Merchant: 'Acme Corp Payroll (Spouse A)', Group_ID: 'G_INC', Category_ID: 'C_W2_A', Amount: 5925.00, Tax_Withheld: 1575.00, Include: '1' },
-            { Txn_ID: 'T202', Date: `${febMo}-02`, Month: febMo, Account_ID: 'Checking_1', Merchant: 'Northstar Health Payroll (Spouse B)', Group_ID: 'G_INC', Category_ID: 'C_W2_B', Amount: 2460.00, Tax_Withheld: 540.00, Include: '1' },
-            { Txn_ID: 'T203', Date: `${febMo}-05`, Month: febMo, Account_ID: 'Checking_1', Merchant: 'Lakeview Mortgage Servicing', Group_ID: 'G_NEC', Category_ID: 'C_HOUSE', Amount: 2250.00, Include: '1' },
-            { Txn_ID: 'T204', Date: `${febMo}-06`, Month: febMo, Account_ID: 'Visa_CC', Merchant: 'Fresh Market Groceries', Group_ID: 'G_NEC', Category_ID: 'C_GROC', Amount: 732.10, Include: '1' },
-            { Txn_ID: 'T205-A', Date: `${febMo}-08`, Month: febMo, Account_ID: 'Visa_CC', Merchant: 'Superstore Market (Groceries)', Group_ID: 'G_NEC', Category_ID: 'C_GROC', Amount: 148.20, Include: '1', Split_Group_ID: 'SG_DEMO_1' },
-            { Txn_ID: 'T205-B', Date: `${febMo}-08`, Month: febMo, Account_ID: 'Visa_CC', Merchant: 'Superstore Market (Household)', Group_ID: 'G_WANTS', Category_ID: 'C_SHOP', Amount: 66.40, Include: '1', Split_Group_ID: 'SG_DEMO_1' },
-            { Txn_ID: 'T206', Date: `${febMo}-10`, Month: febMo, Account_ID: 'Checking_1', Merchant: 'Metro Electric, Gas & Fiber', Group_ID: 'G_NEC', Category_ID: 'C_UTIL', Amount: 368.40, Include: '1' },
-            { Txn_ID: 'T207', Date: `${febMo}-12`, Month: febMo, Account_ID: 'Checking_1', Merchant: 'Harbor Mutual Insurance', Group_ID: 'G_NEC', Category_ID: 'C_INS', Amount: 680.00, Include: '1' },
-            { Txn_ID: 'T208', Date: `${febMo}-13`, Month: febMo, Account_ID: 'Biz_Checking', Merchant: 'Client Retainer Invoice #105', Group_ID: 'G_BIZ_INC', Category_ID: 'C_BIZ_REV', Amount: 1167.00, Include: '1' },
-            { Txn_ID: 'T209', Date: `${febMo}-14`, Month: febMo, Account_ID: 'Biz_Checking', Merchant: 'Office & Client Supplies', Group_ID: 'G_BIZ_OP', Category_ID: 'C_BIZ_SUP', Amount: 164.50, Include: '1' },
-            { Txn_ID: 'T210-A', Date: `${febMo}-15`, Month: febMo, Account_ID: 'Mastercard_CC', Merchant: 'Corner Fuel & Market (Fuel)', Group_ID: 'G_NEC', Category_ID: 'C_FUEL', Amount: 52.10, Include: '1', Split_Group_ID: 'SG_DEMO_2' },
-            { Txn_ID: 'T210-B', Date: `${febMo}-15`, Month: febMo, Account_ID: 'Mastercard_CC', Merchant: 'Corner Fuel & Market (Snacks)', Group_ID: 'G_WANTS', Category_ID: 'C_DIN', Amount: 12.30, Include: '1', Split_Group_ID: 'SG_DEMO_2' },
-            { Txn_ID: 'T211', Date: `${febMo}-16`, Month: febMo, Account_ID: 'Mastercard_CC', Merchant: 'Mid-Month Fuel Fill-Up', Group_ID: 'G_NEC', Category_ID: 'C_FUEL', Amount: 228.00, Include: '1' },
-            { Txn_ID: 'T212', Date: `${febMo}-17`, Month: febMo, Account_ID: 'Mastercard_CC', Merchant: 'Neighborhood Bistro & Takeout', Group_ID: 'G_WANTS', Category_ID: 'C_DIN', Amount: 472.50, Include: '1' },
-            { Txn_ID: 'T213', Date: `${febMo}-18`, Month: febMo, Account_ID: 'Store_CC', Merchant: 'Online Marketplace (Home & Kitchen)', Group_ID: 'G_WANTS', Category_ID: 'C_SHOP', Amount: 562.00, Include: '1' },
-            { Txn_ID: 'T214', Date: `${febMo}-19`, Month: febMo, Account_ID: 'Store_CC', Merchant: 'Online Marketplace Return (Refund)', Group_ID: 'G_WANTS', Category_ID: 'C_SHOP', Amount: -38.50, Include: '1' },
-            { Txn_ID: 'T215', Date: `${febMo}-20`, Month: febMo, Account_ID: 'PayPal_1', Merchant: 'Streaming & Cloud Bundle', Group_ID: 'G_WANTS', Category_ID: 'C_SUBS', Amount: 145.00, Include: '1' },
-            { Txn_ID: 'T216', Date: `${febMo}-21`, Month: febMo, Account_ID: 'PayPal_1', Merchant: 'Weekend Concert Tickets', Group_ID: 'G_WANTS', Category_ID: 'C_ENT', Amount: 318.00, Include: '1' },
-            { Txn_ID: 'T217', Date: `${febMo}-22`, Month: febMo, Account_ID: 'Checking_1', Merchant: 'Hardware Supply (Deck Lighting)', Group_ID: 'G_GOAL_HOME', Category_ID: '', Amount: 640.00, Include: '1' },
-            { Txn_ID: 'T218', Date: `${febMo}-23`, Month: febMo, Account_ID: 'Savings_1', Merchant: 'Monthly Emergency Reserve Contribution', Group_ID: 'G_GOAL_EMERG', Category_ID: '', Amount: 500.00, Include: '1' },
-            { Txn_ID: 'T219', Date: `${febMo}-24`, Month: febMo, Account_ID: 'Checking_1', Merchant: 'Family Loan Repayment (Feb)', Group_ID: 'G_GOAL_LOAN', Category_ID: '', Amount: -250.00, Include: '1' },
-            { Txn_ID: 'T220', Date: `${febMo}-25`, Month: febMo, Account_ID: 'Visa_CC', Merchant: 'Mystery Merchant Charge #8841', Group_ID: 'G_INV', Category_ID: 'C_UNCAT', Amount: 47.80, Include: '1' },
-            { Txn_ID: 'T221', Date: `${febMo}-26`, Month: febMo, Account_ID: 'Checking_1', Merchant: 'Everyday Rewards Visa AutoPay', Group_ID: 'G_TRF', Category_ID: 'C_CCPAY', Amount: 1420.50, Include: '1' },
-            { Txn_ID: 'T222', Date: `${febMo}-27`, Month: febMo, Account_ID: 'Checking_1', Merchant: 'Transfer to High-Yield Savings', Group_ID: 'G_TRF', Category_ID: 'C_SAVTRF', Amount: 1000.00, Include: '1' },
-            { Txn_ID: 'T223', Date: `${febMo}-27`, Month: febMo, Account_ID: 'Store_CC', Merchant: 'Duplicate Pending Test (Ignored)', Group_ID: 'G_WANTS', Category_ID: 'C_SHOP', Amount: 24.99, Include: '0' }
+            { Txn_ID: 'T201', Date: `${febMo}-01`, Month: febMo, Account_ID: 'Checking_1', Merchant: 'Lakeview Mortgage Servicing', Group_ID: 'G_NEC', Category_ID: 'C_HOUSE', Amount: 2250.00, Include: '1', billId: 'bill_mortgage', billPeriod: febMo },
+            { Txn_ID: 'T202', Date: `${febMo}-02`, Month: febMo, Account_ID: 'Checking_1', Merchant: 'Acme Corp Payroll (Spouse A)', Group_ID: 'G_INC', Category_ID: 'C_W2_A', Amount: 5925.00, Tax_Withheld: 1575.00, Include: '1' },
+            { Txn_ID: 'T203', Date: `${febMo}-02`, Month: febMo, Account_ID: 'Checking_1', Merchant: 'Northstar Health Payroll (Spouse B)', Group_ID: 'G_INC', Category_ID: 'C_W2_B', Amount: 2460.00, Tax_Withheld: 540.00, Include: '1' },
+            { Txn_ID: 'T204', Date: `${febMo}-05`, Month: febMo, Account_ID: 'PayPal_1', Merchant: 'Public Radio Monthly', Group_ID: 'G_WANTS', Category_ID: 'C_CHARITY', Amount: 15.00, Include: '1', billId: 'bill_charity', billPeriod: febMo },
+            { Txn_ID: 'T205', Date: `${febMo}-06`, Month: febMo, Account_ID: 'Visa_CC', Merchant: 'Fresh Market Groceries', Group_ID: 'G_NEC', Category_ID: 'C_GROC', Amount: 732.10, Include: '1' },
+            { Txn_ID: 'T206-A', Date: `${febMo}-08`, Month: febMo, Account_ID: 'Visa_CC', Merchant: 'Superstore Market (Groceries)', Group_ID: 'G_NEC', Category_ID: 'C_GROC', Amount: 148.20, Include: '1', Split_Group_ID: 'SG_DEMO_1' },
+            { Txn_ID: 'T206-B', Date: `${febMo}-08`, Month: febMo, Account_ID: 'Visa_CC', Merchant: 'Superstore Market (Household)', Group_ID: 'G_WANTS', Category_ID: 'C_SHOP', Amount: 66.40, Include: '1', Split_Group_ID: 'SG_DEMO_1' },
+            { Txn_ID: 'T207', Date: `${febMo}-10`, Month: febMo, Account_ID: 'Visa_CC', Merchant: 'BookingPro SaaS', Group_ID: 'G_BIZ_OP', Category_ID: 'C_BIZ_SAAS', Amount: 29.00, Include: '1' },
+            { Txn_ID: 'T208', Date: `${febMo}-12`, Month: febMo, Account_ID: 'Checking_1', Merchant: 'Rewards Card AutoPay', Group_ID: 'G_TRF', Category_ID: 'C_CCPAY', Amount: 1420.50, Include: '1', billId: 'bill_cc_payoff', billPeriod: febMo },
+            { Txn_ID: 'T209', Date: `${febMo}-12`, Month: febMo, Account_ID: 'Checking_1', Merchant: 'Harbor Mutual Insurance', Group_ID: 'G_NEC', Category_ID: 'C_INS', Amount: 680.00, Include: '1' },
+            { Txn_ID: 'T210', Date: `${febMo}-14`, Month: febMo, Account_ID: 'PayPal_1', Merchant: 'Client Invoice - Styling Session', Group_ID: 'G_BIZ_INC', Category_ID: 'C_BIZ_REV', Amount: 450.00, Include: '1' },
+            { Txn_ID: 'T211', Date: `${febMo}-14`, Month: febMo, Account_ID: 'PayPal_1', Merchant: 'PayPal Processing Fee', Group_ID: 'G_BIZ_OP', Category_ID: 'C_BIZ_FEE', Amount: 13.50, Include: '1' },
+            { Txn_ID: 'T212', Date: `${febMo}-15`, Month: febMo, Account_ID: 'PayPal_1', Merchant: 'Pro Supply Co.', Group_ID: 'G_BIZ_OP', Category_ID: 'C_BIZ_SUP', Amount: 85.00, Include: '1' },
+            { Txn_ID: 'T213', Date: `${febMo}-16`, Month: febMo, Account_ID: 'PayPal_1', Merchant: 'Birthday Gift - Alex', Group_ID: 'G_WANTS', Category_ID: 'C_GIFTS', Amount: 75.00, Include: '1' },
+            { Txn_ID: 'T214', Date: `${febMo}-17`, Month: febMo, Account_ID: 'Visa_CC', Merchant: 'Wireless Carrier', Group_ID: 'G_NEC', Category_ID: 'C_PHONE', Amount: 115.00, Include: '1' },
+            { Txn_ID: 'T215', Date: `${febMo}-18`, Month: febMo, Account_ID: 'Visa_CC', Merchant: 'Online Marketplace (Home & Kitchen)', Group_ID: 'G_WANTS', Category_ID: 'C_SHOP', Amount: 562.00, Include: '1' },
+            { Txn_ID: 'T216', Date: `${febMo}-19`, Month: febMo, Account_ID: 'Visa_CC', Merchant: 'Online Marketplace Return (Refund)', Group_ID: 'G_WANTS', Category_ID: 'C_SHOP', Amount: -38.50, Include: '1' },
+            { Txn_ID: 'T217', Date: `${febMo}-20`, Month: febMo, Account_ID: 'Visa_CC', Merchant: 'Cash Back Statement Credit Redemption', Group_ID: 'G_INC', Category_ID: 'C_REWARDS', Amount: 50.00, Include: '1' },
+            { Txn_ID: 'T218', Date: `${febMo}-21`, Month: febMo, Account_ID: 'PayPal_1', Merchant: 'Sam - Loan Repayment (Feb)', Group_ID: 'G_GOAL_LOAN', Category_ID: '', Amount: -100.00, Include: '1' },
+            { Txn_ID: 'T219', Date: `${febMo}-22`, Month: febMo, Account_ID: 'PayPal_1', Merchant: 'Transfer to Bank', Group_ID: 'G_TRF', Category_ID: 'C_PPSWEEP', Amount: 300.00, Include: '1' },
+            { Txn_ID: 'T220', Date: `${febMo}-22`, Month: febMo, Account_ID: 'Checking_1', Merchant: 'ACH Deposit PayPal Transfer', Group_ID: 'G_TRF', Category_ID: 'C_PPSWEEP', Amount: -300.00, Include: '1' },
+            { Txn_ID: 'T221', Date: `${febMo}-23`, Month: febMo, Account_ID: 'Checking_1', Merchant: 'Quarterly Tax Reserve Contribution (Feb)', Group_ID: 'G_GOAL_TAX', Category_ID: '', Amount: 500.00, Include: '1' },
+            { Txn_ID: 'T222', Date: `${febMo}-24`, Month: febMo, Account_ID: 'Visa_CC', Merchant: 'Mystery Merchant Charge #8841', Group_ID: 'G_INV', Category_ID: 'C_UNCAT', Amount: 47.80, Include: '1' },
+            { Txn_ID: 'T223', Date: `${febMo}-24`, Month: febMo, Account_ID: 'Visa_CC', Merchant: 'Duplicate Pending Test (Ignored)', Group_ID: 'G_WANTS', Category_ID: 'C_SHOP', Amount: 24.99, Include: '0' }
         ],
         todos: [
-            { Todo_ID: 'TD_1', Task: 'Verify Q1 Side Business estimated tax transfer ($583.50 accrued Jan–Feb)', Type: 'Tax', Due_Date: `${currYear}-04-15`, Priority: 'High', Completed: '0' },
-            { Todo_ID: 'TD_2', Task: 'Match Prime Store Card orders using AI Receipt Match', Type: 'Budgeting', Due_Date: `${febMo}-28`, Priority: 'Medium', Completed: '0' },
-            { Todo_ID: 'TD_3', Task: 'Review annual auto & home insurance renewal quotes', Type: 'Personal', Due_Date: `${currYear}-03-15`, Priority: 'Low', Completed: '0' }
+            { Todo_ID: 'TD_1', Task: 'Verify Q1 Side Business estimated tax transfer', Type: 'Tax', Due_Date: `${currYear}-04-15`, Priority: 'High', Completed: '0' },
+            { Todo_ID: 'TD_2', Task: 'Test 1-click Split Blueprint on Feb Wireless Carrier ($115)', Type: 'Bill Pay', Due_Date: `${febMo}-28`, Priority: 'Medium', Completed: '0' }
         ],
         taxSettings: {
             Personal: { targetRate: 0.20, directTaxCategoryId: 'C_PTAX' },
@@ -1159,7 +1272,9 @@ function enterDemoSandbox() {
         todos: demo.todos,
         transactions: demo.transactions,
         split_groups: demo.split_groups,
+        bills: demo.bills || [],
         recentlyDeleted: [],
+        uiPrefs: { dismissedHelpers: {} },
         lastModified: Date.now(),
         lastBackup: Date.now(),
         changesSinceBackup: 0,
@@ -1436,6 +1551,9 @@ function normalizeAndMigrateDatabase() {
         }
     });
 
+    if (!Array.isArray(db.bills)) db.bills = [];
+    if (!db.uiPrefs || typeof db.uiPrefs !== 'object') db.uiPrefs = { dismissedHelpers: {} };
+    if (!db.uiPrefs.dismissedHelpers || typeof db.uiPrefs.dismissedHelpers !== 'object') db.uiPrefs.dismissedHelpers = {};
     if (!Array.isArray(db.recentlyDeleted)) db.recentlyDeleted = [];
     enforceRecentlyDeletedCap();
     db.backupThresholds = getBackupThresholds();
@@ -1483,6 +1601,7 @@ async function seedDatabase() {
   db.todos = await loadCsv('todos.csv');
   db.transactions = await loadCsv('transactions.csv');
   db.split_groups = demo.split_groups;
+  db.bills = demo.bills || [];
   db.taxSettings = demo.taxSettings;
   
   normalizeAndMigrateDatabase();
@@ -1535,7 +1654,7 @@ function renderSystemDiagnostics() {
     }
 
     if (modEl) {
-        const status = window.__ktModuleStatus || { ok: true, loaded: 7, expected: 7 };
+        const status = window.__ktModuleStatus || { ok: true, loaded: 8, expected: 8 };
         modEl.textContent = status.ok
             ? `${status.loaded} / ${status.expected} Loaded ✓`
             : `${status.loaded} / ${status.expected} ⚠ Issue`;
@@ -1579,8 +1698,8 @@ function reloadDataFromStorage() {
         const parsedDb = JSON.parse(localData);
         db = {
             groups: [], categories: [], group_category: [], accounts: [],
-            budgets: [], goals: [], todos: [], transactions: [], split_groups: [],
-            recentlyDeleted: [],
+            budgets: [], goals: [], todos: [], transactions: [], split_groups: [], bills: [],
+            recentlyDeleted: [], uiPrefs: { dismissedHelpers: {} },
             ...parsedDb
         };
         normalizeAndMigrateDatabase();
@@ -1650,8 +1769,8 @@ async function initApp() {
           const parsedDb = JSON.parse(localData); 
           db = { 
               groups: [], categories: [], group_category: [], accounts: [], 
-              budgets: [], goals: [], todos: [], transactions: [], split_groups: [], 
-              recentlyDeleted: [],
+              budgets: [], goals: [], todos: [], transactions: [], split_groups: [], bills: [],
+              recentlyDeleted: [], uiPrefs: { dismissedHelpers: {} },
               ...parsedDb 
           };
           normalizeAndMigrateDatabase();

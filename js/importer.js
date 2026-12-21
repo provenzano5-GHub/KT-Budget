@@ -314,6 +314,57 @@ function syncStagingRowState(id) {
     if (hintEl) hintEl.innerHTML = getStagingWithholdingHintHtml(item);
 }
 
+const REWARDS_CREDIT_REGEX = /REDEMPTION|CASH\s*BACK|STATEMENT\s*CREDIT|POINTS?\s*CREDIT|REWARD/i;
+const WALLET_FUNDING_REGEX = /PAYPAL\s*\*|VENMO/i;
+
+function applyStagingRewardsSuggestion(id) {
+    syncStagingRowState(id);
+    const item = pendingImports.find(p => p.id === id);
+    if (!item) return;
+    const incGrp = db.groups.find(g => isIncomeGroupId(g.Group_ID));
+    const rewardsCat = db.categories.find(c => /reward|cash\s*back/i.test(c.Name || ''));
+    if (rewardsCat) {
+        const gc = db.group_category.find(x => x.Category_ID === rewardsCat.Category_ID);
+        item.Dest_Val = `${gc ? gc.Group_ID : (incGrp ? incGrp.Group_ID : '')}|${rewardsCat.Category_ID}`;
+    } else if (incGrp) {
+        item.Dest_Val = `${incGrp.Group_ID}|`;
+    }
+    if (Number(item.Amount) < 0) item.Amount = Math.abs(Number(item.Amount));
+    renderPendingImports();
+}
+
+function applyStagingTransferSuggestion(id) {
+    syncStagingRowState(id);
+    const item = pendingImports.find(p => p.id === id);
+    if (!item) return;
+    const trfGrp = db.groups.find(g => isTransferGroupId(g.Group_ID));
+    if (trfGrp) {
+        const gc = db.group_category.find(x => x.Group_ID === trfGrp.Group_ID);
+        item.Dest_Val = `${trfGrp.Group_ID}|${gc ? gc.Category_ID : ''}`;
+    }
+    renderPendingImports();
+}
+
+function getStagingImportNudgesHtml(p) {
+    if (!p) return '';
+    const notes = [];
+    const acc = db.accounts.find(a => a.Account_ID === p.Account_ID);
+    const destGrpId = p.Dest_Val ? String(p.Dest_Val).split('|')[0] : '';
+
+    if (acc && acc.Type === 'CCard' && REWARDS_CREDIT_REGEX.test(p.Merchant || '') && !isIncomeGroupId(destGrpId)) {
+        notes.push(`<div class="mt-1 flex items-center gap-1.5 flex-wrap text-[10px] text-emerald-900 bg-emerald-50 border border-emerald-200 rounded px-2 py-1"><span>💳 Statement credit detected — map to Rewards Income (+$) to keep spend categories accurate?</span><button type="button" onclick="applyStagingRewardsSuggestion('${p.id}')" class="px-1.5 py-0.5 rounded bg-emerald-600 text-white font-bold">Apply</button></div>`);
+    }
+
+    if (typeof getTrackedWalletAccounts === 'function' && !isHelperDismissed('import_wallet_transfer_nudge')) {
+        const wallets = getTrackedWalletAccounts();
+        if (wallets.length > 0 && acc && !isWalletOrCashAccount(acc) && WALLET_FUNDING_REGEX.test(p.Merchant || '') && !isTransferGroupId(destGrpId)) {
+            const wName = wallets[0].Name || 'Wallet';
+            notes.push(`<div class="mt-1 flex items-center gap-1.5 flex-wrap text-[10px] text-indigo-950 bg-indigo-50 border border-indigo-200 rounded px-2 py-1"><span>💡 You track <strong>${escapeHtmlAttr(wName)}</strong> as an account — tag this funding pull under Transfers to avoid double-counting.</span><button type="button" onclick="applyStagingTransferSuggestion('${p.id}')" class="px-1.5 py-0.5 rounded bg-indigo-600 text-white font-bold">Use Transfer</button><button type="button" onclick="dismissHelper('import_wallet_transfer_nudge'); renderPendingImports();" class="underline text-slate-500">Dismiss</button></div>`);
+        }
+    }
+    return notes.join('');
+}
+
 function getStagingWithholdingHintHtml(p) {
     if (!p || !p.Dest_Val) return '';
     const [groupId, catId] = String(p.Dest_Val).split('|');
@@ -387,7 +438,7 @@ function renderPendingImports() {
             <tr id="pendingRow_${p.id}" class="hover:bg-slate-50">
               <td class="py-2 px-3"><input type="date" id="impDate_${p.id}" value="${p.Date}" onchange="syncStagingRowState('${p.id}')" class="w-full border border-slate-200 rounded px-1.5 py-1 font-mono-num text-[11px]" /></td>
               <td class="py-2 px-2"><input type="text" id="impMonth_${p.id}" value="${p.Month}" onchange="syncStagingRowState('${p.id}')" class="w-full border border-slate-200 rounded px-1.5 py-1 font-mono-num text-[11px] text-indigo-700" /></td>
-              <td class="py-2 px-3 font-semibold text-slate-800"><input type="text" id="impMerch_${p.id}" value="${(p.Merchant || '').replace(/"/g, '&quot;')}" onchange="syncStagingRowState('${p.id}')" class="w-full bg-transparent border-b border-dashed border-slate-300 focus:border-indigo-500 focus:outline-none py-1" /></td>
+              <td class="py-2 px-3 font-semibold text-slate-800"><input type="text" id="impMerch_${p.id}" value="${(p.Merchant || '').replace(/"/g, '&quot;')}" onchange="syncStagingRowState('${p.id}')" class="w-full bg-transparent border-b border-dashed border-slate-300 focus:border-indigo-500 focus:outline-none py-1" />${getStagingImportNudgesHtml(p)}</td>
               <td class="py-2 px-3 text-right">
                 <div class="flex items-center justify-end gap-1">
                   <button onclick="flipStagingAmountSign('${p.id}')" class="px-1.5 py-1 rounded bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold text-[10px]" title="Toggle +Expense vs -Refund/Offset">±</button>
