@@ -7,7 +7,7 @@
     "version.json",
     "index.html"
   ],
-  "notes": "v6.2.1: Local Data Persistence Safeguards & Demo Mode Restore Fix \u2014 (1) Hardened initApp() migration catch block to preserve raw localStorage under ktbudget_data_v2_corrupted_backup and fall back to Demo Mode without overwriting live data. (2) Blocked exportData() in Demo Mode and fixed importData() to reset isDemoSandbox=false before saving so backup restores succeed from Demo Mode. (3) Added navigator.storage.persist() request on boot, a dismissible Browser Persistence Warning in Admin & Install Shield (with Chrome siteData exception guidance), and a stricter beforeunload backup reminder (changes > 0) until browser persistence settings are verified.",
+  "notes": "v6.2.1: Local Data Persistence Safeguards & Demo Mode Restore Fix \u2014 (1) Hardened initApp() migration catch block to preserve raw localStorage under ktbudget_data_v2_corrupted_backup and fall back to Demo Mode without overwriting live data. (2) Blocked exportData() in Demo Mode and fixed importData() to reset isDemoSandbox=false before saving so backup restores succeed from Demo Mode. (3) Added navigator.storage.persist() request on boot, a dismissible Browser Persistence Warning in Admin & Install Shield (with Chrome siteData exception guidance), and a stricter beforeunload backup reminder (changes > 0) until browser persistence settings are verified. (4) Removed legacy CSV demo loader (loadCsv/parseCsv/getDemoData) so seedDatabase() loads directly from buildDemoDatabase() with zero 404s.",
   "files": {
     "version.json": {
       "role": "Release version metadata and codebase manifest (upload on Turn 1 of a new chat to plan edits without guessing files)."

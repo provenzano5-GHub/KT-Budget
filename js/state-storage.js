@@ -1269,11 +1269,6 @@ function buildDemoDatabase(yearStr) {
     };
 }
 
-function getDemoData(table) {
-    const demo = buildDemoDatabase();
-    return demo[table.replace('.csv', '')] || [];
-}
-
 function syncDemoSandboxUI() {
     const banner = document.getElementById('demoSandboxBanner');
     if (banner) {
@@ -1353,32 +1348,6 @@ function exitDemoSandbox() {
 function toggleDemoSandbox() {
     if (isDemoSandbox) exitDemoSandbox();
     else enterDemoSandbox();
-}
-
-async function loadCsv(filename) {
-  if (window.location.protocol === 'file:') {
-    return getDemoData(filename);
-  }
-  try {
-    const res = await fetch('./' + filename + '?v=' + new Date().getTime());
-    if (!res.ok) throw new Error('Not found');
-    const text = await res.text();
-    const data = parseCsv(text);
-    if(data.length === 0) return getDemoData(filename);
-    return data;
-  } catch (e) { return getDemoData(filename); }
-}
-
-function parseCsv(text) {
-  const lines = text.trim().split('\n');
-  if (lines.length < 2) return [];
-  const headers = lines[0].split(',').map(h => h.trim());
-  return lines.slice(1).map(line => {
-    const cols = line.split(',');
-    const obj = {};
-    headers.forEach((h, idx) => { obj[h] = (cols[idx] || '').trim().replace(/^"|"$/g, ''); });
-    return obj;
-  });
 }
 
 function normalizeAndMigrateDatabase() {
@@ -1631,14 +1600,14 @@ function normalizeAndMigrateDatabase() {
 
 async function seedDatabase() {
   const demo = buildDemoDatabase();
-  db.groups = await loadCsv('groups.csv');
-  db.categories = await loadCsv('categories.csv');
-  db.group_category = await loadCsv('group_category.csv');
-  db.accounts = await loadCsv('accounts.csv');
-  db.budgets = await loadCsv('budgets.csv');
-  db.goals = await loadCsv('goals.csv');
-  db.todos = await loadCsv('todos.csv');
-  db.transactions = await loadCsv('transactions.csv');
+  db.groups = demo.groups;
+  db.categories = demo.categories;
+  db.group_category = demo.group_category;
+  db.accounts = demo.accounts;
+  db.budgets = demo.budgets;
+  db.goals = demo.goals || [];
+  db.todos = demo.todos;
+  db.transactions = demo.transactions;
   db.split_groups = demo.split_groups;
   db.bills = demo.bills || [];
   db.taxSettings = demo.taxSettings;
