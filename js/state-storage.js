@@ -591,6 +591,33 @@ function getLocalStorageUsageStats() {
     return { kb, pct };
 }
 
+async function requestPersistentStorage() {
+    if (navigator.storage && typeof navigator.storage.persist === 'function') {
+        try {
+            const alreadyPersisted = await navigator.storage.persisted();
+            if (!alreadyPersisted) {
+                await navigator.storage.persist();
+            }
+        } catch (err) {
+            console.warn('Persistent storage request skipped:', err);
+        }
+    }
+}
+
+function syncBrowserPersistenceUI() {
+    const warnEl = document.getElementById('browserPersistenceWarning');
+    if (!warnEl) return;
+    const isVerified = Boolean(db.uiPrefs && db.uiPrefs.persistenceVerified);
+    warnEl.classList.toggle('hidden', isDemoSandbox || isVerified);
+}
+
+function confirmBrowserPersistenceVerified() {
+    if (!db.uiPrefs || typeof db.uiPrefs !== 'object') db.uiPrefs = { dismissedHelpers: {} };
+    db.uiPrefs.persistenceVerified = true;
+    saveDataToLocal(false);
+    syncBrowserPersistenceUI();
+}
+
 function dismissBackupBanner() {
     backupBannerDismissed = true;
     const banner = document.getElementById('backupNagBanner');
@@ -600,10 +627,13 @@ function dismissBackupBanner() {
     }
 }
 
-function openExitBackupModal(changes) {
+function openExitBackupModal(changes, isRiskyPersistence = false) {
     const stats = getLocalStorageUsageStats();
+    const riskNote = isRiskyPersistence
+        ? ' Your browser persistence settings have not been verified yet—if your browser clears site data on close, your local data is at risk.'
+        : '';
     document.getElementById('exitBackupMessage').textContent =
-        `You made ${changes} changes since your last backup; click Yes to generate a backup for the current session's changes.`;
+        `You made ${changes} change${changes === 1 ? '' : 's'} since your last backup; click Yes to generate a backup for the current session's changes.${riskNote}`;
     document.getElementById('exitBackupStorageNote').textContent =
         `Local storage used: ${stats.kb} KB (~${stats.pct}% of typical 5 MB browser limit).`;
     document.getElementById('exitBackupModal').classList.remove('hidden');
@@ -722,6 +752,7 @@ function handleBackupThresholdInput() {
     backupBannerDismissed = false;
     saveDataToLocal(false);
     renderBackupThresholdControls(false);
+    syncBrowserPersistenceUI();
 }
 
 function resetBackupThresholds() {
@@ -842,6 +873,10 @@ function saveDataToLocal(countChange = true) {
 }
 
 function exportData() {
+    if (isDemoSandbox) {
+        alert('Export is disabled in Demo Mode so your live budget data is not overwritten.');
+        return;
+    }
     db.lastBackup = Date.now();
     db.changesSinceBackup = 0;
     backupBannerDismissed = false;
@@ -880,9 +915,11 @@ function importData() {
             const importedDb = JSON.parse(e.target.result);
             if(importedDb && importedDb.accounts && importedDb.transactions) {
                 clearUndoStack();
+                isDemoSandbox = false;
                 db = importedDb;
                 db.lastBackup = Date.now();
-                db.changesSinceBackup = 0; saveDataToLocal(false);
+                db.changesSinceBackup = 0;
+                saveDataToLocal(false);
                 alert("Data successfully restored! The app will now reload.");
                 location.reload();
             } else {
@@ -1253,6 +1290,7 @@ function syncDemoSandboxUI() {
             btn.className = 'bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs px-4 py-2.5 rounded-lg shadow-sm transition shrink-0 whitespace-nowrap';
         }
     }
+    syncBrowserPersistenceUI();
 }
 
 function enterDemoSandbox() {
@@ -1554,6 +1592,7 @@ function normalizeAndMigrateDatabase() {
     if (!Array.isArray(db.bills)) db.bills = [];
     if (!db.uiPrefs || typeof db.uiPrefs !== 'object') db.uiPrefs = { dismissedHelpers: {} };
     if (!db.uiPrefs.dismissedHelpers || typeof db.uiPrefs.dismissedHelpers !== 'object') db.uiPrefs.dismissedHelpers = {};
+    db.uiPrefs.persistenceVerified = Boolean(db.uiPrefs.persistenceVerified);
     if (!Array.isArray(db.recentlyDeleted)) db.recentlyDeleted = [];
     enforceRecentlyDeletedCap();
     db.backupThresholds = getBackupThresholds();
@@ -1761,6 +1800,7 @@ async function checkRemoteVersion(manual = false) {
 
 async function initApp() {
   checkInstallMode();
+  requestPersistentStorage();
   setupDragAndDrop();
   
   const localData = localStorage.getItem(STORAGE_KEY);
@@ -1775,7 +1815,15 @@ async function initApp() {
           };
           normalizeAndMigrateDatabase();
       } catch (e) { 
-          console.error("Migration failed, falling back to seed data:", e);
+          console.error("Migration failed, preserving raw data and falling back to Demo Mode:", e);
+          try {
+              localStorage.setItem(STORAGE_KEY + '_corrupted_backup', localData);
+          } catch (storageErr) {
+              console.error("Could not save corrupted backup copy:", storageErr);
+          }
+          alert('Error loading your saved budget data. A raw copy was preserved in localStorage under "' + STORAGE_KEY + '_corrupted_backup". The app will open in Demo Mode so your saved data is not overwritten.');
+          isDemoSandbox = true;
+          syncDemoSandboxUI();
           await seedDatabase(); 
       }
   } else {
@@ -1806,8 +1854,12 @@ window.addEventListener('beforeunload', (e) => {
     if (isDemoSandbox) return;
     const changes = db.changesSinceBackup || 0;
     const th = getBackupThresholds();
-    if (changes >= th.low && !skipExitGuardThisSession) {
-        openExitBackupModal(changes);
+    const isRiskyPersistence = !(db.uiPrefs && db.uiPrefs.persistenceVerified);
+    const shouldWarn = !skipExitGuardThisSession && (
+        changes >= th.low || (isRiskyPersistence && changes > 0)
+    );
+    if (shouldWarn) {
+        openExitBackupModal(changes, isRiskyPersistence);
         e.preventDefault();
         e.returnValue = '';
     }

@@ -1,25 +1,25 @@
 {
   "app": "KTBudget",
-  "version": "6.2.0",
-  "released": "2026-12-21",
+  "version": "6.2.1",
+  "released": "2026-12-22",
   "storage_key": "ktbudget_data_v2",
   "version_touchpoints": [
     "version.json",
     "index.html"
   ],
-  "notes": "v6.2.0: Bill Pay View, Recurring Bills & Bundled Split Blueprints, Forward Runway & Mixed Personal/Business PayPal Demo \u2014 (1) Added dedicated js/bills.js module (8/8 Loaded) and top-level bills[] & uiPrefs.dismissedHelpers state. (2) Added 3-way BvA toggle (Category View | YTD View | Bill Pay) with independent All/Personal/Business scope filter, 3 summary pills, Tier 1/2/3 account grouping, Forward Runway (30/90/12-Mo Radar) with Goal Coverage badges, and 1-click Split Blueprints ([\u2702]). (3) Added Account-Flexible Matching (\u00b14 day cross-month 1-to-1 claim lock), Smart Autopay Due-Date Escalation (latestAccountTxDate), Credit Card Statement Credit & Wallet Funding Pull importer nudges, Budget Canvas 'Bills > Target' pill, Ledger 'Promote to Bill' & 'Apply Split' actions, Scan Ledger onboarding, and Todos Bill Pay nudges. (4) Upgraded Interactive Demo Sandbox with 10 showcase bills & Mixed Personal/Business PayPal activity merged into the $140k Couple demo.",
+  "notes": "v6.2.1: Local Data Persistence Safeguards & Demo Mode Restore Fix \u2014 (1) Hardened initApp() migration catch block to preserve raw localStorage under ktbudget_data_v2_corrupted_backup and fall back to Demo Mode without overwriting live data. (2) Blocked exportData() in Demo Mode and fixed importData() to reset isDemoSandbox=false before saving so backup restores succeed from Demo Mode. (3) Added navigator.storage.persist() request on boot, a dismissible Browser Persistence Warning in Admin & Install Shield (with Chrome siteData exception guidance), and a stricter beforeunload backup reminder (changes > 0) until browser persistence settings are verified.",
   "files": {
     "version.json": {
       "role": "Release version metadata and codebase manifest (upload on Turn 1 of a new chat to plan edits without guessing files)."
     },
     "index.html": {
-      "role": "HTML shell, header/nav with Budget Database & dedicated Todos tabs, top-bar Undo (N) button, 7 tab layouts (incl. inline Rapid-Fire AI Receipt Matcher on Ledger, Suggested Actions & AI Companion Tips on Todos, Accounts in Budget Database, Tax Settings modal & Tax How-To Guide), window.APP_VERSION=6.2.0, ?v= cache-busting links, and 8-module partial-load verifier."
+      "role": "HTML shell, header/nav with Budget Database & dedicated Todos tabs, top-bar Undo (N) button, 7 tab layouts (incl. inline Rapid-Fire AI Receipt Matcher on Ledger, Suggested Actions & AI Companion Tips on Todos, Accounts in Budget Database, Tax Settings modal & Tax How-To Guide), window.APP_VERSION=6.2.1, ?v= cache-busting links, and 8-module partial-load verifier."
     },
     "styles.css": {
       "role": "Custom CSS typography, scrollbar hiding, drag-over highlight, sort-icon classes, and sticky table header / YTD frozen-column utilities."
     },
     "js/state-storage.js": {
-      "role": "Global state (db incl. taxSettings per scope, split_groups, recentlyDeleted, Group Class & Goal_Mode), STORAGE_KEY persistence, 15-step Universal Snapshot Undo engine, Recently Deleted restore bundles, Backup Scanner, backup/restore, configurable Backup Warning Thresholds, migrations (incl. legacy targetEffectiveTaxRate -> taxSettings & category.taxExempt), merchant hints, wipe/reset, demo seeding, install shield, multi-tab storage guard, local sandbox badge, diagnostics, version.json check, and initApp."
+      "role": "Global state (db incl. taxSettings per scope, split_groups, recentlyDeleted, Group Class & Goal_Mode), STORAGE_KEY persistence, 15-step Universal Snapshot Undo engine, Recently Deleted restore bundles, Backup Scanner, backup/restore, configurable Backup Warning Thresholds, migrations (incl. legacy targetEffectiveTaxRate -> taxSettings & category.taxExempt), merchant hints, wipe/reset, demo seeding, install shield, multi-tab storage guard, local sandbox badge, diagnostics, version.json check, and initApp. Includes v6.2.1 corrupted-backup preservation, Demo Mode export/import guards, navigator.storage.persist(), and unverified-persistence exit warnings."
     },
     "js/ui-core.js": {
       "role": "Shared dropdown builders, collapsible section state, centralized Group Class & Goal Mode helpers (getGroupClass, isIncomeGroupId, isTransferGroupId, isNonExpenseGroupId, getGroupGoalMode, getClassBadgeHtml, getGoalModeBadgeHtml), fmtCurrency, switchTab, month helpers, Total Target & % of Income math, and renderAll."

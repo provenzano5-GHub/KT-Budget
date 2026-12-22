@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=6.2.0" />
+  <link rel="stylesheet" href="styles.css?v=6.2.1" />
 </head>
 <body class="min-h-screen flex flex-col">
 
@@ -27,7 +27,7 @@
           <div class="flex items-center gap-2.5 flex-wrap">
             <h1 class="text-xl font-extrabold tracking-tight text-white">KTBudget 5.0</h1>
             <span id="appVersionBadge" class="px-2.5 py-0.5 text-[11px] font-semibold rounded-full bg-indigo-950/90 text-indigo-300 border border-indigo-700/60">
-              Unified Relational Engine • v6.2.0
+              Unified Relational Engine • v6.2.1
             </span>
             <span id="localSandboxBadge" class="hidden px-2.5 py-0.5 text-[11px] font-extrabold rounded-full bg-amber-400 text-slate-950 border border-amber-300 shadow-sm" title="Running locally — browser storage here is separate from GitHub Pages">
               🧪 LOCAL SANDBOX
@@ -1104,7 +1104,7 @@
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
                 <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">App Version</div>
-                <div id="diagAppVersion" class="text-sm font-extrabold font-mono-num text-slate-900 mt-1">v6.2.0</div>
+                <div id="diagAppVersion" class="text-sm font-extrabold font-mono-num text-slate-900 mt-1">v6.2.1</div>
             </div>
             <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
                 <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Environment</div>
@@ -1145,6 +1145,22 @@
                 </div>
             </div>
             <div id="backupThreshError" class="hidden text-[11px] font-semibold text-rose-600"></div>
+        </div>
+
+        <!-- Browser Persistence Safeguard Callout (v6.2.1) -->
+        <div id="browserPersistenceWarning" class="border border-amber-300 bg-amber-50 rounded-lg p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="space-y-1 text-xs text-amber-950">
+                <h3 class="font-bold text-amber-950 text-sm flex items-center gap-1.5">⚠️ Protect Your Local Data from Browser Auto-Clear</h3>
+                <p class="leading-relaxed text-amber-900">
+                    KTBudget saves your budget privately in this browser—not on a cloud server. If your browser is set to <strong>"Delete data sites have saved to your device when you close all windows"</strong> (or if you use Incognito mode), restarting your computer will erase your local data.
+                </p>
+                <p class="text-[11px] text-amber-800">
+                    <strong>Chrome fix:</strong> Open <code class="bg-amber-100 px-1.5 py-0.5 rounded font-mono-num">chrome://settings/content/siteData</code> → under <strong>Allowed to save data on your device</strong>, click <strong>Add</strong> and enter this site's address. Until verified, KTBudget will prompt you to back up before exiting after any change.
+                </p>
+            </div>
+            <button type="button" onclick="confirmBrowserPersistenceVerified()" class="bg-amber-700 hover:bg-amber-800 text-white font-bold text-xs px-4 py-2.5 rounded-lg shadow-sm transition shrink-0 whitespace-nowrap">
+                ✓ I've Verified My Browser Settings
+            </button>
         </div>
 
         <div class="bg-amber-50 border border-amber-200 p-4 rounded-lg flex items-start gap-4">
@@ -1251,6 +1267,7 @@
       <p><strong>iOS (Safari):</strong> Tap the <em>Share</em> icon at the bottom, scroll down, and tap <strong>Add to Home Screen</strong>.</p>
       <p><strong>Android (Chrome):</strong> Tap the 3-dot menu, then tap <strong>Add to Home screen</strong>.</p>
       <p><strong>Desktop:</strong> Click the monitor/install icon in the address bar, or save as a window shortcut.</p>
+      <p class="pt-2 border-t border-slate-700 text-amber-200 text-xs"><strong>Chrome Privacy Note:</strong> If Chrome is set to <em>"Delete data sites have saved to your device when you close all windows"</em>, add this site under <strong>Allowed to save data</strong> at <code>chrome://settings/content/siteData</code>.</p>
     </div>
     <div class="mt-8 pt-6 border-t border-slate-700 max-w-md w-full">
        <button onclick="bypassInstallShield()" class="bg-slate-700 hover:bg-slate-600 text-white font-bold py-2.5 px-6 rounded-lg transition w-full">I have installed the app (Hide permanently)</button>
@@ -2434,15 +2451,15 @@
   </div>
 
   <!-- MODULAR SCRIPT ENGINE v6.2.0 (Classic scripts: GitHub Pages + local file:// compatible) -->
-  <script>window.APP_VERSION = '6.2.0'; window.__ktLoadErrors = []; window.__ktModuleStatus = { ok: false, missing: [], expected: 8, loaded: 0 };</script>
-  <script src="js/state-storage.js?v=6.2.0" onerror="window.__ktLoadErrors.push('js/state-storage.js')"></script>
-  <script src="js/ui-core.js?v=6.2.0" onerror="window.__ktLoadErrors.push('js/ui-core.js')"></script>
-  <script src="js/bva-views.js?v=6.2.0" onerror="window.__ktLoadErrors.push('js/bva-views.js')"></script>
-  <script src="js/ledger.js?v=6.2.0" onerror="window.__ktLoadErrors.push('js/ledger.js')"></script>
-  <script src="js/receipt-matcher.js?v=6.2.0" onerror="window.__ktLoadErrors.push('js/receipt-matcher.js')"></script>
-  <script src="js/canvas-structure.js?v=6.2.0" onerror="window.__ktLoadErrors.push('js/canvas-structure.js')"></script>
-  <script src="js/importer.js?v=6.2.0" onerror="window.__ktLoadErrors.push('js/importer.js')"></script>
-  <script src="js/bills.js?v=6.2.0" onerror="window.__ktLoadErrors.push('js/bills.js')"></script>
+  <script>window.APP_VERSION = '6.2.1'; window.__ktLoadErrors = []; window.__ktModuleStatus = { ok: false, missing: [], expected: 8, loaded: 0 };</script>
+  <script src="js/state-storage.js?v=6.2.1" onerror="window.__ktLoadErrors.push('js/state-storage.js')"></script>
+  <script src="js/ui-core.js?v=6.2.1" onerror="window.__ktLoadErrors.push('js/ui-core.js')"></script>
+  <script src="js/bva-views.js?v=6.2.1" onerror="window.__ktLoadErrors.push('js/bva-views.js')"></script>
+  <script src="js/ledger.js?v=6.2.1" onerror="window.__ktLoadErrors.push('js/ledger.js')"></script>
+  <script src="js/receipt-matcher.js?v=6.2.1" onerror="window.__ktLoadErrors.push('js/receipt-matcher.js')"></script>
+  <script src="js/canvas-structure.js?v=6.2.1" onerror="window.__ktLoadErrors.push('js/canvas-structure.js')"></script>
+  <script src="js/importer.js?v=6.2.1" onerror="window.__ktLoadErrors.push('js/importer.js')"></script>
+  <script src="js/bills.js?v=6.2.1" onerror="window.__ktLoadErrors.push('js/bills.js')"></script>
   <script>
     (function verifyKtModules() {
       var checks = [
