@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=6.2.3" />
+  <link rel="stylesheet" href="styles.css?v=6.2.4" />
 </head>
 <body class="min-h-screen flex flex-col">
 
@@ -27,7 +27,7 @@
           <div class="flex items-center gap-2.5 flex-wrap">
             <h1 class="text-xl font-extrabold tracking-tight text-white">KTBudget 5.0</h1>
             <span id="appVersionBadge" class="px-2.5 py-0.5 text-[11px] font-semibold rounded-full bg-indigo-950/90 text-indigo-300 border border-indigo-700/60">
-              Unified Relational Engine • v6.2.3
+              Unified Relational Engine • v6.2.4
             </span>
             <span id="localSandboxBadge" class="hidden px-2.5 py-0.5 text-[11px] font-extrabold rounded-full bg-amber-400 text-slate-950 border border-amber-300 shadow-sm" title="Running locally — browser storage here is separate from GitHub Pages">
               🧪 LOCAL SANDBOX
@@ -594,6 +594,9 @@
                 <button id="bulkFlipSignBtn" onclick="performBulkSignFlip()" disabled class="bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold px-3.5 py-1.5 rounded-full text-xs transition shadow-sm" title="Switch positive/negative sign on all selected rows (keeps rows selected for immediate recategorization)">
                     ± Flip Sign (0)
                 </button>
+                <button id="bulkAssignBillBtn" type="button" onclick="openBulkAssignBillModal()" disabled class="bg-sky-600 hover:bg-sky-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold px-3.5 py-1.5 rounded-full text-xs transition active:scale-[0.98] shadow-sm" title="Create a recurring bill, attach selected transactions to an existing bill, or unlink Bill Pay assignments">
+                    📅 Assign to Bill Pay (0)
+                </button>
                 <button type="button" onclick="openSignGuideModal()" class="px-2.5 py-1.5 rounded-full bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-bold transition" title="When should I switch the sign on a transaction?">? When to flip sign</button>
             </div>
         </div>
@@ -1104,7 +1107,7 @@
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
                 <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">App Version</div>
-                <div id="diagAppVersion" class="text-sm font-extrabold font-mono-num text-slate-900 mt-1">v6.2.3</div>
+                <div id="diagAppVersion" class="text-sm font-extrabold font-mono-num text-slate-900 mt-1">v6.2.4</div>
             </div>
             <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
                 <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Environment</div>
@@ -2330,6 +2333,141 @@
     </div>
   </div>
 
+  <!-- Bulk Assign Selected Ledger Transactions to Bill Pay Modal (v6.2.4) -->
+  <div id="bulkAssignBillModal" class="fixed inset-0 bg-slate-900/70 hidden items-center justify-center p-4 z-[75]">
+    <div class="bg-white rounded-2xl max-w-xl w-full p-6 shadow-2xl space-y-4 text-xs max-h-[92vh] overflow-y-auto">
+      <div class="flex items-start justify-between border-b border-slate-100 pb-3">
+        <div>
+          <h3 class="text-base font-extrabold text-slate-900">📅 Assign Selected Transactions to Bill Pay</h3>
+          <p id="bulkBillModalSubtitle" class="text-[11px] text-slate-500 mt-0.5"></p>
+        </div>
+        <button type="button" onclick="closeBulkAssignBillModal()" class="text-slate-400 hover:text-rose-600 font-bold text-2xl leading-none">&times;</button>
+      </div>
+
+      <div id="bulkBillWarningBanner" class="hidden px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-semibold"></div>
+
+      <div class="flex rounded-lg border border-slate-200 p-1 bg-slate-100 gap-1">
+        <button id="bulkBillModeCreateBtn" type="button" onclick="setBulkAssignBillMode('create')" class="flex-1 px-2.5 py-1.5 rounded-md text-xs font-bold transition bg-white text-indigo-700 shadow-sm">+ Create New Bill</button>
+        <button id="bulkBillModeAttachBtn" type="button" onclick="setBulkAssignBillMode('attach')" class="flex-1 px-2.5 py-1.5 rounded-md text-xs font-bold transition text-slate-600 hover:text-slate-900">Attach to Existing</button>
+        <button id="bulkBillModeUnlinkBtn" type="button" onclick="setBulkAssignBillMode('unlink')" class="flex-1 px-2.5 py-1.5 rounded-md text-xs font-bold transition text-slate-600 hover:text-slate-900">Unlink / Clear</button>
+      </div>
+
+      <!-- Mode 1: Create New Recurring Bill -->
+      <div id="bulkBillCreatePanel" class="space-y-3">
+        <div id="bulkBillAutoDetectHint" class="px-3 py-2 rounded-lg bg-indigo-50/70 border border-indigo-200 text-indigo-950 text-[11px] leading-relaxed"></div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div class="space-y-1">
+            <label class="text-[10px] text-slate-500 font-bold uppercase">Bill Name</label>
+            <input id="bulkNewBillName" type="text" placeholder="e.g. Mortgage" class="w-full border rounded px-3 py-2" />
+          </div>
+          <div class="space-y-1">
+            <label class="text-[10px] text-slate-500 font-bold uppercase">Category</label>
+            <select id="bulkNewBillCat" class="w-full border rounded px-2.5 py-2"></select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <div class="space-y-1">
+            <label class="text-[10px] text-slate-500 font-bold uppercase">Expected ($)</label>
+            <input id="bulkNewBillAmt" type="number" step="0.01" min="0" placeholder="0.00" class="w-full border rounded px-2.5 py-2 font-mono-num" />
+          </div>
+          <div class="space-y-1">
+            <label class="text-[10px] text-slate-500 font-bold uppercase">Amt Type</label>
+            <select id="bulkNewBillAmtType" class="w-full border rounded px-2 py-2">
+              <option value="fixed">Fixed</option>
+              <option value="variable">Variable</option>
+            </select>
+          </div>
+          <div class="space-y-1">
+            <label class="text-[10px] text-slate-500 font-bold uppercase">Due Day</label>
+            <input id="bulkNewBillDueDay" type="number" min="1" max="31" value="1" class="w-full border rounded px-2.5 py-2 font-mono-num" />
+          </div>
+          <div class="space-y-1">
+            <label class="text-[10px] text-slate-500 font-bold uppercase">Method</label>
+            <select id="bulkNewBillPayMethod" class="w-full border rounded px-2 py-2">
+              <option value="autopay">Autopay</option>
+              <option value="manual">Manual</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div class="space-y-1">
+            <label class="text-[10px] text-slate-500 font-bold uppercase">Expected Account (Forward)</label>
+            <select id="bulkNewBillAccount" class="w-full border rounded px-2.5 py-2"></select>
+          </div>
+          <div class="space-y-1">
+            <label class="text-[10px] text-slate-500 font-bold uppercase">Cadence</label>
+            <select id="bulkNewBillCadence" onchange="toggleBulkBillCadenceMonths()" class="w-full border rounded px-2.5 py-2">
+              <option value="monthly">Monthly</option>
+              <option value="quarterly">Quarterly</option>
+              <option value="semi_annual">Semi-Annual</option>
+              <option value="annual">Annual</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="bulkNewBillDueMonthsWrap" class="hidden space-y-1">
+          <label class="text-[10px] text-slate-500 font-bold uppercase">Active Due Months (Comma-separated 1–12)</label>
+          <input id="bulkNewBillDueMonths" type="text" placeholder="e.g. 1, 4, 7, 10" class="w-full border rounded px-3 py-2 font-mono-num" />
+        </div>
+
+        <div class="space-y-1">
+          <label class="text-[10px] text-slate-500 font-bold uppercase">Forward Merchant Match Keywords (Comma-separated)</label>
+          <input id="bulkNewBillMatch" type="text" placeholder="e.g. PRUDENTIAL LTC" class="w-full border rounded px-3 py-2" />
+        </div>
+
+        <label class="flex items-start gap-2 text-xs font-semibold text-slate-700 cursor-pointer select-none bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+          <input id="bulkNewBillAllowMulti" type="checkbox" class="mt-0.5 rounded border-slate-300 text-indigo-600 cursor-pointer" />
+          <span>
+            Allow multiple payments per month
+            <span class="block text-[10px] font-normal text-slate-500">Sums all matching drafts in the month toward the Expected total.</span>
+          </span>
+        </label>
+      </div>
+
+      <!-- Mode 2: Attach to Existing Recurring Bill -->
+      <div id="bulkBillAttachPanel" class="hidden space-y-3">
+        <div class="space-y-1">
+          <label class="text-[10px] text-slate-500 font-bold uppercase">Target Recurring Bill</label>
+          <select id="bulkAttachBillSelect" class="w-full border border-slate-300 bg-white rounded px-2.5 py-2 text-xs font-semibold text-slate-800"></select>
+        </div>
+
+        <p class="text-[11px] text-slate-600 leading-relaxed bg-slate-50 border border-slate-200 rounded-lg p-2.5">
+          All selected transactions will be explicitly stamped with this bill's ID &amp; month period so historical and current payments stay permanently linked—even across vendor or rate changes.
+        </p>
+
+        <div class="space-y-2 border border-slate-200 rounded-xl p-3 bg-white">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Optional Forward-Looking Updates</div>
+          <label class="flex items-start gap-2 text-xs text-slate-700 cursor-pointer select-none">
+            <input id="bulkAttachAddKeyword" type="checkbox" class="mt-1 rounded border-slate-300 text-sky-600 cursor-pointer" />
+            <div class="flex-1 space-y-1">
+              <span class="font-semibold">Add vendor keyword(s) to this bill's Merchant Match</span>
+              <input id="bulkAttachKeywordInput" type="text" onclick="event.stopPropagation()" oninput="document.getElementById('bulkAttachAddKeyword').checked = true" placeholder="Vendor keyword(s) to append..." class="w-full border border-slate-200 rounded px-2.5 py-1 text-[11px] text-slate-800" />
+              <span class="block text-[10px] text-slate-500">Helpful when a bank CSV vs. screen scrape formats the merchant differently or after a vendor switch.</span>
+            </div>
+          </label>
+          <label class="flex items-start gap-2 text-xs text-slate-700 cursor-pointer select-none pt-1.5 border-t border-slate-100">
+            <input id="bulkAttachUpdateForward" type="checkbox" class="mt-0.5 rounded border-slate-300 text-sky-600 cursor-pointer" />
+            <span id="bulkAttachUpdateForwardLabel" class="font-semibold">Update forward-looking Amount, Due Day, and Account to match latest selected month</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- Mode 3: Unlink / Clear -->
+      <div id="bulkBillUnlinkPanel" class="hidden space-y-2.5">
+        <div id="bulkUnlinkSummary" class="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-900 text-xs leading-relaxed"></div>
+        <p class="text-[11px] text-slate-500">Note: Unlinking removes explicit Bill Pay stamps from the selected rows (15-step Undo supported). Auto-matched rows without an explicit stamp are controlled by each bill's Merchant Match keywords.</p>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+        <button type="button" onclick="closeBulkAssignBillModal()" class="px-3.5 py-2 border rounded-lg hover:bg-slate-50 font-semibold">Cancel</button>
+        <button id="bulkBillApplyBtn" type="button" onclick="applyBulkAssignBill()" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-bold transition">✓ Apply</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Bill Pay, Digital Wallets & Points Guide Modal -->
   <div id="billPayGuideModal" class="fixed inset-0 bg-slate-900/70 hidden items-center justify-center p-4 z-[76]">
     <div class="bg-white rounded-2xl max-w-xl w-full p-6 shadow-2xl space-y-4 text-xs max-h-[90vh] overflow-y-auto relative">
@@ -2479,15 +2617,15 @@
   </div>
 
   <!-- MODULAR SCRIPT ENGINE v6.2.0 (Classic scripts: GitHub Pages + local file:// compatible) -->
-  <script>window.APP_VERSION = '6.2.3'; window.__ktLoadErrors = []; window.__ktModuleStatus = { ok: false, missing: [], expected: 8, loaded: 0 };</script>
-  <script src="js/state-storage.js?v=6.2.3" onerror="window.__ktLoadErrors.push('js/state-storage.js')"></script>
-  <script src="js/ui-core.js?v=6.2.3" onerror="window.__ktLoadErrors.push('js/ui-core.js')"></script>
-  <script src="js/bva-views.js?v=6.2.3" onerror="window.__ktLoadErrors.push('js/bva-views.js')"></script>
-  <script src="js/ledger.js?v=6.2.3" onerror="window.__ktLoadErrors.push('js/ledger.js')"></script>
-  <script src="js/receipt-matcher.js?v=6.2.3" onerror="window.__ktLoadErrors.push('js/receipt-matcher.js')"></script>
-  <script src="js/canvas-structure.js?v=6.2.3" onerror="window.__ktLoadErrors.push('js/canvas-structure.js')"></script>
-  <script src="js/importer.js?v=6.2.3" onerror="window.__ktLoadErrors.push('js/importer.js')"></script>
-  <script src="js/bills.js?v=6.2.3" onerror="window.__ktLoadErrors.push('js/bills.js')"></script>
+  <script>window.APP_VERSION = '6.2.4'; window.__ktLoadErrors = []; window.__ktModuleStatus = { ok: false, missing: [], expected: 8, loaded: 0 };</script>
+  <script src="js/state-storage.js?v=6.2.4" onerror="window.__ktLoadErrors.push('js/state-storage.js')"></script>
+  <script src="js/ui-core.js?v=6.2.4" onerror="window.__ktLoadErrors.push('js/ui-core.js')"></script>
+  <script src="js/bva-views.js?v=6.2.4" onerror="window.__ktLoadErrors.push('js/bva-views.js')"></script>
+  <script src="js/ledger.js?v=6.2.4" onerror="window.__ktLoadErrors.push('js/ledger.js')"></script>
+  <script src="js/receipt-matcher.js?v=6.2.4" onerror="window.__ktLoadErrors.push('js/receipt-matcher.js')"></script>
+  <script src="js/canvas-structure.js?v=6.2.4" onerror="window.__ktLoadErrors.push('js/canvas-structure.js')"></script>
+  <script src="js/importer.js?v=6.2.4" onerror="window.__ktLoadErrors.push('js/importer.js')"></script>
+  <script src="js/bills.js?v=6.2.4" onerror="window.__ktLoadErrors.push('js/bills.js')"></script>
   <script>
     (function verifyKtModules() {
       var checks = [

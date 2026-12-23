@@ -1,4 +1,4 @@
-// KTBudget — v6.2.3 Bill Pay Engine, Memoized Matching, Multi-Payment Bills, Merge, Split Blueprints & Forward Runway
+// KTBudget — v6.2.4 Bill Pay Engine, Ledger Bulk Assign Assistant, Historical Variance Suppression, Badges, Multi-Payment & Merge
 
 const UI_PREFS_STORAGE_KEY = 'ktbudget_ui_prefs_v1';
 let billPayState = {
@@ -26,9 +26,12 @@ let _billEngineCache = {
     categoryMap: new Map(),
     groupMap: new Map(),
     catToGroupMap: new Map(),
+    billMap: new Map(),
+    billIdxMap: new Map(),
     hasAnyModeABundle: false,
     monthResults: new Map(),
-    unsplitTxnMapByMonth: new Map()
+    unsplitTxnMapByMonth: new Map(),
+    matchedTxnToBillMapByMonth: new Map()
 };
 
 function invalidateBillMatchCache() {
@@ -36,6 +39,7 @@ function invalidateBillMatchCache() {
     _billEngineCache.versionKey = '';
     _billEngineCache.monthResults.clear();
     _billEngineCache.unsplitTxnMapByMonth.clear();
+    _billEngineCache.matchedTxnToBillMapByMonth.clear();
     _billEngineCache.latestAccDateCache.clear();
     _billPayLastRenderKey = '';
 }
@@ -77,11 +81,14 @@ function ensureBillEngineIndex() {
     const categoryMap = new Map();
     const groupMap = new Map();
     const catToGroupMap = new Map();
+    const billMap = new Map();
+    const billIdxMap = new Map();
 
     (db.accounts || []).forEach(a => { if (a && a.Account_ID) accountMap.set(a.Account_ID, a); });
     (db.categories || []).forEach(c => { if (c && c.Category_ID) categoryMap.set(c.Category_ID, c); });
     (db.groups || []).forEach(g => { if (g && g.Group_ID) groupMap.set(g.Group_ID, g); });
     (db.group_category || []).forEach(gc => { if (gc && gc.Category_ID && !catToGroupMap.has(gc.Category_ID)) catToGroupMap.set(gc.Category_ID, gc.Group_ID); });
+    (db.bills || []).forEach((b, i) => { if (b && b.id) { billMap.set(b.id, b); billIdxMap.set(b.id, i); } });
 
     const pushToBucket = (map, key, item) => {
         if (!key) return;
@@ -125,9 +132,12 @@ function ensureBillEngineIndex() {
         categoryMap,
         groupMap,
         catToGroupMap,
+        billMap,
+        billIdxMap,
         hasAnyModeABundle,
         monthResults: new Map(),
-        unsplitTxnMapByMonth: new Map()
+        unsplitTxnMapByMonth: new Map(),
+        matchedTxnToBillMapByMonth: new Map()
     };
     return _billEngineCache;
 }
@@ -325,6 +335,8 @@ function matchBillsForMonth(yyyy_mm) {
 
     const activeBills = (db.bills || []).filter(b => isBillDueInMonth(b, yyyy_mm));
     const refDate = getBillReferenceDate(yyyy_mm);
+    const currentCalMo = getTodayYmdLocal().slice(0, 7);
+    const isHistoricalMonth = yyyy_mm < currentCalMo;
     const claimedTxnIds = new Set();
     const resultsMap = new Map();
 
@@ -491,7 +503,7 @@ function matchBillsForMonth(yyyy_mm) {
         let statusInfo;
         if (matchedTxns.length === 0) {
             statusInfo = evaluateUnmatchedStatus(bill, dueYmd);
-        } else if (isMulti && expectedAmt > 0 && actualAmt < expectedAmt - 0.01) {
+        } else if (!isHistoricalMonth && isMulti && expectedAmt > 0 && actualAmt < expectedAmt - 0.01) {
             statusInfo = {
                 status: 'partial',
                 label: `Partial (${fmtCurrency(actualAmt)} / ${fmtCurrency(expectedAmt)})`,
@@ -505,7 +517,7 @@ function matchBillsForMonth(yyyy_mm) {
             };
         }
 
-        const amountVariance = (statusInfo.status === 'paid' && matchedTxn && isFixed && Math.abs(actualAmt - expectedAmt) > 0.01)
+        const amountVariance = (!isHistoricalMonth && statusInfo.status === 'paid' && matchedTxn && isFixed && Math.abs(actualAmt - expectedAmt) > 0.01)
             ? Number((actualAmt - expectedAmt).toFixed(2))
             : 0;
 
@@ -615,14 +627,24 @@ function matchBillsForMonth(yyyy_mm) {
     const sortedResults = Array.from(resultsMap.values()).sort((a, b) => a.dueDay - b.dueDay || (a.bill.name || '').localeCompare(b.bill.name || ''));
     idx.monthResults.set(yyyy_mm, sortedResults);
 
-    // Pre-build O(1) lookup map for unsplit parent bills awaiting Split Blueprint
+    // Pre-build O(1) lookup maps for unsplit parent bills & all matched txns in this month
     const unsplitMap = new Map();
+    const matchedMap = new Map();
     sortedResults.forEach(r => {
         if (r.needsSplitBlueprint && r.matchedTxn && r.matchedTxn.Txn_ID) {
             unsplitMap.set(r.matchedTxn.Txn_ID, r.bill);
         }
+        (r.matchedTxns || []).forEach(t => {
+            if (t && t.Txn_ID) matchedMap.set(t.Txn_ID, r.bill);
+        });
+        (r.children || []).forEach(c => {
+            (c.matchedTxns || []).forEach(t => {
+                if (t && t.Txn_ID) matchedMap.set(t.Txn_ID, c.bill);
+            });
+        });
     });
     idx.unsplitTxnMapByMonth.set(yyyy_mm, unsplitMap);
+    idx.matchedTxnToBillMapByMonth.set(yyyy_mm, matchedMap);
 
     return sortedResults;
 }
@@ -756,6 +778,30 @@ function getUnsplitParentBillForTxn(txn) {
     }
     const unsplitMap = idx.unsplitTxnMapByMonth.get(mo);
     return unsplitMap ? (unsplitMap.get(txn.Txn_ID) || null) : null;
+}
+
+// O(1) cached helper for Ledger row Bill Pay badge (explicit stamp or auto-matched)
+function getLedgerBillBadgeInfo(txn) {
+    if (!txn || !Array.isArray(db.bills) || db.bills.length === 0) return null;
+    const idx = ensureBillEngineIndex();
+    if (txn.billId && idx.billMap.has(txn.billId)) {
+        return { bill: idx.billMap.get(txn.billId), explicit: true };
+    }
+    if (txn.Include !== '1') return null;
+    const mo = txn.Month || (txn.Date ? String(txn.Date).slice(0, 7) : '');
+    if (!mo) return null;
+    if (!idx.matchedTxnToBillMapByMonth.has(mo)) {
+        matchBillsForMonth(mo);
+    }
+    const matchedMap = idx.matchedTxnToBillMapByMonth.get(mo);
+    const hit = matchedMap ? matchedMap.get(txn.Txn_ID) : null;
+    return hit ? { bill: hit, explicit: false } : null;
+}
+
+function openBillModalById(billId) {
+    if (!billId || !Array.isArray(db.bills)) return;
+    const idx = db.bills.findIndex(b => b && b.id === billId);
+    if (idx >= 0) openBillModal(idx);
 }
 
 // --- GOAL COVERAGE FORMULA FOR FORWARD RUNWAY ---
@@ -1929,4 +1975,466 @@ function handleAccountNameWalletHint(nameVal) {
 function dismissWalletAccountHelper() {
     dismissHelper('add_wallet_account_hint');
     document.getElementById('walletAccountHelperCard')?.classList.add('hidden');
+}
+
+
+// =========================================================================
+// LEDGER BULK ASSIGN TO BILL PAY ASSISTANT (v6.2.4)
+// =========================================================================
+let bulkAssignBillCtx = null;
+
+function deriveCommonMerchantPrefix(merchants) {
+    const clean = Array.from(new Set(
+        (merchants || []).map(m => String(m || '').trim()).filter(Boolean)
+    ));
+    if (clean.length === 0) return '';
+    if (clean.length === 1) return clean[0];
+
+    let prefix = clean[0];
+    for (let i = 1; i < clean.length; i++) {
+        const cur = clean[i];
+        const maxLen = Math.min(prefix.length, cur.length);
+        let j = 0;
+        while (j < maxLen && prefix[j].toLowerCase() === cur[j].toLowerCase()) j++;
+        prefix = prefix.slice(0, j);
+        if (!prefix) break;
+    }
+    const trimmed = prefix.replace(/[\s\-_#:\/.,|]+$/g, '').trim();
+    if (trimmed.length >= 4) return trimmed;
+    return clean.join(', ');
+}
+
+function detectCadenceFromMonths(sortedMonths) {
+    if (!Array.isArray(sortedMonths) || sortedMonths.length <= 1) {
+        return { cadence: 'monthly', dueMonths: [1,2,3,4,5,6,7,8,9,10,11,12], label: 'Monthly (default)' };
+    }
+    const toIndex = (ym) => {
+        const [y, m] = String(ym).split('-').map(Number);
+        return (y || 0) * 12 + ((m || 1) - 1);
+    };
+    const indices = sortedMonths.map(toIndex);
+    const diffs = [];
+    for (let i = 1; i < indices.length; i++) {
+        const d = indices[i] - indices[i - 1];
+        if (d > 0) diffs.push(d);
+    }
+    const obsMonthNums = Array.from(new Set(
+        sortedMonths.map(ym => parseInt(String(ym).split('-')[1], 10)).filter(n => n >= 1 && n <= 12)
+    )).sort((a, b) => a - b);
+
+    if (diffs.length === 0) {
+        return { cadence: 'monthly', dueMonths: [1,2,3,4,5,6,7,8,9,10,11,12], label: 'Monthly' };
+    }
+    const avgGap = diffs.reduce((s, x) => s + x, 0) / diffs.length;
+
+    if (avgGap <= 1.8) {
+        return { cadence: 'monthly', dueMonths: [1,2,3,4,5,6,7,8,9,10,11,12], label: 'Monthly' };
+    }
+    if (avgGap <= 4.2) {
+        let qMonths = obsMonthNums;
+        if (obsMonthNums.length < 4 && diffs.every(d => d === 3)) {
+            const baseM = obsMonthNums[0];
+            qMonths = [0, 1, 2, 3].map(k => ((baseM - 1 + k * 3) % 12) + 1).sort((a, b) => a - b);
+        }
+        return { cadence: 'quarterly', dueMonths: qMonths, label: `Quarterly (months ${qMonths.join(', ')})` };
+    }
+    if (avgGap <= 7.5) {
+        let sMonths = obsMonthNums;
+        if (obsMonthNums.length === 1) {
+            const m1 = obsMonthNums[0];
+            const m2 = ((m1 - 1 + 6) % 12) + 1;
+            sMonths = [m1, m2].sort((a, b) => a - b);
+        }
+        return { cadence: 'semi_annual', dueMonths: sMonths, label: `Semi-Annual (months ${sMonths.join(', ')})` };
+    }
+    return { cadence: 'annual', dueMonths: obsMonthNums.length ? obsMonthNums : [1], label: `Annual (month ${obsMonthNums.join(', ')})` };
+}
+
+function analyzeSelectedTxnsForBulkBill(selectedTxns) {
+    const excludedCount = selectedTxns.filter(t => t.Include !== '1').length;
+    const negativeCount = selectedTxns.filter(t => t.Include === '1' && (Number(t.Amount) || 0) <= 0).length;
+    const stampedCount = selectedTxns.filter(t => Boolean(t.billId)).length;
+
+    let eligible = selectedTxns.filter(t => t.Include === '1' && (Number(t.Amount) || 0) > 0);
+    if (eligible.length === 0) eligible = selectedTxns.filter(t => t.Include === '1');
+    if (eligible.length === 0) eligible = selectedTxns;
+
+    const byMonth = new Map();
+    eligible.forEach(t => {
+        const mo = t.Month || (t.Date ? String(t.Date).slice(0, 7) : appState.selectedMonth);
+        if (!byMonth.has(mo)) byMonth.set(mo, []);
+        byMonth.get(mo).push(t);
+    });
+
+    const sortedMonths = Array.from(byMonth.keys()).sort();
+    const latestMonth = sortedMonths[sortedMonths.length - 1] || appState.selectedMonth;
+    const latestTxns = (byMonth.get(latestMonth) || []).slice().sort((a, b) => String(b.Date || '').localeCompare(String(a.Date || '')));
+    const latestPrimary = latestTxns[0] || eligible[0] || selectedTxns[0];
+
+    const latestSum = Number(latestTxns.reduce((s, t) => s + Math.abs(Number(t.Amount) || 0), 0).toFixed(2));
+    const latestCount = latestTxns.length;
+    const allowMultiple = latestCount >= 2;
+
+    const monthTotals = sortedMonths.map(mo => {
+        const arr = byMonth.get(mo) || [];
+        return Number(arr.reduce((s, t) => s + Math.abs(Number(t.Amount) || 0), 0).toFixed(2));
+    });
+    const isFixed = monthTotals.length <= 1 || monthTotals.every(v => Math.abs(v - latestSum) < 0.05);
+
+    const latestDays = latestTxns
+        .map(t => t.Date ? parseInt(String(t.Date).split('-')[2], 10) : NaN)
+        .filter(d => !isNaN(d) && d >= 1 && d <= 31);
+    const dueDay = latestDays.length ? Math.max(...latestDays) : 1;
+
+    const latestMerchants = latestTxns.map(t => t.Merchant).filter(Boolean);
+    const suggestedKeyword = deriveCommonMerchantPrefix(latestMerchants) || (latestPrimary && latestPrimary.Merchant) || '';
+    const cadenceInfo = detectCadenceFromMonths(sortedMonths);
+
+    const idx = ensureBillEngineIndex();
+    const catId = (latestPrimary && latestPrimary.Category_ID) || '';
+    const catObj = catId ? idx.categoryMap.get(catId) : null;
+    const accId = (latestPrimary && latestPrimary.Account_ID) || '';
+    const accObj = accId ? idx.accountMap.get(accId) : null;
+
+    const allUniqueMerchants = new Set(eligible.map(t => String(t.Merchant || '').toLowerCase().trim()).filter(Boolean));
+    const suggestedName = (allUniqueMerchants.size > 1 && catObj && catObj.Name)
+        ? catObj.Name
+        : (suggestedKeyword || (catObj ? catObj.Name : 'Recurring Bill'));
+
+    let matchedExistingBillId = '';
+    const existingBills = Array.isArray(db.bills) ? db.bills : [];
+    const stampedBill = selectedTxns.find(t => t.billId && idx.billMap.has(t.billId));
+    if (stampedBill) {
+        matchedExistingBillId = stampedBill.billId;
+    } else if (catId) {
+        const byCat = existingBills.find(b => b && b.categoryId === catId);
+        if (byCat) matchedExistingBillId = byCat.id;
+    }
+
+    return {
+        selectedIds: selectedTxns.map(t => t.Txn_ID),
+        totalCount: selectedTxns.length,
+        distinctMonthCount: sortedMonths.length,
+        earliestMonth: sortedMonths[0] || latestMonth,
+        latestMonth,
+        latestCount,
+        latestSum,
+        allowMultiple,
+        amtType: isFixed ? 'fixed' : 'variable',
+        dueDay,
+        suggestedName,
+        suggestedKeyword,
+        catId,
+        catName: catObj ? catObj.Name : '',
+        accId,
+        accName: accObj ? accObj.Name : accId,
+        cadence: cadenceInfo.cadence,
+        dueMonths: cadenceInfo.dueMonths,
+        cadenceLabel: cadenceInfo.label,
+        excludedCount,
+        negativeCount,
+        stampedCount,
+        matchedExistingBillId
+    };
+}
+
+function populateBulkBillDropdowns() {
+    const catSel = document.getElementById('bulkNewBillCat');
+    const accSel = document.getElementById('bulkNewBillAccount');
+    const attachSel = document.getElementById('bulkAttachBillSelect');
+    const idx = ensureBillEngineIndex();
+
+    if (catSel) {
+        const opts = [`<option value="">-- Select Category --</option>`];
+        const sortedGroups = [...(db.groups || [])]
+            .filter(g => getGroupClass(g) !== 'Income' && g.Goal !== 'Yes')
+            .sort((a, b) => (a.Name || '').localeCompare(b.Name || ''));
+        sortedGroups.forEach(g => {
+            const gcs = (db.group_category || []).filter(gc => gc.Group_ID === g.Group_ID);
+            gcs.forEach(gc => {
+                const c = idx.categoryMap.get(gc.Category_ID);
+                if (c) opts.push(`<option value="${escapeHtmlAttr(c.Category_ID)}">${escapeHtmlAttr(g.Name)} :: ${escapeHtmlAttr(c.Name)}</option>`);
+            });
+        });
+        catSel.innerHTML = opts.join('');
+    }
+
+    if (accSel) {
+        const opts = [`<option value="">-- Select Account --</option>`];
+        [...(db.accounts || [])]
+            .sort((a, b) => (a.Name || '').localeCompare(b.Name || ''))
+            .forEach(a => opts.push(`<option value="${escapeHtmlAttr(a.Account_ID)}">${escapeHtmlAttr(a.Name)} (${escapeHtmlAttr(a.Type || '')})</option>`));
+        accSel.innerHTML = opts.join('');
+    }
+
+    if (attachSel) {
+        const billsArr = Array.isArray(db.bills) ? db.bills : [];
+        if (billsArr.length === 0) {
+            attachSel.innerHTML = `<option value="">No existing bills configured yet</option>`;
+        } else {
+            const sorted = [...billsArr].sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+            attachSel.innerHTML = `<option value="">-- Select Existing Recurring Bill --</option>` + sorted.map(b => {
+                const cat = b.categoryId ? idx.categoryMap.get(b.categoryId) : null;
+                return `<option value="${escapeHtmlAttr(b.id)}">${escapeHtmlAttr(b.name || b.id)}${cat ? ` (${escapeHtmlAttr(cat.Name)})` : ''} — ${fmtCurrency(b.amount && b.amount.expected)}</option>`;
+            }).join('');
+        }
+    }
+}
+
+function toggleBulkBillCadenceMonths() {
+    const cad = document.getElementById('bulkNewBillCadence')?.value || 'monthly';
+    document.getElementById('bulkNewBillDueMonthsWrap')?.classList.toggle('hidden', cad === 'monthly');
+}
+
+function setBulkAssignBillMode(mode) {
+    if (!bulkAssignBillCtx) return;
+    bulkAssignBillCtx.mode = mode;
+
+    const createPanel = document.getElementById('bulkBillCreatePanel');
+    const attachPanel = document.getElementById('bulkBillAttachPanel');
+    const unlinkPanel = document.getElementById('bulkBillUnlinkPanel');
+    if (createPanel) createPanel.classList.toggle('hidden', mode !== 'create');
+    if (attachPanel) attachPanel.classList.toggle('hidden', mode !== 'attach');
+    if (unlinkPanel) unlinkPanel.classList.toggle('hidden', mode !== 'unlink');
+
+    const activeCls = 'flex-1 px-2.5 py-1.5 rounded-md text-xs font-bold transition bg-white text-indigo-700 shadow-sm';
+    const idleCls = 'flex-1 px-2.5 py-1.5 rounded-md text-xs font-bold transition text-slate-600 hover:text-slate-900';
+    const btnCreate = document.getElementById('bulkBillModeCreateBtn');
+    const btnAttach = document.getElementById('bulkBillModeAttachBtn');
+    const btnUnlink = document.getElementById('bulkBillModeUnlinkBtn');
+    if (btnCreate) btnCreate.className = mode === 'create' ? activeCls : idleCls;
+    if (btnAttach) btnAttach.className = mode === 'attach' ? activeCls : idleCls;
+    if (btnUnlink) btnUnlink.className = mode === 'unlink'
+        ? 'flex-1 px-2.5 py-1.5 rounded-md text-xs font-bold transition bg-white text-rose-700 shadow-sm'
+        : idleCls;
+
+    const applyBtn = document.getElementById('bulkBillApplyBtn');
+    const n = bulkAssignBillCtx.totalCount;
+    if (applyBtn) {
+        if (mode === 'create') {
+            applyBtn.textContent = `✓ Create Bill & Stamp ${n} Row${n === 1 ? '' : 's'}`;
+            applyBtn.className = 'px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-bold transition';
+        } else if (mode === 'attach') {
+            applyBtn.textContent = `✓ Attach & Stamp ${n} Row${n === 1 ? '' : 's'}`;
+            applyBtn.className = 'px-4 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-lg font-bold transition';
+        } else {
+            applyBtn.textContent = `✕ Unlink Bill Pay from ${n} Row${n === 1 ? '' : 's'}`;
+            applyBtn.className = 'px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-lg font-bold transition';
+        }
+    }
+}
+
+function openBulkAssignBillModal() {
+    if (!bulkSelectedIds || bulkSelectedIds.size === 0) return;
+    const selectedTxns = (db.transactions || []).filter(t => bulkSelectedIds.has(t.Txn_ID));
+    if (selectedTxns.length === 0) return;
+
+    const ctx = analyzeSelectedTxnsForBulkBill(selectedTxns);
+    bulkAssignBillCtx = { ...ctx, mode: 'create' };
+
+    populateBulkBillDropdowns();
+
+    const subEl = document.getElementById('bulkBillModalSubtitle');
+    if (subEl) {
+        const rangeTxt = ctx.earliestMonth === ctx.latestMonth
+            ? ctx.latestMonth
+            : `${ctx.earliestMonth} → ${ctx.latestMonth} (${ctx.distinctMonthCount} mos)`;
+        subEl.textContent = `${ctx.totalCount} transaction${ctx.totalCount === 1 ? '' : 's'} selected across ${rangeTxt} • Latest month: ${ctx.latestMonth} (${ctx.latestCount} draft${ctx.latestCount === 1 ? '' : 's'}, ${fmtCurrency(ctx.latestSum)})`;
+    }
+
+    const warnEl = document.getElementById('bulkBillWarningBanner');
+    if (warnEl) {
+        const warns = [];
+        if (ctx.excludedCount > 0) warns.push(`${ctx.excludedCount} ignored (unchecked) row${ctx.excludedCount === 1 ? '' : 's'} excluded from forward target calculation`);
+        if (ctx.negativeCount > 0) warns.push(`${ctx.negativeCount} refund/non-positive row${ctx.negativeCount === 1 ? '' : 's'} excluded from forward target calculation`);
+        if (warns.length > 0) {
+            warnEl.textContent = `⚠ Note: ${warns.join(' • ')}.`;
+            warnEl.classList.remove('hidden');
+        } else {
+            warnEl.classList.add('hidden');
+        }
+    }
+
+    const hintEl = document.getElementById('bulkBillAutoDetectHint');
+    if (hintEl) {
+        const multiNote = ctx.allowMultiple ? ` • Multi-Payment enabled (${ctx.latestCount} drafts summed)` : '';
+        hintEl.textContent = `Forward defaults pulled from latest month (${ctx.latestMonth}): ${fmtCurrency(ctx.latestSum)}, Day ${ctx.dueDay}, ${ctx.cadenceLabel}${multiNote}. Historical rows will be stamped cleanly without requiring old targets.`;
+    }
+
+    document.getElementById('bulkNewBillName').value = ctx.suggestedName;
+    setSelectValueSafe('bulkNewBillCat', ctx.catId);
+    document.getElementById('bulkNewBillAmt').value = ctx.latestSum > 0 ? ctx.latestSum.toFixed(2) : '';
+    setSelectValueSafe('bulkNewBillAmtType', ctx.amtType);
+    document.getElementById('bulkNewBillDueDay').value = ctx.dueDay;
+    setSelectValueSafe('bulkNewBillPayMethod', 'autopay');
+    setSelectValueSafe('bulkNewBillAccount', ctx.accId);
+    setSelectValueSafe('bulkNewBillCadence', ctx.cadence);
+    document.getElementById('bulkNewBillDueMonths').value = ctx.cadence !== 'monthly' ? ctx.dueMonths.join(', ') : '';
+    document.getElementById('bulkNewBillMatch').value = ctx.suggestedKeyword;
+    document.getElementById('bulkNewBillAllowMulti').checked = ctx.allowMultiple;
+    toggleBulkBillCadenceMonths();
+
+    setSelectValueSafe('bulkAttachBillSelect', ctx.matchedExistingBillId || '');
+    const kwChk = document.getElementById('bulkAttachAddKeyword');
+    const kwInput = document.getElementById('bulkAttachKeywordInput');
+    const fwdChk = document.getElementById('bulkAttachUpdateForward');
+    const fwdLabel = document.getElementById('bulkAttachUpdateForwardLabel');
+    if (kwChk) kwChk.checked = false;
+    if (kwInput) kwInput.value = ctx.suggestedKeyword;
+    if (fwdChk) fwdChk.checked = false;
+    if (fwdLabel) {
+        const multiSuffix = ctx.allowMultiple ? ' + enable Multi-Payment' : '';
+        fwdLabel.textContent = `Update forward-looking Expected (${fmtCurrency(ctx.latestSum)}), Due Day (Day ${ctx.dueDay}), and Account (${ctx.accName || 'current'})${multiSuffix} to match ${ctx.latestMonth}`;
+    }
+
+    const unlinkSumEl = document.getElementById('bulkUnlinkSummary');
+    if (unlinkSumEl) {
+        unlinkSumEl.textContent = ctx.stampedCount > 0
+            ? `${ctx.stampedCount} of ${ctx.totalCount} selected transaction${ctx.totalCount === 1 ? '' : 's'} currently have an explicit Bill Pay link. Clicking Unlink will clear their billId & billPeriod stamps.`
+            : `None of the ${ctx.totalCount} selected transactions have an explicit Bill Pay stamp (auto-matched rows are controlled by a bill's Merchant Match keywords).`;
+    }
+
+    const hasBills = Array.isArray(db.bills) && db.bills.length > 0;
+    const defaultMode = (hasBills && ctx.matchedExistingBillId) ? 'attach' : 'create';
+    setBulkAssignBillMode(defaultMode);
+
+    const modal = document.getElementById('bulkAssignBillModal');
+    if (modal) {
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+    }
+}
+
+function closeBulkAssignBillModal() {
+    bulkAssignBillCtx = null;
+    const modal = document.getElementById('bulkAssignBillModal');
+    if (modal) {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+    }
+}
+
+function applyBulkAssignBill() {
+    if (!bulkAssignBillCtx) return;
+    const ctx = bulkAssignBillCtx;
+    const mode = ctx.mode;
+    const idSet = new Set(ctx.selectedIds);
+    if (!Array.isArray(db.bills)) db.bills = [];
+
+    if (mode === 'create') {
+        const name = (document.getElementById('bulkNewBillName')?.value || '').trim();
+        const categoryId = document.getElementById('bulkNewBillCat')?.value || '';
+        const expected = parseFloat(document.getElementById('bulkNewBillAmt')?.value);
+        const amtType = document.getElementById('bulkNewBillAmtType')?.value || 'fixed';
+        const dueDay = Math.max(1, Math.min(31, parseInt(document.getElementById('bulkNewBillDueDay')?.value, 10) || 1));
+        const payMethod = document.getElementById('bulkNewBillPayMethod')?.value || 'autopay';
+        const accountId = document.getElementById('bulkNewBillAccount')?.value || '';
+        const cadence = document.getElementById('bulkNewBillCadence')?.value || 'monthly';
+        const matchRaw = (document.getElementById('bulkNewBillMatch')?.value || '').trim();
+        const merchantMatch = matchRaw ? matchRaw.split(',').map(s => s.trim()).filter(Boolean) : [name];
+        const allowMultiplePayments = Boolean(document.getElementById('bulkNewBillAllowMulti')?.checked);
+
+        if (!name || !categoryId) return alert('Please enter a Bill Name and select a Category.');
+        if (!accountId) return alert('Please select an Expected Account.');
+        if (isNaN(expected) || expected < 0) return alert('Please enter a valid Expected Amount ($0 or greater).');
+
+        let dueMonths = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+        if (cadence !== 'monthly') {
+            const parsedMonths = (document.getElementById('bulkNewBillDueMonths')?.value || '')
+                .split(',').map(s => parseInt(s.trim(), 10)).filter(n => n >= 1 && n <= 12);
+            if (parsedMonths.length === 0) return alert('Please enter at least one active due month (1–12) for this non-monthly bill.');
+            dueMonths = Array.from(new Set(parsedMonths)).sort((a, b) => a - b);
+        }
+
+        const newBill = {
+            id: 'bill_' + Date.now().toString(36),
+            name,
+            isActive: true,
+            categoryId,
+            merchantMatch,
+            paymentRail: { type: 'account', accountId, parentBillId: null, payMethod },
+            bundleConfig: null,
+            schedule: { cadence, dueDay, dueMonths, graceDays: 4 },
+            amount: { expected: Number(expected.toFixed(2)), type: amtType },
+            goalGroupId: null,
+            allowMultiplePayments,
+            notes: `Created via Bulk Assign (${ctx.totalCount} ledger row${ctx.totalCount === 1 ? '' : 's'})`
+        };
+
+        pushUndoSnapshot(`Created bill "${name}" & assigned ${ctx.totalCount} txn${ctx.totalCount === 1 ? '' : 's'}`);
+        db.bills.push(newBill);
+        (db.transactions || []).forEach(t => {
+            if (idSet.has(t.Txn_ID)) {
+                t.billId = newBill.id;
+                t.billPeriod = t.Month || (t.Date ? String(t.Date).slice(0, 7) : appState.selectedMonth);
+            }
+        });
+    } else if (mode === 'attach') {
+        const targetBillId = document.getElementById('bulkAttachBillSelect')?.value || '';
+        if (!targetBillId) return alert('Please select an existing Recurring Bill to attach to.');
+        const targetBill = db.bills.find(b => b && b.id === targetBillId);
+        if (!targetBill) return alert('Selected Recurring Bill not found.');
+
+        const addKw = Boolean(document.getElementById('bulkAttachAddKeyword')?.checked);
+        const kwText = (document.getElementById('bulkAttachKeywordInput')?.value || '').trim();
+        const updateForward = Boolean(document.getElementById('bulkAttachUpdateForward')?.checked);
+
+        pushUndoSnapshot(`Assigned ${ctx.totalCount} txn${ctx.totalCount === 1 ? '' : 's'} → bill "${targetBill.name}"`);
+
+        (db.transactions || []).forEach(t => {
+            if (idSet.has(t.Txn_ID)) {
+                t.billId = targetBill.id;
+                t.billPeriod = t.Month || (t.Date ? String(t.Date).slice(0, 7) : appState.selectedMonth);
+            }
+        });
+
+        if (addKw && kwText) {
+            if (!Array.isArray(targetBill.merchantMatch)) targetBill.merchantMatch = [];
+            const seen = new Set(targetBill.merchantMatch.map(s => String(s || '').toLowerCase().trim()).filter(Boolean));
+            kwText.split(',').map(s => s.trim()).filter(Boolean).forEach(kw => {
+                if (!seen.has(kw.toLowerCase())) {
+                    targetBill.merchantMatch.push(kw);
+                    seen.add(kw.toLowerCase());
+                }
+            });
+        }
+
+        if (updateForward) {
+            if (!targetBill.amount || typeof targetBill.amount !== 'object') targetBill.amount = { expected: 0, type: 'fixed' };
+            if (ctx.latestSum > 0) targetBill.amount.expected = Number(ctx.latestSum.toFixed(2));
+            if (!targetBill.schedule || typeof targetBill.schedule !== 'object') {
+                targetBill.schedule = { cadence: 'monthly', dueDay: ctx.dueDay, dueMonths: [1,2,3,4,5,6,7,8,9,10,11,12], graceDays: 4 };
+            } else {
+                targetBill.schedule.dueDay = ctx.dueDay;
+            }
+            if (ctx.accId && targetBill.paymentRail && targetBill.paymentRail.type !== 'bundled') {
+                targetBill.paymentRail.accountId = ctx.accId;
+            }
+            if (ctx.allowMultiple) {
+                targetBill.allowMultiplePayments = true;
+            }
+        }
+    } else if (mode === 'unlink') {
+        let cleared = 0;
+        (db.transactions || []).forEach(t => {
+            if (idSet.has(t.Txn_ID) && (t.billId || t.billPeriod)) cleared++;
+        });
+        if (cleared === 0) {
+            closeBulkAssignBillModal();
+            return;
+        }
+        pushUndoSnapshot(`Unlinked Bill Pay from ${cleared} txn${cleared === 1 ? '' : 's'}`);
+        (db.transactions || []).forEach(t => {
+            if (idSet.has(t.Txn_ID)) {
+                delete t.billId;
+                delete t.billPeriod;
+            }
+        });
+    }
+
+    bulkSelectedIds.clear();
+    invalidateBillMatchCache();
+    saveDataToLocal();
+    closeBulkAssignBillModal();
+    renderAll();
 }

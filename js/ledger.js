@@ -175,6 +175,11 @@ function updateBulkEditButton() {
         flipBtn.textContent = `± Flip Sign (${count})`;
         flipBtn.disabled = count === 0;
     }
+    const billBtn = document.getElementById('bulkAssignBillBtn');
+    if (billBtn) {
+        billBtn.textContent = `📅 Assign to Bill Pay (${count})`;
+        billBtn.disabled = count === 0;
+    }
 }
 
 function performBulkEdit() {
@@ -466,6 +471,19 @@ function renderLedger() {
           <td class="py-3 font-semibold text-slate-700">${t.AccountName}</td>
           <td class="py-3 text-slate-800">
             ${t.Merchant}${t.SplitBadgeHtml || ''}${(() => {
+                if (typeof getLedgerBillBadgeInfo !== 'function') return '';
+                const bInfo = getLedgerBillBadgeInfo(t);
+                if (!bInfo || !bInfo.bill) return '';
+                const safeBid = String(bInfo.bill.id).replace(/'/g, "\\'");
+                const bNameEsc = escapeHtmlAttr(bInfo.bill.name || bInfo.bill.id);
+                const cls = bInfo.explicit
+                    ? 'bg-sky-50 hover:bg-sky-100 text-sky-700 border-sky-200'
+                    : 'bg-slate-100 hover:bg-sky-50 text-slate-500 hover:text-sky-700 border-slate-200';
+                const tip = bInfo.explicit
+                    ? `Linked to Bill: ${bNameEsc} (Click/tap to inspect or edit)`
+                    : `Auto-matched to Bill: ${bNameEsc} (Click/tap to inspect or edit)`;
+                return ` <button type="button" onclick="openBillModalById('${safeBid}')" class="ml-1 inline-flex items-center px-1.5 py-0.5 rounded border text-[10px] leading-none align-middle transition ${cls}" title="${tip}" aria-label="${tip}">📅</button>`;
+            })()}${(() => {
                 if (t.Split_Group_ID || typeof getUnsplitParentBillForTxn !== 'function') return '';
                 const pBill = getUnsplitParentBillForTxn(t);
                 if (!pBill) return '';

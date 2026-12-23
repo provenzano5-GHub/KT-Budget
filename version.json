@@ -1,19 +1,19 @@
 {
   "app": "KTBudget",
-  "version": "6.2.3",
+  "version": "6.2.4",
   "released": "2026-12-23",
   "storage_key": "ktbudget_data_v2",
   "version_touchpoints": [
     "version.json",
     "index.html"
   ],
-  "notes": "v6.2.3: Bill Merge, Multi-Payment Bills & Bill Pay Performance Overhaul \u2014 (1) Added 'Merge Into Another Bill' inside the Edit Recurring Bill modal to copy merchantMatch aliases, re-link stamped transactions & child bundles, and safely move the duplicate bill to Recently Deleted (Undo supported). (2) Added 'Allow multiple payments per month' (allowMultiplePayments) mode on Recurring Bills so matchBillsForMonth() sums all matching drafts in the month, displays an amber Partial ($actual / $expected) status pill until fully paid, computes accurate remaining Bank Cash, and prefills remaining balance on + Log. (3) Eliminated UI lag via memoized matchBillsForMonth() caching, pre-indexed O(1) lookup maps & month-windowed transaction bucketing, O(1) getUnsplitParentBillForTxn() short-circuiting in Ledger, lazy/dirty-flag rendering for Bill Pay, and tactile pill press feedback.",
+  "notes": "v6.2.4: Ledger Bulk Assign to Bill Pay Assistant, Clickable Bill Badges & Historical Variance Suppression \u2014 (1) Added '\ud83d\udcc5 Assign to Bill Pay (N)' pill beside '\u00b1 Flip Sign (N)' on the filtered Transaction Ledger bulk-edit bar with a 3-mode assistant: Create New Bill (forward-looking defaults pulled from the latest selected month, automatic multi-payment & cadence detection, common merchant prefix extraction), Attach to Existing Bill (explicit billId/billPeriod stamping + optional merchantMatch keyword append and optional forward target update), and Unlink / Clear. (2) Suppressed fixed-amount variance badges and partial noise on past calendar months so historical rate/vendor changes display cleanly as Paid \u2713 while targets stay forward-looking. (3) Added a compact hoverable/clickable \ud83d\udcc5 badge on linked & auto-matched Ledger rows (desktop hover shows Bill Name; mobile tap/click opens the bill directly) backed by O(1) cache maps.",
   "files": {
     "version.json": {
       "role": "Release version metadata and codebase manifest (upload on Turn 1 of a new chat to plan edits without guessing files)."
     },
     "index.html": {
-      "role": "HTML shell, header/nav with Budget Database & dedicated Todos tabs, top-bar Undo (N) button, 7 tab layouts (incl. inline Rapid-Fire AI Receipt Matcher on Ledger, Suggested Actions & AI Companion Tips on Todos, Accounts in Budget Database, Tax Settings modal & Tax How-To Guide), window.APP_VERSION=6.2.3, ?v= cache-busting links, and 8-module partial-load verifier."
+      "role": "HTML shell, header/nav with Budget Database & dedicated Todos tabs, top-bar Undo (N) button, 7 tab layouts (incl. inline Rapid-Fire AI Receipt Matcher on Ledger, Suggested Actions & AI Companion Tips on Todos, Accounts in Budget Database, Tax Settings modal & Tax How-To Guide), window.APP_VERSION=6.2.4, ?v= cache-busting links, and 8-module partial-load verifier."
     },
     "styles.css": {
       "role": "Custom CSS typography, scrollbar hiding, drag-over highlight, sort-icon classes, and sticky table header / YTD frozen-column utilities."
@@ -28,7 +28,7 @@
       "role": "Budget vs Actual tab: collapsible KPI Dashboard, collapsible YTD Tax Summary (per-scope Tax Settings modal, Direct Tax category binding, Unwithheld Income detection, collapsible 4-step How-To guide), unified getActiveNudges() engine with localStorage dismissals, Direct Tax smoothing in BvA & 12-Mo drill-down, Click-to-Audit modal with YTD unbudgeted-spend nudge banner, and 12-Month Trend SVG pop-up."
     },
     "js/ledger.js": {
-      "role": "Transactions Ledger tab: filtering (incl. Thru Budget Mo. & transient Taxes Covered Only), sorting, class-aware coloring, clickable \u2702 split badges & Tax Withheld sub-lines, Include toggle, bulk recategorize & \u00b1 Flip Sign pill (backed by Universal Undo) with partial-split guard, Transaction CRUD modal, N-row Split Editor, and 3-path Split Remediation modal."
+      "role": "Transactions Ledger tab: filtering (incl. Thru Budget Mo. & transient Taxes Covered Only), sorting, class-aware coloring, clickable \u2702 split badges & Tax Withheld sub-lines, Include toggle, bulk recategorize & \u00b1 Flip Sign pill (backed by Universal Undo) with partial-split guard, Transaction CRUD modal, N-row Split Editor, and 3-path Split Remediation modal. Includes v6.2.4 Bulk Assign to Bill Pay button wiring and compact clickable/hoverable \ud83d\udcc5 Bill Pay row badges."
     },
     "js/canvas-structure.js": {
       "role": "Dedicated Todos tab (live Suggested Actions grouped by Personal/Business + manual Todos + AI Companion Tips), Budget Database tab (4 collapsible sections: Accounts & Balances, Standard Budget Groups, Goal Groups, Categories & Mapping), Budget Canvas & Goals tab, and CRUD modals (incl. category.taxExempt on Income categories)."
@@ -40,7 +40,7 @@
       "role": "Dedicated AI Receipt & Order Matcher module: exports lean ktbudget_receipt_context_YYYY-MM-DD.json files (all visible unsplit transactions + schema, no row cap) while copying concise prompt instructions for Ask Gemini / Gemini mobile app (with inline \u2264100-txn fallback), parses resilient JSON responses, auto-applies improved product descriptors on unchanged categories with Undo, auto-prunes unchanged rows, and renders the full-width editable Rapid-Fire Review & penny-balanced Split Suggestion table."
     },
     "js/bills.js": {
-      "role": "Bill Pay View (Current Month Tier 1/2/3 + Forward Runway 30/90/12-Mo Radar), Account-Flexible Matching (\u00b14 day cross-month 1-to-1 claim lock), Smart Autopay Escalation, 1-click Split Blueprints, Recurring Bills CRUD & Budget Database card, Scan Ledger onboarding, Wallet/Cash non-blocking helper, and Bill Pay Guide modal. Includes v6.2.2 unchecked-by-default bill scan, attach-to-existing-bill workflows, and merchantMatch deduplication. Includes v6.2.3 Edit-modal Merge into Another Bill, multi-payment aggregation with Partial status, memoized month-bucketed matching cache, and lazy Bill Pay rendering."
+      "role": "Bill Pay View (Current Month Tier 1/2/3 + Forward Runway 30/90/12-Mo Radar), Account-Flexible Matching (\u00b14 day cross-month 1-to-1 claim lock), Smart Autopay Escalation, 1-click Split Blueprints, Recurring Bills CRUD & Budget Database card, Scan Ledger onboarding, Wallet/Cash non-blocking helper, and Bill Pay Guide modal. Includes v6.2.2 unchecked-by-default bill scan, attach-to-existing-bill workflows, and merchantMatch deduplication. Includes v6.2.3 Edit-modal Merge into Another Bill, multi-payment aggregation with Partial status, memoized month-bucketed matching cache, and lazy Bill Pay rendering. Includes v6.2.4 Ledger Bulk Assign assistant (Create/Attach/Unlink), historical variance suppression, and O(1) Ledger bill badge lookups."
     }
   }
 }
