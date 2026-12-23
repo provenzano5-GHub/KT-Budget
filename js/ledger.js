@@ -84,35 +84,69 @@ function scrollToHighlightedMonthRow() {
     });
 }
 
-function syncLedgerFilterCategoryOptions() {
+function syncLedgerFilterCategoryOptions(preferredVal = null) {
     const grpEl = document.getElementById('filterGroup');
     const catEl = document.getElementById('filterCategory');
     if (!catEl) return;
 
     const selectedGrpId = grpEl ? grpEl.value : '';
-    const prevCatId = catEl.value || '';
+    const prevVal = preferredVal !== null ? preferredVal : (catEl.value || ledgerState.category || '');
 
     let catsToShow = [];
+    let linkedCatIds = null;
     if (selectedGrpId) {
-        const linkedIds = new Set(
+        linkedCatIds = new Set(
             (db.group_category || [])
                 .filter(gc => gc.Group_ID === selectedGrpId)
                 .map(gc => gc.Category_ID)
         );
-        catsToShow = (db.categories || []).filter(c => linkedIds.has(c.Category_ID));
+        catsToShow = (db.categories || []).filter(c => linkedCatIds.has(c.Category_ID));
     } else {
         catsToShow = [...(db.categories || [])];
     }
-
     catsToShow.sort((a, b) => (a.Name || '').toLowerCase().localeCompare((b.Name || '').toLowerCase()));
-    const defaultLabel = selectedGrpId ? 'All Categories in Group' : 'All Categories';
-    catEl.innerHTML = `<option value="">${defaultLabel}</option>` +
-        catsToShow.map(c => `<option value="${escapeHtmlAttr(c.Category_ID)}">${escapeHtmlAttr(c.Name)}</option>`).join('');
 
-    if (prevCatId && catsToShow.some(c => c.Category_ID === prevCatId)) {
-        catEl.value = prevCatId;
+    let billsToShow = (Array.isArray(db.bills) ? db.bills : []).filter(Boolean);
+    if (selectedGrpId) {
+        billsToShow = billsToShow.filter(b =>
+            (b.categoryId && linkedCatIds && linkedCatIds.has(b.categoryId)) ||
+            (b.goalGroupId && b.goalGroupId === selectedGrpId)
+        );
+    }
+    billsToShow.sort((a, b) => (a.name || '').toLowerCase().localeCompare((b.name || '').toLowerCase()));
+
+    const hasBills = billsToShow.length > 0;
+    const defaultLabel = selectedGrpId
+        ? (hasBills ? 'All Categories & Bills in Group' : 'All Categories in Group')
+        : (hasBills ? 'All Categories & Bills' : 'All Categories');
+
+    let optionsHtml = `<option value="">${defaultLabel}</option>`;
+    if (hasBills) {
+        if (catsToShow.length > 0) {
+            optionsHtml += `<optgroup label="Categories">` +
+                catsToShow.map(c => `<option value="${escapeHtmlAttr(c.Category_ID)}">${escapeHtmlAttr(c.Name)}</option>`).join('') +
+                `</optgroup>`;
+        }
+        optionsHtml += `<optgroup label="📅 Recurring Bills">` +
+            billsToShow.map(b => `<option value="BILL::${escapeHtmlAttr(b.id)}">📅 ${escapeHtmlAttr(b.name || b.id)}${b.isActive === false ? ' (Paused)' : ''}</option>`).join('') +
+            `</optgroup>`;
+    } else {
+        optionsHtml += catsToShow.map(c => `<option value="${escapeHtmlAttr(c.Category_ID)}">${escapeHtmlAttr(c.Name)}</option>`).join('');
+    }
+
+    catEl.innerHTML = optionsHtml;
+
+    const validValues = new Set([
+        ...catsToShow.map(c => c.Category_ID),
+        ...billsToShow.map(b => `BILL::${b.id}`)
+    ]);
+    if (prevVal && validValues.has(prevVal)) {
+        catEl.value = prevVal;
     } else {
         catEl.value = '';
+        if (ledgerState.category && !validValues.has(ledgerState.category)) {
+            ledgerState.category = '';
+        }
     }
 }
 
@@ -393,7 +427,19 @@ function renderLedger() {
       enrichedTxns = enrichedTxns.filter(t => t.GroupID === ledgerState.group);
   }
   if (ledgerState.category) {
-      enrichedTxns = enrichedTxns.filter(t => t.CategoryID === ledgerState.category);
+      if (ledgerState.category.startsWith('BILL::')) {
+          const targetBillId = ledgerState.category.slice(6);
+          enrichedTxns = enrichedTxns.filter(t => {
+              if (t.billId === targetBillId) return true;
+              if (typeof getLedgerBillBadgeInfo === 'function') {
+                  const bInfo = getLedgerBillBadgeInfo(t);
+                  if (bInfo && bInfo.bill && bInfo.bill.id === targetBillId) return true;
+              }
+              return false;
+          });
+      } else {
+          enrichedTxns = enrichedTxns.filter(t => t.CategoryID === ledgerState.category);
+      }
   }
 
   enrichedTxns.sort((a, b) => {

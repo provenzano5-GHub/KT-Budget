@@ -1266,16 +1266,38 @@ function setBvaViewMode(mode) {
   if (statusTextEl) statusTextEl.classList.toggle('hidden', !isYtd);
 
   const activeCls = 'px-3 py-1.5 rounded-md text-xs font-bold transition active:scale-[0.98] bg-white text-indigo-700 shadow-sm';
+  const activeBillCls = 'px-3 py-1.5 rounded-md text-xs font-bold transition active:scale-[0.98] bg-teal-600 text-white shadow-sm';
   const idleCls = 'px-3 py-1.5 rounded-md text-xs font-bold transition active:scale-[0.98] text-slate-600 hover:text-slate-900';
   document.getElementById('bvaToggleCatBtn').className = isCat ? activeCls : idleCls;
   document.getElementById('bvaToggleYtdBtn').className = isYtd ? activeCls : idleCls;
   const billBtn = document.getElementById('bvaToggleBillBtn');
-  if (billBtn) billBtn.className = isBill ? activeCls : idleCls;
+  if (billBtn) billBtn.className = isBill ? activeBillCls : idleCls;
+
+  // Subtle teal border & left-rail visual contrast across BvA summary sections when in Bill Pay Mode
+  document.getElementById('bvaBillModePill')?.classList.toggle('hidden', !isBill);
+  const kpiCard = document.getElementById('bvaKpiCard');
+  if (kpiCard) {
+    kpiCard.className = isBill
+      ? 'bg-white rounded-xl border border-teal-300/90 border-l-4 border-l-teal-500 shadow-sm overflow-hidden transition-colors'
+      : 'bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden transition-colors';
+  }
+  const taxCard = document.getElementById('bvaTaxCard');
+  if (taxCard) {
+    taxCard.className = isBill
+      ? 'bg-white rounded-xl border border-teal-300/90 border-l-4 border-l-teal-500 shadow-sm overflow-hidden transition-colors'
+      : 'bg-white rounded-xl border border-sky-200 shadow-sm overflow-hidden transition-colors';
+  }
+  const viewBarCard = document.getElementById('bvaViewBarCard');
+  if (viewBarCard) {
+    viewBarCard.className = isBill
+      ? 'bg-teal-50/25 rounded-xl border border-teal-400/90 border-l-4 border-l-teal-600 shadow-sm overflow-hidden transition-colors'
+      : 'bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden transition-colors';
+  }
 
   document.getElementById('bvaSubtitle').textContent = isYtd
     ? '12-Month YTD View by Account & Category. Click [12-Mo] for a vertical breakdown or click any month amount to jump directly to Transactions Ledger.'
     : (isBill
-        ? 'Bill Pay View: Track monthly ACH bills, credit card recurring floor, bundled splits, and 30/90/12-Month Forward Runway.'
+        ? 'Bill Pay Mode: Compact 12-Month Schedule (default), Current Month checklist, and 30/90/12-Month Forward Runway.'
         : 'Filter once across Operating Budget & Goals, or switch to YTD View (By Account) or Bill Pay.');
 
   if (isBill) {

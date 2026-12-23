@@ -1,9 +1,9 @@
-// KTBudget — v6.2.5 Bill Pay Engine, 12-Month Schedule (Option A), Ledger Bulk Jump, Sorted Dropdowns, Bulk Assign & Merge
+// KTBudget — v6.2.6 Bill Pay Engine, Inline Off-Cycle Periodic Bills, Annual Paid-Up Status, 12-Mo Schedule & Forward Runway
 
 const UI_PREFS_STORAGE_KEY = 'ktbudget_ui_prefs_v1';
 let billPayState = {
     scope: 'all',          // 'all' | 'personal' | 'business' (independent, defaults to All)
-    lens: 'current',       // 'current' | 'schedule' | 'runway'
+    lens: 'schedule',      // 'schedule' (default compact 12-mo) | 'current' | 'runway'
     tier3Collapsed: false,
     showAll12Months: false
 };
@@ -34,9 +34,11 @@ let _billEngineCache = {
     billMap: new Map(),
     billIdxMap: new Map(),
     hasAnyModeABundle: false,
+    earliestTxnMonthByYear: new Map(),
     monthResults: new Map(),
     unsplitTxnMapByMonth: new Map(),
-    matchedTxnToBillMapByMonth: new Map()
+    matchedTxnToBillMapByMonth: new Map(),
+    yearStatusByMonth: new Map()
 };
 
 function invalidateBillMatchCache() {
@@ -45,6 +47,7 @@ function invalidateBillMatchCache() {
     _billEngineCache.monthResults.clear();
     _billEngineCache.unsplitTxnMapByMonth.clear();
     _billEngineCache.matchedTxnToBillMapByMonth.clear();
+    _billEngineCache.yearStatusByMonth.clear();
     _billEngineCache.latestAccDateCache.clear();
     _billPayLastRenderKey = '';
 }
@@ -81,6 +84,7 @@ function ensureBillEngineIndex() {
     const txnsByMonth = new Map();
     const txnsByBillPeriod = new Map();
     const maxDateByMonth = new Map();
+    const earliestTxnMonthByYear = new Map();
     const txnsByAccount = new Map();
     const accountMap = new Map();
     const categoryMap = new Map();
@@ -107,6 +111,9 @@ function ensureBillEngineIndex() {
         const mo = t.Month || (t.Date ? String(t.Date).slice(0, 7) : '');
         if (mo) {
             pushToBucket(txnsByMonth, mo, t);
+            const yrKey = mo.slice(0, 4);
+            const prevEarliest = earliestTxnMonthByYear.get(yrKey);
+            if (!prevEarliest || mo < prevEarliest) earliestTxnMonthByYear.set(yrKey, mo);
             if (t.Date) {
                 const prevMax = maxDateByMonth.get(mo);
                 if (!prevMax || t.Date > prevMax) maxDateByMonth.set(mo, t.Date);
@@ -139,10 +146,12 @@ function ensureBillEngineIndex() {
         catToGroupMap,
         billMap,
         billIdxMap,
+        earliestTxnMonthByYear,
         hasAnyModeABundle,
         monthResults: new Map(),
         unsplitTxnMapByMonth: new Map(),
-        matchedTxnToBillMapByMonth: new Map()
+        matchedTxnToBillMapByMonth: new Map(),
+        yearStatusByMonth: new Map()
     };
     return _billEngineCache;
 }
@@ -270,6 +279,93 @@ function isBillDueInMonth(bill, yyyy_mm) {
     const mNum = parseInt(String(yyyy_mm || '').split('-')[1], 10);
     if (!mNum) return false;
     return getBillDueMonths(bill).includes(mNum);
+}
+
+const BILL_MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function getBillYearStatus(bill, currMo) {
+    if (!bill || !currMo) {
+        return { dueMonths: [], paidMonths: [], unpaidPastMonths: [], unpaidPastLabels: [], futureMonths: [], lastPaidYm: '', lastPaidLabel: '', lastPaidAmt: null, nextDueLabel: '', cadenceShort: '' };
+    }
+    const idx = ensureBillEngineIndex();
+    let moCache = idx.yearStatusByMonth.get(currMo);
+    if (!moCache) {
+        moCache = new Map();
+        idx.yearStatusByMonth.set(currMo, moCache);
+    }
+    if (moCache.has(bill.id)) return moCache.get(bill.id);
+
+    const [yearNum, currM] = String(currMo).split('-').map(Number);
+    const yearStr = String(yearNum || new Date().getFullYear());
+    const dueMonths = [...new Set(getBillDueMonths(bill))].sort((a, b) => a - b);
+    const earliestInYear = idx.earliestTxnMonthByYear.get(yearStr) || `${yearStr}-01`;
+    const earliestMoNum = parseInt(String(earliestInYear).split('-')[1], 10) || 1;
+
+    const paidMonths = [];
+    const unpaidPastMonths = [];
+    const futureMonths = [];
+    let lastPaidYm = '';
+    let lastPaidAmt = null;
+
+    const findBillResultInMonth = (ym) => {
+        const list = matchBillsForMonth(ym);
+        for (let i = 0; i < list.length; i++) {
+            const r = list[i];
+            if (r.bill && r.bill.id === bill.id) return r;
+            if (r.children && r.children.length > 0) {
+                for (let j = 0; j < r.children.length; j++) {
+                    if (r.children[j].bill && r.children[j].bill.id === bill.id) return r.children[j];
+                }
+            }
+        }
+        return null;
+    };
+
+    dueMonths.forEach(m => {
+        if (m <= currM) {
+            const ym = `${yearStr}-${String(m).padStart(2, '0')}`;
+            const res = findBillResultInMonth(ym);
+            const isPaid = Boolean(res && (res.status === 'paid' || res.status === 'covered_bundle'));
+            if (isPaid) {
+                paidMonths.push(m);
+                lastPaidYm = ym;
+                lastPaidAmt = res.actualAmt;
+            } else if (m < currM && m >= earliestMoNum) {
+                unpaidPastMonths.push(m);
+            }
+        } else {
+            futureMonths.push(m);
+        }
+    });
+
+    const unpaidPastLabels = unpaidPastMonths.map(m => BILL_MONTH_SHORT[m - 1] || String(m));
+    const lastPaidLabel = lastPaidYm
+        ? `${BILL_MONTH_SHORT[(parseInt(lastPaidYm.slice(5, 7), 10) || 1) - 1]} ${lastPaidYm.slice(0, 4)}`
+        : '';
+
+    let nextDueLabel = '';
+    if (futureMonths.length > 0) {
+        nextDueLabel = BILL_MONTH_SHORT[futureMonths[0] - 1];
+    } else if (dueMonths.length > 0) {
+        nextDueLabel = `${BILL_MONTH_SHORT[dueMonths[0] - 1]} ${yearNum + 1}`;
+    }
+
+    const cad = (bill.schedule && bill.schedule.cadence) || 'monthly';
+    const cadMap = { monthly: '/mo', quarterly: '/qtr', semi_annual: '/6mo', annual: '/yr' };
+    const statusObj = {
+        dueMonths,
+        paidMonths,
+        unpaidPastMonths,
+        unpaidPastLabels,
+        futureMonths,
+        lastPaidYm,
+        lastPaidLabel,
+        lastPaidAmt,
+        nextDueLabel,
+        cadenceShort: cadMap[cad] || ''
+    };
+    moCache.set(bill.id, statusObj);
+    return statusObj;
 }
 
 function getBillImpact(bill) {
@@ -844,7 +940,7 @@ function setBillPayLens(lens) {
     if (lens === 'runway' || lens === 'schedule' || lens === 'current') {
         billPayState.lens = lens;
     } else {
-        billPayState.lens = 'current';
+        billPayState.lens = 'schedule';
     }
     renderBillPayView();
 }
@@ -979,7 +1075,7 @@ function renderBillPayView(force = false) {
     if (allBills.length === 0) {
         const hasHistory = (db.transactions || []).length > 0;
         container.innerHTML = `
-          <div class="bg-white rounded-xl border border-slate-200 p-8 text-center shadow-sm space-y-4">
+          <div class="bg-white rounded-xl border border-teal-300 border-l-4 border-l-teal-600 p-8 text-center shadow-sm space-y-4">
             <div class="text-3xl">📅</div>
             <div class="space-y-1 max-w-md mx-auto">
               <h3 class="text-base font-extrabold text-slate-900">No Recurring Bills Configured Yet</h3>
@@ -996,13 +1092,65 @@ function renderBillPayView(force = false) {
     }
 
     const currMo = appState.selectedMonth;
+    const currYearStr = String(currMo || getCurrentYearMonth()).slice(0, 4);
     const allMonthMatches = matchBillsForMonth(currMo);
     const filteredMatches = allMonthMatches.filter(r => {
         if (billPayState.scope === 'all') return true;
         return getBillImpact(r.bill) === billPayState.scope;
     });
 
-    // Compute 3 Summary Pills
+    // Collect active non-bundled periodic bills NOT due in currMo so they remain visible inline inside their expected tier
+    const dueBillIds = new Set();
+    allMonthMatches.forEach(r => {
+        if (r && r.bill) dueBillIds.add(r.bill.id);
+        (r.children || []).forEach(c => { if (c && c.bill) dueBillIds.add(c.bill.id); });
+    });
+
+    const offCycleRows = (db.bills || [])
+        .filter(b => {
+            if (!b || b.isActive === false) return false;
+            if (dueBillIds.has(b.id)) return false;
+            if (b.paymentRail && b.paymentRail.type === 'bundled') return false;
+            if (billPayState.scope !== 'all' && getBillImpact(b) !== billPayState.scope) return false;
+            return true;
+        })
+        .map(b => {
+            const ys = getBillYearStatus(b, currMo);
+            const dueDay = Number(b.schedule && b.schedule.dueDay) || 1;
+            const configExpectedAmt = Number(b.amount && b.amount.expected) || 0;
+            let statusInfo;
+            if (ys.futureMonths.length === 0 && ys.paidMonths.length > 0 && ys.unpaidPastMonths.length === 0) {
+                statusInfo = { status: 'off_cycle_paid', label: `Paid for ${currYearStr} ✓`, tone: 'emerald' };
+            } else if (ys.unpaidPastMonths.length > 0) {
+                statusInfo = { status: 'off_cycle_missed', label: `Missed ${ys.unpaidPastLabels.join('/')} ⚠`, tone: 'amber' };
+            } else if (ys.paidMonths.length > 0 && ys.futureMonths.length > 0) {
+                statusInfo = { status: 'off_cycle_on_track', label: `Nothing Due · Next ${ys.nextDueLabel}`, tone: 'sky' };
+            } else {
+                statusInfo = { status: 'off_cycle', label: ys.nextDueLabel ? `Nothing Due · Next ${ys.nextDueLabel}` : 'Nothing Due', tone: 'slate' };
+            }
+            return {
+                isOffCycle: true,
+                bill: b,
+                dueDay,
+                dueYmd: '',
+                matchedTxn: null,
+                matchedTxns: [],
+                expectedAmt: 0,
+                configExpectedAmt,
+                actualAmt: null,
+                amountVariance: 0,
+                settledViaDifferentAccount: false,
+                actualAccountName: '',
+                expectedAccountName: '',
+                yearStatus: ys,
+                ...statusInfo,
+                children: [],
+                needsSplitBlueprint: false,
+                modeAChildren: []
+            };
+        });
+
+    // Compute 3 Summary Pills (strictly due-this-month bills so off-cycle rows never distort monthly cash totals)
     let bankCashRemaining = 0;
     let cardRecurringFloor = 0;
     let settledCount = 0;
@@ -1023,6 +1171,7 @@ function renderBillPayView(force = false) {
             bankCashRemaining += r.expectedAmt;
         }
     });
+    const offCycleSuffix = offCycleRows.length > 0 ? ` · ${offCycleRows.length} off-cycle` : '';
 
     const scopePillHtml = showScopeFilter ? `
       <div class="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-100 shadow-sm">
@@ -1034,39 +1183,39 @@ function renderBillPayView(force = false) {
       </div>` : '';
 
     const headerHtml = `
-      <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-3.5">
+      <div class="bg-white rounded-xl border border-teal-300 border-l-4 border-l-teal-600 shadow-sm p-4 space-y-3.5">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div class="flex items-center gap-2.5 flex-wrap">
-            <span class="text-xs font-extrabold uppercase tracking-wider text-slate-700">📅 Bill Pay (${currMo})</span>
+            <span class="text-xs font-extrabold uppercase tracking-wider text-teal-900">📅 Bill Pay (${currMo})</span>
             ${scopePillHtml}
-            <button type="button" onclick="openBillPayGuideModal()" class="px-2.5 py-1 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[10px] font-bold transition">? Bill Pay &amp; Wallet Guide</button>
+            <button type="button" onclick="openBillPayGuideModal()" class="px-2.5 py-1 rounded-full bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 text-[10px] font-bold transition">? Bill Pay &amp; Wallet Guide</button>
           </div>
           <div class="flex items-center gap-2 flex-wrap">
-            <div class="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-100">
-              <button type="button" onclick="setBillPayLens('current')" class="px-2.5 py-1 rounded-md text-[11px] font-bold transition active:scale-[0.98] ${billPayState.lens === 'current' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'}">Current Month</button>
-              <button type="button" onclick="setBillPayLens('schedule')" class="px-2.5 py-1 rounded-md text-[11px] font-bold transition active:scale-[0.98] ${billPayState.lens === 'schedule' ? 'bg-white text-sky-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'}">📊 12-Mo Schedule</button>
-              <button type="button" onclick="setBillPayLens('runway')" class="px-2.5 py-1 rounded-md text-[11px] font-bold transition active:scale-[0.98] ${billPayState.lens === 'runway' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'}">🔭 Forward Runway</button>
+            <div class="inline-flex rounded-lg border border-teal-200 p-0.5 bg-teal-50/70">
+              <button type="button" onclick="setBillPayLens('schedule')" class="px-2.5 py-1 rounded-md text-[11px] font-bold transition active:scale-[0.98] ${billPayState.lens === 'schedule' ? 'bg-white text-teal-800 shadow-sm ring-1 ring-teal-200' : 'text-slate-600 hover:text-teal-900'}">📊 12-Mo Schedule</button>
+              <button type="button" onclick="setBillPayLens('current')" class="px-2.5 py-1 rounded-md text-[11px] font-bold transition active:scale-[0.98] ${billPayState.lens === 'current' ? 'bg-white text-teal-800 shadow-sm ring-1 ring-teal-200' : 'text-slate-600 hover:text-teal-900'}">Current Month</button>
+              <button type="button" onclick="setBillPayLens('runway')" class="px-2.5 py-1 rounded-md text-[11px] font-bold transition active:scale-[0.98] ${billPayState.lens === 'runway' ? 'bg-white text-teal-800 shadow-sm ring-1 ring-teal-200' : 'text-slate-600 hover:text-teal-900'}">🔭 Forward Runway</button>
             </div>
             <button type="button" onclick="openHeaderLogTransaction()" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold transition active:scale-[0.98]" title="Log a bill or manual transaction for the current month">+ Log</button>
-            <button type="button" onclick="openBillModal(-1)" class="px-3 py-1.5 bg-[#6c5ce7] hover:bg-[#5b4bc4] text-white rounded-lg text-xs font-semibold transition active:scale-[0.98]">+ Add Bill</button>
+            <button type="button" onclick="openBillModal(-1)" class="px-3 py-1.5 bg-teal-700 hover:bg-teal-800 text-white rounded-lg text-xs font-semibold transition active:scale-[0.98]">+ Add Bill</button>
           </div>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div class="rounded-lg border border-indigo-200 bg-indigo-50/40 p-3">
-            <div class="text-[10px] font-bold uppercase tracking-wider text-indigo-900/75">Bank Cash Remaining</div>
+          <div class="rounded-lg border border-teal-300/80 bg-teal-50/40 p-3">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-teal-900/80">Bank Cash Remaining</div>
             <div class="text-xl font-extrabold font-mono-num text-slate-900 mt-0.5">${fmtCurrency(bankCashRemaining)}</div>
             <div class="text-[10px] text-slate-500 mt-0.5">Unpaid direct ACH &amp; CC payoff transfers</div>
           </div>
-          <div class="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
-            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Card Recurring Floor</div>
+          <div class="rounded-lg border border-teal-200/90 bg-slate-50/80 p-3">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-600">Card Recurring Floor</div>
             <div class="text-xl font-extrabold font-mono-num text-slate-800 mt-0.5">${fmtCurrency(cardRecurringFloor)}</div>
             <div class="text-[10px] text-slate-500 mt-0.5">On Cards — Not Double-Counted</div>
           </div>
-          <div class="rounded-lg border border-emerald-200 bg-emerald-50/40 p-3">
-            <div class="text-[10px] font-bold uppercase tracking-wider text-emerald-900/75">Month Progress</div>
+          <div class="rounded-lg border border-teal-300/80 bg-emerald-50/45 p-3">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-emerald-900/80">Month Progress</div>
             <div class="text-xl font-extrabold font-mono-num text-emerald-800 mt-0.5">${settledCount} / ${totalCount} Settled</div>
-            <div class="text-[10px] text-slate-500 mt-0.5">${totalCount - settledCount === 0 ? '✓ All bills settled for ' + currMo : (totalCount - settledCount) + ' remaining in ' + currMo}</div>
+            <div class="text-[10px] text-slate-500 mt-0.5">${totalCount - settledCount === 0 ? '✓ All due bills settled for ' + currMo : (totalCount - settledCount) + ' due remaining in ' + currMo}${offCycleSuffix}</div>
           </div>
         </div>
       </div>`;
@@ -1075,7 +1224,7 @@ function renderBillPayView(force = false) {
         ? renderBillPayRunwayLens(currMo)
         : (billPayState.lens === 'schedule'
             ? renderBillPayScheduleLens(currMo)
-            : renderBillPayCurrentLens(filteredMatches, currMo));
+            : renderBillPayCurrentLens(filteredMatches, offCycleRows, currMo));
 
     container.innerHTML = headerHtml + bodyHtml;
     _billPayLastRenderKey = renderKey;
@@ -1092,17 +1241,17 @@ function getStatusPillHtml(tone, label) {
     return `<span class="px-2 py-0.5 rounded-full border text-[10px] font-bold whitespace-nowrap ${map[tone] || map.slate}">${escapeHtmlAttr(label)}</span>`;
 }
 
-function renderBillPayCurrentLens(matches, currMo) {
-    if (matches.length === 0) {
-        return `<div class="bg-white rounded-xl border border-slate-200 p-6 text-center text-xs text-slate-400 italic">No recurring bills scheduled for ${currMo} in this scope.</div>`;
+function renderBillPayCurrentLens(matches, offCycleRows = [], currMo = appState.selectedMonth) {
+    const allRows = [...matches, ...(offCycleRows || [])];
+    if (allRows.length === 0) {
+        return `<div class="bg-white rounded-xl border border-slate-200 p-6 text-center text-xs text-slate-400 italic">No active recurring bills in this scope.</div>`;
     }
 
     const idx = ensureBillEngineIndex();
-    const billIdxMap = new Map();
-    (db.bills || []).forEach((b, i) => { if (b && b.id) billIdxMap.set(b.id, i); });
+    const billIdxMap = idx.billIdxMap;
 
     const tiers = { bank: new Map(), ccard: new Map(), wallet: new Map() };
-    matches.forEach(r => {
+    allRows.forEach(r => {
         const accId = (r.bill.paymentRail && r.bill.paymentRail.accountId) || 'UNASSIGNED';
         const acc = idx.accountMap.get(accId) || { Account_ID: accId, Name: 'Unassigned Account', Type: 'Payment' };
         const tierKey = getAccountTier(acc);
@@ -1153,6 +1302,45 @@ function renderBillPayCurrentLens(matches, currMo) {
         const safeRowBillId = escapeHtmlAttr(r.bill.id);
         const catPathLabel = catMeta.grpName ? `${catMeta.grpName} :: ${catMeta.catName}` : catMeta.catName;
         const bulkLedgerBtn = `<button type="button" onclick="jumpFromBillToLedger('${safeRowBillId}', '${currMo}')" class="px-2 py-1 rounded bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-[10px] font-bold transition" title="Open Ledger filtered to ${escapeHtmlAttr(catPathLabel)} for bulk edit / bill assignment">📋 Bulk</button>`;
+
+        if (r.isOffCycle) {
+            const ys = r.yearStatus || {};
+            const cadRaw = ((r.bill.schedule && r.bill.schedule.cadence) || 'annual').replace('_', '-');
+            const dueMonthsTxt = (ys.dueMonths || []).map(m => BILL_MONTH_SHORT[m - 1]).join('/');
+            const dueColLabel = (ys.dueMonths && ys.dueMonths.length <= 2)
+                ? `${dueMonthsTxt} · D${r.dueDay}`
+                : `Day ${r.dueDay}`;
+            const paidInfoNote = ys.lastPaidLabel
+                ? `<span class="inline-block px-1.5 py-0.5 rounded bg-emerald-50/70 text-emerald-800 border border-emerald-200/80 text-[10px] font-semibold">Last paid ${escapeHtmlAttr(ys.lastPaidLabel)}${ys.lastPaidAmt !== null && ys.lastPaidAmt !== undefined ? ` (${fmtCurrency(ys.lastPaidAmt)})` : ''}</span>`
+                : '';
+            const statusTip = ys.nextDueLabel ? `Off-cycle this month · Next scheduled: ${ys.nextDueLabel}` : 'Off-cycle this month';
+            return `
+              <tr class="bg-slate-50/45 hover:bg-slate-100/70">
+                <td class="py-2.5 pl-4 pr-2 font-mono-num text-[11px] font-semibold text-slate-400 whitespace-nowrap" title="Scheduled months: ${escapeHtmlAttr(dueMonthsTxt)}">${escapeHtmlAttr(dueColLabel)}</td>
+                <td class="py-2.5 px-2">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="font-semibold text-slate-600">${escapeHtmlAttr(r.bill.name)}</span>
+                    <span class="px-1.5 py-0.2 rounded bg-slate-200/70 text-slate-600 text-[9px] font-bold capitalize">${escapeHtmlAttr(cadRaw)}</span>
+                    ${impTag}
+                  </div>
+                  ${paidInfoNote ? `<div class="mt-1">${paidInfoNote}</div>` : ''}
+                </td>
+                <td class="py-2.5 px-2"><span class="px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-500 text-[10px] font-medium">${escapeHtmlAttr(catMeta.catName)}</span></td>
+                <td class="py-2.5 px-2 opacity-75">${methodBadge}</td>
+                <td class="py-2.5 px-2 text-right font-mono-num text-slate-400 whitespace-nowrap" title="Nothing due this month; configured amount is ${fmtCurrency(r.configExpectedAmt)}${escapeHtmlAttr(ys.cadenceShort || '')}">
+                  <div>$0.00</div>
+                  ${r.configExpectedAmt > 0 ? `<div class="text-[9px] text-slate-400">(${fmtCurrency(r.configExpectedAmt)}${escapeHtmlAttr(ys.cadenceShort || '')})</div>` : ''}
+                </td>
+                <td class="py-2.5 px-2 text-right font-mono-num text-slate-300">—</td>
+                <td class="py-2.5 px-2 text-center" title="${escapeHtmlAttr(statusTip)}">${getStatusPillHtml(r.tone, r.label)}</td>
+                <td class="py-2.5 pl-2 pr-4 text-right whitespace-nowrap">
+                  <div class="inline-flex items-center gap-1.5">
+                    ${bulkLedgerBtn}
+                    <button type="button" onclick="openBillModal(${billIdx})" class="text-indigo-600 hover:text-indigo-800 font-bold text-xs px-1" title="Edit Bill">✎</button>
+                  </div>
+                </td>
+              </tr>`;
+        }
 
         let html = `
           <tr class="hover:bg-slate-50/80">
@@ -1213,10 +1401,16 @@ function renderBillPayCurrentLens(matches, currMo) {
         const groupsHtml = Array.from(accMap.values())
             .sort((a, b) => (a.acc.Name || '').localeCompare(b.acc.Name || ''))
             .map(({ acc, rows }) => {
+                const sortedAccRows = [...rows].sort((a, b) => {
+                    const aOff = a.isOffCycle ? 1 : 0;
+                    const bOff = b.isOffCycle ? 1 : 0;
+                    if (aOff !== bOff) return aOff - bOff;
+                    return (a.dueDay - b.dueDay) || ciSortStr(a.bill.name, b.bill.name);
+                });
                 const subTotal = isCardTier
-                    ? rows.reduce((s, r) => s + r.expectedAmt, 0)
-                    : rows.reduce((s, r) => {
-                        if (r.status === 'paid') return s;
+                    ? sortedAccRows.reduce((s, r) => s + (r.isOffCycle ? 0 : r.expectedAmt), 0)
+                    : sortedAccRows.reduce((s, r) => {
+                        if (r.isOffCycle || r.status === 'paid') return s;
                         if (r.status === 'partial') return s + Math.max(0, r.expectedAmt - (r.actualAmt || 0));
                         return s + r.expectedAmt;
                     }, 0);
@@ -1243,14 +1437,14 @@ function renderBillPayCurrentLens(matches, currMo) {
                             <th class="py-2 pl-2 pr-4 text-right w-24">Actions</th>
                           </tr>
                         </thead>
-                        <tbody class="divide-y divide-slate-100">${rows.map(renderBillRow).join('')}</tbody>
+                        <tbody class="divide-y divide-slate-100">${sortedAccRows.map(renderBillRow).join('')}</tbody>
                       </table>
                     </div>
                   </div>`;
             }).join('');
 
         return `
-          <div class="bg-white rounded-xl border ${tierBorder} shadow-sm overflow-hidden">
+          <div class="bg-white rounded-xl border ${tierBorder} border-l-4 border-l-teal-500 shadow-sm overflow-hidden">
             <div ${collapsible ? 'onclick="toggleBillPayTier3()"' : ''} class="px-5 py-3 ${tierHeaderBg} flex items-center justify-between gap-2 ${collapsible ? 'cursor-pointer select-none' : ''}">
               <div>
                 <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-900">${tierTitle}</h3>
@@ -1264,7 +1458,7 @@ function renderBillPayCurrentLens(matches, currMo) {
 
     return `
       <div class="space-y-4">
-        ${renderTierBlock('Tier 1 — Bank & Liquidity Accounts', 'Direct ACH bills and scheduled Credit Card payoff transfers (true cash outflows).', 'border-indigo-200', 'bg-indigo-50/40', tiers.bank, false, false)}
+        ${renderTierBlock('Tier 1 — Bank & Liquidity Accounts', 'Direct ACH bills and scheduled Credit Card payoff transfers (true cash outflows).', 'border-teal-300/80', 'bg-teal-50/40', tiers.bank, false, false)}
         ${renderTierBlock('Tier 2 — Credit Card Accounts', 'Point-earning recurring charges & bundled services (informational floor — never double-counted).', 'border-slate-200', 'bg-slate-50', tiers.ccard, true, false)}
         ${renderTierBlock('Tier 3 — Digital Wallet & Cash Accounts', 'PayPal, Venmo, Cash, or digital wallet commitments.', 'border-emerald-200', 'bg-emerald-50/35', tiers.wallet, false, true)}
       </div>`;
@@ -1386,12 +1580,17 @@ function renderBillPayScheduleLens(currMo) {
             });
         }
 
+        const isPeriodic = ((b.schedule && b.schedule.cadence) || 'monthly') !== 'monthly';
+        const yearStatus = (isPeriodic || thruYearEnd === 0) ? getBillYearStatus(b, currMo) : null;
+
         tiers[tierKey].push({
             bill: b,
             billIdx,
             accName,
             catMeta,
             isPerk,
+            isPeriodic,
+            yearStatus,
             expectedAmt,
             prevDue: isBillDueInMonth(b, prevMo),
             currDue: isBillDueInMonth(b, currMo),
@@ -1415,7 +1614,7 @@ function renderBillPayScheduleLens(currMo) {
     const cardThruYE = tiers.ccard.reduce((s, r) => s + r.thruYearEnd, 0);
 
     const toolbarHtml = `
-      <div class="bg-white rounded-xl border border-slate-200 shadow-sm px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+      <div class="bg-white rounded-xl border border-teal-300/80 border-l-4 border-l-teal-500 shadow-sm px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
         <div class="space-y-0.5">
           <div class="flex items-center gap-2 flex-wrap">
             <span class="text-xs font-extrabold uppercase tracking-wider text-slate-800">📊 ${yearStr} Bill Pay Schedule</span>
@@ -1432,7 +1631,8 @@ function renderBillPayScheduleLens(currMo) {
     const renderTierSchedule = (title, subtitle, borderCls, headerBgCls, rows, isCardTier) => {
         if (rows.length === 0) return '';
 
-        const sumExpected = rows.reduce((s, r) => s + r.expectedAmt, 0);
+        const hasMixedCadence = rows.some(r => r.isPeriodic);
+        const sumExpected = hasMixedCadence ? null : rows.reduce((s, r) => s + r.expectedAmt, 0);
         const sumLastMo = rows.reduce((s, r) => s + (r.lastMoActual || 0), 0);
         const sumThisMo = rows.reduce((s, r) => s + (r.thisMoActual || 0), 0);
         const sumThruYE = rows.reduce((s, r) => s + r.thruYearEnd, 0);
@@ -1483,15 +1683,13 @@ function renderBillPayScheduleLens(currMo) {
                     return `<td class="py-2.5 px-1.5 text-right font-mono-num ${unpaidCls} ${colBg}" title="Scheduled in ${c.ym} — no payment matched yet">$0</td>`;
                 }).join('');
             } else {
-                const lastMoCell = !r.prevDue && r.lastMoActual === null
-                    ? `<td class="py-2.5 px-2 text-right font-mono-num text-slate-300">—</td>`
-                    : (r.lastMoActual !== null
-                        ? `<td class="py-2.5 px-2 text-right font-mono-num whitespace-nowrap"><button type="button" onclick="jumpFromBillToLedger('${safeBid}', '${prevMo}')" class="font-semibold text-slate-700 hover:text-indigo-700 hover:underline" title="Actual in ${prevMo} — click to view in Ledger">${fmtCurrency(r.lastMoActual)}</button></td>`
-                        : `<td class="py-2.5 px-2 text-right font-mono-num text-slate-400">$0.00</td>`);
+                const lastMoCell = r.lastMoActual !== null
+                    ? `<td class="py-2.5 px-2 text-right font-mono-num whitespace-nowrap"><button type="button" onclick="jumpFromBillToLedger('${safeBid}', '${prevMo}')" class="font-semibold text-slate-700 hover:text-indigo-700 hover:underline" title="Actual in ${prevMo} — click to view in Ledger">${fmtCurrency(r.lastMoActual)}</button></td>`
+                    : `<td class="py-2.5 px-2 text-right font-mono-num ${r.prevDue ? 'text-slate-500' : 'text-slate-400'}" title="${r.prevDue ? `No payment matched in ${prevMo}` : `Nothing scheduled in ${prevMo}`}">$0.00</td>`;
 
                 let thisMoCell;
                 if (!r.currDue && r.thisMoActual === null) {
-                    thisMoCell = `<td class="py-2.5 px-2 text-right font-mono-num text-slate-300 bg-indigo-50/40">—</td>`;
+                    thisMoCell = `<td class="py-2.5 px-2 text-right text-[11px] font-medium text-slate-400 bg-indigo-50/40 whitespace-nowrap" title="Off-cycle — nothing scheduled in ${currMo}">Nothing Due</td>`;
                 } else if (r.thisMoActual !== null) {
                     const cls = r.currStatus === 'partial' ? 'text-amber-800' : 'text-emerald-700';
                     const mark = r.currStatus === 'partial' ? ' ◐' : ' ✓';
@@ -1502,7 +1700,24 @@ function renderBillPayScheduleLens(currMo) {
                 midCells = lastMoCell + thisMoCell;
             }
 
-            const yeCell = `<td class="py-2.5 px-2 text-right font-mono-num font-extrabold whitespace-nowrap ${r.thruYearEnd > 0 ? (isCardTier ? 'text-slate-800' : 'text-indigo-900') : 'text-emerald-700'}">${fmtCurrency(r.thruYearEnd)}</td>`;
+            const ys = r.yearStatus;
+            const missedPast = Boolean(r.isPeriodic && ys && ys.unpaidPastMonths && ys.unpaidPastMonths.length > 0);
+            let yeCell;
+            if (r.thruYearEnd > 0) {
+                const missedSub = missedPast
+                    ? `<div class="text-[9px] font-sans font-bold text-amber-700">⚠ Missed ${escapeHtmlAttr(ys.unpaidPastLabels.join('/'))}</div>`
+                    : '';
+                yeCell = `<td class="py-2.5 px-2 text-right font-mono-num font-extrabold whitespace-nowrap ${isCardTier ? 'text-slate-800' : 'text-indigo-900'}">${fmtCurrency(r.thruYearEnd)}${missedSub}</td>`;
+            } else if (r.isPerk) {
+                yeCell = `<td class="py-2.5 px-2 text-right font-mono-num font-bold text-emerald-700 whitespace-nowrap">$0.00</td>`;
+            } else if (missedPast) {
+                yeCell = `<td class="py-2.5 px-2 text-right whitespace-nowrap"><span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-bold" title="Scheduled month(s) earlier in ${yearStr} have no matched payment">Missed ${escapeHtmlAttr(ys.unpaidPastLabels.join('/'))} ⚠</span></td>`;
+            } else if (ys && ys.paidMonths && ys.paidMonths.length > 0) {
+                const paidTip = ys.lastPaidLabel ? `Paid in ${ys.lastPaidLabel}${ys.lastPaidAmt !== null ? ' (' + fmtCurrency(ys.lastPaidAmt) + ')' : ''} · $0.00 left in ${yearStr}` : `Paid for ${yearStr}`;
+                yeCell = `<td class="py-2.5 px-2 text-right whitespace-nowrap"><span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-[10px] font-bold" title="${escapeHtmlAttr(paidTip)}">Paid for Year ✓</span></td>`;
+            } else {
+                yeCell = `<td class="py-2.5 px-2 text-right font-mono-num font-extrabold whitespace-nowrap text-emerald-700">$0.00 ✓</td>`;
+            }
             const actCell = `
               <td class="py-2.5 pl-2 pr-4 text-right whitespace-nowrap">
                 <div class="inline-flex items-center gap-1.5">
@@ -1528,8 +1743,8 @@ function renderBillPayScheduleLens(currMo) {
             : 'w-full text-left border-collapse text-xs min-w-[720px]';
 
         return `
-          <div class="bg-white rounded-xl border ${borderCls} shadow-sm overflow-hidden">
-            <div class="px-5 py-3 ${headerBgCls} border-b border-slate-200 flex items-center justify-between gap-2 flex-wrap">
+          <div class="bg-white rounded-xl border ${borderCls} border-l-4 border-l-teal-500 shadow-sm overflow-hidden">
+            <div class="px-5 py-3 ${headerBgCls} border-b border-teal-200/70 flex items-center justify-between gap-2 flex-wrap">
               <div>
                 <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-900">${title}</h3>
                 <p class="text-[11px] text-slate-500 mt-0.5">${subtitle}</p>
@@ -1551,7 +1766,7 @@ function renderBillPayScheduleLens(currMo) {
                 <tfoot class="bg-slate-100/90 font-bold border-t-2 border-slate-200">
                   <tr>
                     <td class="py-2.5 pl-4 pr-2 text-slate-800 uppercase text-[10px] tracking-wider ${showAll12 ? 'bg-slate-100' : ''}">Tier Total (${rows.length})</td>
-                    <td class="py-2.5 px-2 text-right font-mono-num text-slate-700 whitespace-nowrap">${fmtCurrency(sumExpected)}</td>
+                    <td class="py-2.5 px-2 text-right font-mono-num text-slate-500 whitespace-nowrap" title="${hasMixedCadence ? 'Mixed cadences (monthly/quarterly/annual) are not summed in Expected' : 'Sum of monthly expected amounts'}">${sumExpected !== null ? fmtCurrency(sumExpected) : '—'}</td>
                     ${footMidCols}
                     <td class="py-2.5 px-2 text-right font-mono-num font-extrabold ${isCardTier ? 'text-slate-900' : 'text-indigo-950'} whitespace-nowrap">${fmtCurrency(sumThruYE)}</td>
                     <td class="py-2.5 pl-2 pr-4"></td>
@@ -1565,7 +1780,7 @@ function renderBillPayScheduleLens(currMo) {
     return `
       <div class="space-y-4">
         ${toolbarHtml}
-        ${renderTierSchedule('Tier 1 — Bank & Liquidity Accounts', 'Direct ACH bills and scheduled Credit Card payoff transfers (true cash outflows).', 'border-indigo-200', 'bg-indigo-50/40', tiers.bank, false)}
+        ${renderTierSchedule('Tier 1 — Bank & Liquidity Accounts', 'Direct ACH bills and scheduled Credit Card payoff transfers (true cash outflows).', 'border-teal-300/80', 'bg-teal-50/40', tiers.bank, false)}
         ${renderTierSchedule('Tier 2 — Credit Card Accounts', 'Recurring card obligations (tracked separately so they are never double-counted against bank payoff transfers).', 'border-slate-200', 'bg-slate-50', tiers.ccard, true)}
         ${renderTierSchedule('Tier 3 — Digital Wallet & Cash Accounts', 'PayPal, Venmo, Cash, or digital wallet commitments.', 'border-emerald-200', 'bg-emerald-50/35', tiers.wallet, false)}
       </div>`;
@@ -1628,6 +1843,14 @@ function renderBillPayRunwayLens(currMo) {
         const sum = items.reduce((s, x) => s + x.expectedAmt, 0);
         const rowsHtml = items.map(o => {
             const catMeta = getBillCategoryMeta(o.bill);
+            const ys = getBillYearStatus(o.bill, currMo);
+            const cadLbl = ((o.bill.schedule && o.bill.schedule.cadence) || 'annual').replace('_', '-');
+            let ytdNoteHtml = '';
+            if (ys.lastPaidLabel) {
+                ytdNoteHtml = `<div class="text-[10px] text-emerald-700 font-semibold mt-0.5">Last paid ${escapeHtmlAttr(ys.lastPaidLabel)}${ys.lastPaidAmt !== null && ys.lastPaidAmt !== undefined ? ` (${fmtCurrency(ys.lastPaidAmt)})` : ''} ✓</div>`;
+            } else if (ys.unpaidPastMonths && ys.unpaidPastMonths.length > 0) {
+                ytdNoteHtml = `<div class="text-[10px] text-amber-700 font-semibold mt-0.5">⚠ Missed ${escapeHtmlAttr(ys.unpaidPastLabels.join('/'))} in ${baseY}</div>`;
+            }
             let goalBadgeHtml = '<span class="text-slate-300">—</span>';
             if (o.bill.goalGroupId) {
                 const gInfo = getGoalCurrentBalance(o.bill.goalGroupId);
@@ -1643,7 +1866,7 @@ function renderBillPayRunwayLens(currMo) {
             return `
               <tr class="hover:bg-slate-50">
                 <td class="py-2.5 pl-4 pr-2 font-mono-num font-bold text-slate-700">${o.dueYmd}</td>
-                <td class="py-2.5 px-2 font-bold text-slate-900">${escapeHtmlAttr(o.bill.name)}</td>
+                <td class="py-2.5 px-2"><div class="font-bold text-slate-900">${escapeHtmlAttr(o.bill.name)} <span class="ml-1 px-1.5 py-0.2 rounded bg-slate-100 text-slate-500 text-[9px] font-bold capitalize">${escapeHtmlAttr(cadLbl)}</span></div>${ytdNoteHtml}</td>
                 <td class="py-2.5 px-2 text-slate-600">${escapeHtmlAttr(o.accName)}</td>
                 <td class="py-2.5 px-2"><span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-semibold">${escapeHtmlAttr(catMeta.catName)}</span></td>
                 <td class="py-2.5 px-2 text-right font-mono-num font-bold text-slate-900">${fmtCurrency(o.expectedAmt)}</td>
@@ -1652,8 +1875,8 @@ function renderBillPayRunwayLens(currMo) {
         }).join('');
 
         return `
-          <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-            <div class="px-5 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
+          <div class="bg-white rounded-xl border border-teal-300/80 border-l-4 border-l-teal-500 shadow-sm overflow-hidden">
+            <div class="px-5 py-3 bg-teal-50/35 border-b border-teal-200/70 flex items-center justify-between gap-2">
               <span class="text-xs font-extrabold uppercase tracking-wider text-slate-800">${title}</span>
               <span class="px-2.5 py-0.5 rounded-full text-[11px] font-mono-num font-bold ${badgeCls}">${items.length} item${items.length === 1 ? '' : 's'} · ${fmtCurrency(sum)}</span>
             </div>
@@ -1680,7 +1903,16 @@ function renderBillPayRunwayLens(currMo) {
         renderBucket('Next 90 Days (31–90 Days)', 'bg-indigo-100 text-indigo-800', bucket90) +
         renderBucket('Annual Radar (91–365 Days)', 'bg-slate-200 text-slate-700', bucketYear);
 
-    return `<div class="space-y-4">${html || '<div class="bg-white rounded-xl border border-slate-200 p-6 text-center text-xs text-slate-400 italic">No upcoming non-monthly obligations in the next 12 months.</div>'}</div>`;
+    const runwayHeader = `
+      <div class="bg-white rounded-xl border border-teal-300/80 border-l-4 border-l-teal-500 shadow-sm px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div class="text-xs text-slate-700">
+          <span class="font-extrabold uppercase tracking-wider text-slate-900">🔭 Forward Runway</span>
+          <span class="ml-1.5 text-slate-500">Showing all <strong>${nonMonthlyBills.length}</strong> quarterly / semi-annual / annual bill${nonMonthlyBills.length === 1 ? '' : 's'} over the next 12 months.</span>
+        </div>
+        <button type="button" onclick="setBillPayLens('schedule')" class="px-3 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-xs font-bold transition shrink-0">📊 View All Bills in 12-Mo Schedule</button>
+      </div>`;
+
+    return `<div class="space-y-4">${runwayHeader}${html || '<div class="bg-white rounded-xl border border-slate-200 p-6 text-center text-xs text-slate-400 italic">No upcoming non-monthly obligations in the next 12 months.</div>'}</div>`;
 }
 
 // --- BUDGET DATABASE: RECURRING BILLS CARD ---

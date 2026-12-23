@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=6.2.5" />
+  <link rel="stylesheet" href="styles.css?v=6.2.6" />
 </head>
 <body class="min-h-screen flex flex-col">
 
@@ -27,7 +27,7 @@
           <div class="flex items-center gap-2.5 flex-wrap">
             <h1 class="text-xl font-extrabold tracking-tight text-white">KTBudget 5.0</h1>
             <span id="appVersionBadge" class="px-2.5 py-0.5 text-[11px] font-semibold rounded-full bg-indigo-950/90 text-indigo-300 border border-indigo-700/60">
-              Unified Relational Engine • v6.2.5
+              Unified Relational Engine • v6.2.6
             </span>
             <span id="localSandboxBadge" class="hidden px-2.5 py-0.5 text-[11px] font-extrabold rounded-full bg-amber-400 text-slate-950 border border-amber-300 shadow-sm" title="Running locally — browser storage here is separate from GitHub Pages">
               🧪 LOCAL SANDBOX
@@ -108,7 +108,7 @@
     <!-- TAB 1: BUDGET VS ACTUAL -->
     <section id="tab-bva" class="space-y-5">
       <!-- COLLAPSIBLE SECTION 1: KPI DASHBOARD (DEFAULT EXPANDED) -->
-      <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      <div id="bvaKpiCard" class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden transition-colors">
         <div id="collapseHeader-bva-kpis" onclick="toggleCollapsibleSection('bva-kpis')" aria-expanded="true" class="px-5 py-3.5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2 cursor-pointer hover:bg-slate-50/70 transition select-none">
           <div class="flex items-center gap-2 flex-wrap">
             <h2 class="text-sm font-extrabold uppercase tracking-wider text-slate-800">KPI Dashboard</h2>
@@ -258,7 +258,7 @@
       </div>
 
       <!-- COLLAPSIBLE SECTION: UNIFIED YTD TAX SUMMARY (DEFAULT COLLAPSED) -->
-      <div class="bg-white rounded-xl border border-sky-200 shadow-sm overflow-hidden">
+      <div id="bvaTaxCard" class="bg-white rounded-xl border border-sky-200 shadow-sm overflow-hidden transition-colors">
         <div id="collapseHeader-bva-tax" onclick="toggleCollapsibleSection('bva-tax')" aria-expanded="false" class="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 cursor-pointer hover:bg-sky-50/40 transition select-none">
           <div class="flex items-center gap-2.5 flex-wrap">
             <h2 class="text-sm font-extrabold uppercase tracking-wider text-sky-950">🧾 YTD Tax Summary</h2>
@@ -378,11 +378,12 @@
       </div>
 
       <!-- BLOCK A: SHARED FILTER & VIEW BAR (ALWAYS VISIBLE) -->
-      <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      <div id="bvaViewBarCard" class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden transition-colors">
         <div class="px-5 py-3.5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div>
             <div class="flex items-center gap-2.5 flex-wrap">
               <h2 class="text-sm font-extrabold uppercase tracking-wider text-slate-800">Budget vs Actual Views</h2>
+              <span id="bvaBillModePill" class="hidden inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-teal-100 text-teal-900 border border-teal-300 text-[10px] font-extrabold uppercase tracking-wider">● Bill Pay Mode</span>
               <div id="bvaCatSectionToggle" class="inline-flex rounded-lg border border-slate-300 p-0.5 bg-slate-100 shadow-sm shrink-0" role="group" aria-label="Switch between Operating Budget and Goals">
                 <button id="bvaQuickToggle-operating" type="button" onclick="toggleCollapsibleSection('bva-operating')" class="px-2.5 py-1 rounded-md text-xs font-bold transition text-slate-600 hover:text-slate-900">Operating <span id="bvaQuickOpCount" class="font-mono-num text-[10px] opacity-80">(0)</span></button>
                 <button id="bvaQuickToggle-goals" type="button" onclick="toggleCollapsibleSection('bva-goals')" class="px-2.5 py-1 rounded-md text-xs font-bold transition text-slate-600 hover:text-emerald-900">🎯 Goals <span id="bvaQuickGoalCount" class="font-mono-num text-[10px] opacity-80">(0)</span></button>
@@ -610,7 +611,7 @@
             </div>
             <select id="filterAccount" class="border border-slate-300 bg-white rounded px-3 py-1.5 text-xs shadow-sm transition" onchange="updateLedgerFilters()"><option value="">All Accounts</option></select>
             <select id="filterGroup" class="border border-slate-300 bg-white rounded px-3 py-1.5 text-xs shadow-sm transition" onchange="handleLedgerGroupFilterChange()"><option value="">All Groups</option></select>
-            <select id="filterCategory" class="border border-slate-300 bg-white rounded px-3 py-1.5 text-xs shadow-sm transition" onchange="updateLedgerFilters()"><option value="">All Categories &amp; Goals</option></select>
+            <select id="filterCategory" class="border border-slate-300 bg-white rounded px-3 py-1.5 text-xs shadow-sm transition" onchange="updateLedgerFilters()"><option value="">All Categories &amp; Bills</option></select>
         </div>
 
         <div id="ledgerTableWrap" class="sticky-table-wrap border border-slate-100 rounded-lg">
@@ -1107,7 +1108,7 @@
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
                 <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">App Version</div>
-                <div id="diagAppVersion" class="text-sm font-extrabold font-mono-num text-slate-900 mt-1">v6.2.5</div>
+                <div id="diagAppVersion" class="text-sm font-extrabold font-mono-num text-slate-900 mt-1">v6.2.6</div>
             </div>
             <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
                 <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Environment</div>
@@ -2617,15 +2618,15 @@
   </div>
 
   <!-- MODULAR SCRIPT ENGINE v6.2.0 (Classic scripts: GitHub Pages + local file:// compatible) -->
-  <script>window.APP_VERSION = '6.2.5'; window.__ktLoadErrors = []; window.__ktModuleStatus = { ok: false, missing: [], expected: 8, loaded: 0 };</script>
-  <script src="js/state-storage.js?v=6.2.5" onerror="window.__ktLoadErrors.push('js/state-storage.js')"></script>
-  <script src="js/ui-core.js?v=6.2.5" onerror="window.__ktLoadErrors.push('js/ui-core.js')"></script>
-  <script src="js/bva-views.js?v=6.2.5" onerror="window.__ktLoadErrors.push('js/bva-views.js')"></script>
-  <script src="js/ledger.js?v=6.2.5" onerror="window.__ktLoadErrors.push('js/ledger.js')"></script>
-  <script src="js/receipt-matcher.js?v=6.2.5" onerror="window.__ktLoadErrors.push('js/receipt-matcher.js')"></script>
-  <script src="js/canvas-structure.js?v=6.2.5" onerror="window.__ktLoadErrors.push('js/canvas-structure.js')"></script>
-  <script src="js/importer.js?v=6.2.5" onerror="window.__ktLoadErrors.push('js/importer.js')"></script>
-  <script src="js/bills.js?v=6.2.5" onerror="window.__ktLoadErrors.push('js/bills.js')"></script>
+  <script>window.APP_VERSION = '6.2.6'; window.__ktLoadErrors = []; window.__ktModuleStatus = { ok: false, missing: [], expected: 8, loaded: 0 };</script>
+  <script src="js/state-storage.js?v=6.2.6" onerror="window.__ktLoadErrors.push('js/state-storage.js')"></script>
+  <script src="js/ui-core.js?v=6.2.6" onerror="window.__ktLoadErrors.push('js/ui-core.js')"></script>
+  <script src="js/bva-views.js?v=6.2.6" onerror="window.__ktLoadErrors.push('js/bva-views.js')"></script>
+  <script src="js/ledger.js?v=6.2.6" onerror="window.__ktLoadErrors.push('js/ledger.js')"></script>
+  <script src="js/receipt-matcher.js?v=6.2.6" onerror="window.__ktLoadErrors.push('js/receipt-matcher.js')"></script>
+  <script src="js/canvas-structure.js?v=6.2.6" onerror="window.__ktLoadErrors.push('js/canvas-structure.js')"></script>
+  <script src="js/importer.js?v=6.2.6" onerror="window.__ktLoadErrors.push('js/importer.js')"></script>
+  <script src="js/bills.js?v=6.2.6" onerror="window.__ktLoadErrors.push('js/bills.js')"></script>
   <script>
     (function verifyKtModules() {
       var checks = [
