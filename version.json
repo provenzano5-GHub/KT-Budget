@@ -1,19 +1,19 @@
 {
   "app": "KTBudget",
-  "version": "6.2.1",
+  "version": "6.2.2",
   "released": "2026-12-22",
   "storage_key": "ktbudget_data_v2",
   "version_touchpoints": [
     "version.json",
     "index.html"
   ],
-  "notes": "v6.2.1: Local Data Persistence Safeguards & Demo Mode Restore Fix \u2014 (1) Hardened initApp() migration catch block to preserve raw localStorage under ktbudget_data_v2_corrupted_backup and fall back to Demo Mode without overwriting live data. (2) Blocked exportData() in Demo Mode and fixed importData() to reset isDemoSandbox=false before saving so backup restores succeed from Demo Mode. (3) Added navigator.storage.persist() request on boot, a dismissible Browser Persistence Warning in Admin & Install Shield (with Chrome siteData exception guidance), and a stricter beforeunload backup reminder (changes > 0) until browser persistence settings are verified. (4) Removed legacy CSV demo loader (loadCsv/parseCsv/getDemoData) so seedDatabase() loads directly from buildDemoDatabase() with zero 404s.",
+  "notes": "v6.2.2: Recurring Bill Scan & Vendor-Switch Enhancements \u2014 (1) Scan Ledger candidates now start unchecked by default with Select All / Clear controls and a live selected count. (2) Added 'Attach to Existing Bill' support in both the Scan Ledger modal (per-row dropdown) and the Recurring Bill / Promote to Bill modal so mid-year vendor switches (e.g., Mortgage, Utilities, Phone, Internet) append cleanly to merchantMatch without creating duplicate bills. (3) Updated scanLedgerForRecurringBills() to deduplicate against both bill names and all merchantMatch aliases.",
   "files": {
     "version.json": {
       "role": "Release version metadata and codebase manifest (upload on Turn 1 of a new chat to plan edits without guessing files)."
     },
     "index.html": {
-      "role": "HTML shell, header/nav with Budget Database & dedicated Todos tabs, top-bar Undo (N) button, 7 tab layouts (incl. inline Rapid-Fire AI Receipt Matcher on Ledger, Suggested Actions & AI Companion Tips on Todos, Accounts in Budget Database, Tax Settings modal & Tax How-To Guide), window.APP_VERSION=6.2.1, ?v= cache-busting links, and 8-module partial-load verifier."
+      "role": "HTML shell, header/nav with Budget Database & dedicated Todos tabs, top-bar Undo (N) button, 7 tab layouts (incl. inline Rapid-Fire AI Receipt Matcher on Ledger, Suggested Actions & AI Companion Tips on Todos, Accounts in Budget Database, Tax Settings modal & Tax How-To Guide), window.APP_VERSION=6.2.2, ?v= cache-busting links, and 8-module partial-load verifier."
     },
     "styles.css": {
       "role": "Custom CSS typography, scrollbar hiding, drag-over highlight, sort-icon classes, and sticky table header / YTD frozen-column utilities."
@@ -40,7 +40,7 @@
       "role": "Dedicated AI Receipt & Order Matcher module: exports lean ktbudget_receipt_context_YYYY-MM-DD.json files (all visible unsplit transactions + schema, no row cap) while copying concise prompt instructions for Ask Gemini / Gemini mobile app (with inline \u2264100-txn fallback), parses resilient JSON responses, auto-applies improved product descriptors on unchanged categories with Undo, auto-prunes unchanged rows, and renders the full-width editable Rapid-Fire Review & penny-balanced Split Suggestion table."
     },
     "js/bills.js": {
-      "role": "Bill Pay View (Current Month Tier 1/2/3 + Forward Runway 30/90/12-Mo Radar), Account-Flexible Matching (\u00b14 day cross-month 1-to-1 claim lock), Smart Autopay Escalation, 1-click Split Blueprints, Recurring Bills CRUD & Budget Database card, Scan Ledger onboarding, Wallet/Cash non-blocking helper, and Bill Pay Guide modal."
+      "role": "Bill Pay View (Current Month Tier 1/2/3 + Forward Runway 30/90/12-Mo Radar), Account-Flexible Matching (\u00b14 day cross-month 1-to-1 claim lock), Smart Autopay Escalation, 1-click Split Blueprints, Recurring Bills CRUD & Budget Database card, Scan Ledger onboarding, Wallet/Cash non-blocking helper, and Bill Pay Guide modal. Includes v6.2.2 unchecked-by-default bill scan, attach-to-existing-bill workflows, and merchantMatch deduplication."
     }
   }
 }

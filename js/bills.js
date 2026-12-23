@@ -1067,26 +1067,78 @@ function toggleBillCadenceMonths() {
     }
 }
 
-function openBillModal(idx = -1, prefill = null) {
-    editingBillIdx = idx;
-    const modal = document.getElementById('billModal');
-    if (!modal) return;
-    modal.classList.remove('hidden');
-    modal.classList.add('flex');
+let billModalPrefillBackup = null;
 
-    const existing = idx >= 0 && db.bills && db.bills[idx] ? db.bills[idx] : null;
-    billEditOrigSnapshot = existing ? {
-        railType: existing.paymentRail ? existing.paymentRail.type : 'account',
-        accountId: existing.paymentRail ? existing.paymentRail.accountId : '',
-        parentBillId: existing.paymentRail ? existing.paymentRail.parentBillId : '',
-        isActive: existing.isActive !== false
-    } : null;
+function populateBillAttachTargetDropdown() {
+    const row = document.getElementById('billAttachExistingRow');
+    const sel = document.getElementById('billAttachTargetSelect');
+    if (!row || !sel) return;
+    const hasBills = Array.isArray(db.bills) && db.bills.length > 0;
+    if (editingBillIdx >= 0 || !hasBills) {
+        row.classList.add('hidden');
+        sel.value = '';
+        return;
+    }
+    const opts = [`<option value="">+ Create as New Recurring Bill</option>`];
+    db.bills.forEach((b, i) => {
+        const cat = (db.categories || []).find(c => c.Category_ID === b.categoryId);
+        const catSuffix = cat ? ` (${cat.Name})` : '';
+        opts.push(`<option value="${i}">Attach vendor to: ${escapeHtmlAttr(b.name || b.id)}${escapeHtmlAttr(catSuffix)}</option>`);
+    });
+    sel.innerHTML = opts.join('');
+    sel.value = '';
+    row.classList.remove('hidden');
+}
 
-    populateBillModalDropdowns(existing ? existing.id : '');
-    document.getElementById('billModalTitle').textContent = existing ? 'Edit Recurring Bill' : 'Add Recurring Bill';
-    document.getElementById('deleteBillModalBtn')?.classList.toggle('hidden', !existing);
+function handleBillAttachTargetChange() {
+    const sel = document.getElementById('billAttachTargetSelect');
+    if (!sel) return;
+    const rawVal = sel.value;
+    if (rawVal === '') {
+        // Revert back to creating a new bill with original prefill
+        editingBillIdx = -1;
+        billEditOrigSnapshot = null;
+        document.getElementById('billModalTitle').textContent = 'Add Recurring Bill';
+        document.getElementById('deleteBillModalBtn')?.classList.add('hidden');
+        populateBillModalDropdowns('');
+        applyBillFormValues(billModalPrefillBackup || {});
+        return;
+    }
+    const targetIdx = parseInt(rawVal, 10);
+    if (isNaN(targetIdx) || !db.bills || !db.bills[targetIdx]) return;
+    const targetBill = db.bills[targetIdx];
+    editingBillIdx = targetIdx;
+    billEditOrigSnapshot = {
+        railType: targetBill.paymentRail ? targetBill.paymentRail.type : 'account',
+        accountId: targetBill.paymentRail ? targetBill.paymentRail.accountId : '',
+        parentBillId: targetBill.paymentRail ? targetBill.paymentRail.parentBillId : '',
+        isActive: targetBill.isActive !== false
+    };
+    populateBillModalDropdowns(targetBill.id);
+    document.getElementById('billModalTitle').textContent = `Attach Vendor to "${targetBill.name || 'Existing Bill'}"`;
+    document.getElementById('deleteBillModalBtn')?.classList.add('hidden');
 
-    const b = existing || prefill || {};
+    // Merge prefilled vendor alias(es) into existing bill's merchantMatch without duplicates
+    const existingAliases = Array.isArray(targetBill.merchantMatch) ? [...targetBill.merchantMatch] : [];
+    const seen = new Set(existingAliases.map(s => String(s || '').toLowerCase().trim()).filter(Boolean));
+    const prefillAliases = billModalPrefillBackup && Array.isArray(billModalPrefillBackup.merchantMatch)
+        ? billModalPrefillBackup.merchantMatch
+        : (billModalPrefillBackup && billModalPrefillBackup.name ? [billModalPrefillBackup.name] : []);
+    prefillAliases.forEach(alias => {
+        const clean = String(alias || '').trim();
+        if (clean && !seen.has(clean.toLowerCase())) {
+            existingAliases.push(clean);
+            seen.add(clean.toLowerCase());
+        }
+    });
+
+    applyBillFormValues({
+        ...targetBill,
+        merchantMatch: existingAliases
+    });
+}
+
+function applyBillFormValues(b) {
     document.getElementById('billName').value = b.name || '';
     setSelectValueSafe('billCatSelect', b.categoryId || '');
     document.getElementById('billMerchantMatch').value = Array.isArray(b.merchantMatch) ? b.merchantMatch.join(', ') : (b.merchantMatch || '');
@@ -1113,6 +1165,31 @@ function openBillModal(idx = -1, prefill = null) {
 
     toggleBillRailFields();
     toggleBillCadenceMonths();
+}
+
+function openBillModal(idx = -1, prefill = null) {
+    editingBillIdx = idx;
+    billModalPrefillBackup = idx < 0 ? (prefill ? JSON.parse(JSON.stringify(prefill)) : {}) : null;
+    const modal = document.getElementById('billModal');
+    if (!modal) return;
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+
+    const existing = idx >= 0 && db.bills && db.bills[idx] ? db.bills[idx] : null;
+    billEditOrigSnapshot = existing ? {
+        railType: existing.paymentRail ? existing.paymentRail.type : 'account',
+        accountId: existing.paymentRail ? existing.paymentRail.accountId : '',
+        parentBillId: existing.paymentRail ? existing.paymentRail.parentBillId : '',
+        isActive: existing.isActive !== false
+    } : null;
+
+    populateBillModalDropdowns(existing ? existing.id : '');
+    document.getElementById('billModalTitle').textContent = existing ? 'Edit Recurring Bill' : 'Add Recurring Bill';
+    document.getElementById('deleteBillModalBtn')?.classList.toggle('hidden', !existing);
+
+    populateBillAttachTargetDropdown();
+    const b = existing || prefill || {};
+    applyBillFormValues(b);
 }
 
 function closeBillModal() {
@@ -1255,16 +1332,27 @@ function scanLedgerForRecurringBills() {
         if (t.Date) rec.days.push(parseInt(t.Date.split('-')[2], 10) || 1);
     });
 
-    const existingNames = new Set((db.bills || []).map(b => (b.name || '').toLowerCase().trim()));
+    const existingMatchTokens = new Set();
+    (db.bills || []).forEach(b => {
+        if (b.name) existingMatchTokens.add(String(b.name).toLowerCase().trim());
+        if (Array.isArray(b.merchantMatch)) {
+            b.merchantMatch.forEach(m => {
+                const tok = String(m || '').toLowerCase().trim();
+                if (tok) existingMatchTokens.add(tok);
+            });
+        }
+    });
+
     scannedBillCandidates = [];
     byKey.forEach(rec => {
         if (rec.months.size < 2) return;
-        if (existingNames.has(rec.merchant.toLowerCase())) return;
+        if (existingMatchTokens.has(rec.merchant.toLowerCase().trim())) return;
         const avgAmt = rec.amounts.reduce((s, x) => s + x, 0) / rec.amounts.length;
         const isFixed = rec.amounts.every(a => Math.abs(a - avgAmt) < 0.05);
         const avgDay = Math.round(rec.days.reduce((s, d) => s + d, 0) / Math.max(1, rec.days.length));
         scannedBillCandidates.push({
-            selected: true,
+            selected: false,
+            attachBillId: '',
             name: rec.merchant,
             categoryId: rec.catId,
             accountId: rec.accId,
@@ -1280,27 +1368,75 @@ function scanLedgerForRecurringBills() {
     if (!bodyEl || !modal) return;
 
     if (scannedBillCandidates.length === 0) {
-        return alert('No new recurring bills detected (requires a merchant + category appearing in at least 2 different months).');
+        return alert('No new recurring bills detected (requires an unmatched merchant + category appearing in at least 2 different months).');
     }
+
+    const existingBills = Array.isArray(db.bills) ? db.bills : [];
+    const buildAttachOptions = () => {
+        const opts = [`<option value="">+ New Bill</option>`];
+        existingBills.forEach(b => {
+            opts.push(`<option value="${escapeHtmlAttr(b.id)}">Attach → ${escapeHtmlAttr(b.name || b.id)}</option>`);
+        });
+        return opts.join('');
+    };
+    const attachOptsHtml = buildAttachOptions();
 
     bodyEl.innerHTML = scannedBillCandidates.map((c, i) => {
         const cat = db.categories.find(x => x.Category_ID === c.categoryId);
         const acc = db.accounts.find(x => x.Account_ID === c.accountId);
         return `
-          <label class="flex items-center justify-between gap-3 px-3.5 py-2.5 bg-white hover:bg-slate-50 cursor-pointer">
-            <div class="flex items-center gap-2.5 min-w-0">
-              <input type="checkbox" checked onchange="scannedBillCandidates[${i}].selected = this.checked" class="accent-indigo-600 cursor-pointer" />
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2.5 bg-white hover:bg-slate-50">
+            <label class="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer">
+              <input id="scanBillChk_${i}" type="checkbox" onchange="toggleScannedBillSelection(${i}, this.checked)" class="accent-indigo-600 cursor-pointer shrink-0" />
               <div class="min-w-0">
                 <div class="font-bold text-slate-900 truncate">${escapeHtmlAttr(c.name)}</div>
                 <div class="text-[10px] text-slate-500">${escapeHtmlAttr(acc ? acc.Name : c.accountId)} · ${escapeHtmlAttr(cat ? cat.Name : c.categoryId)} · Day ${c.dueDay} · Seen in ${c.monthCount} mos</div>
               </div>
+            </label>
+            <div class="flex items-center gap-2.5 shrink-0 pl-6 sm:pl-0">
+              ${existingBills.length > 0 ? `<select onchange="setScannedBillAttachTarget(${i}, this.value)" class="border border-slate-200 rounded px-2 py-1 text-[11px] bg-white text-slate-700 max-w-[165px]" title="Create a new bill or attach this vendor alias to an existing bill">${attachOptsHtml}</select>` : ''}
+              <span class="font-mono-num font-bold text-slate-900 text-right min-w-[76px]">${fmtCurrency(c.expected)} <span class="text-[9px] text-slate-400 font-sans block sm:inline">(${c.amtType})</span></span>
             </div>
-            <span class="font-mono-num font-bold text-slate-900 shrink-0">${fmtCurrency(c.expected)} <span class="text-[9px] text-slate-400 font-sans">(${c.amtType})</span></span>
-          </label>`;
+          </div>`;
     }).join('');
 
+    updateScanBillsCountUI();
     modal.classList.remove('hidden');
     modal.classList.add('flex');
+}
+
+function toggleScannedBillSelection(idx, isChecked) {
+    if (!scannedBillCandidates[idx]) return;
+    scannedBillCandidates[idx].selected = Boolean(isChecked);
+    updateScanBillsCountUI();
+}
+
+function setScannedBillAttachTarget(idx, billId) {
+    if (!scannedBillCandidates[idx]) return;
+    scannedBillCandidates[idx].attachBillId = billId || '';
+    if (billId) {
+        scannedBillCandidates[idx].selected = true;
+        const chk = document.getElementById(`scanBillChk_${idx}`);
+        if (chk) chk.checked = true;
+    }
+    updateScanBillsCountUI();
+}
+
+function setAllScannedBillsSelected(flag) {
+    scannedBillCandidates.forEach((c, i) => {
+        c.selected = Boolean(flag);
+        const chk = document.getElementById(`scanBillChk_${i}`);
+        if (chk) chk.checked = Boolean(flag);
+    });
+    updateScanBillsCountUI();
+}
+
+function updateScanBillsCountUI() {
+    const countEl = document.getElementById('scanBillsSelectedCount');
+    const selectedCount = scannedBillCandidates.filter(c => c.selected).length;
+    if (countEl) {
+        countEl.textContent = `${selectedCount} of ${scannedBillCandidates.length} selected`;
+    }
 }
 
 function closeScanBillsModal() {
@@ -1311,9 +1447,30 @@ function closeScanBillsModal() {
 function importSelectedScannedBills() {
     const chosen = scannedBillCandidates.filter(c => c.selected);
     if (chosen.length === 0) return closeScanBillsModal();
-    pushUndoSnapshot(`Imported ${chosen.length} recurring bill${chosen.length === 1 ? '' : 's'} from ledger`);
     if (!Array.isArray(db.bills)) db.bills = [];
+
+    let createdCount = 0;
+    let attachedCount = 0;
+    chosen.forEach(c => {
+        if (c.attachBillId && db.bills.some(b => b.id === c.attachBillId)) attachedCount++;
+        else createdCount++;
+    });
+
+    const parts = [];
+    if (createdCount > 0) parts.push(`added ${createdCount} bill${createdCount === 1 ? '' : 's'}`);
+    if (attachedCount > 0) parts.push(`attached ${attachedCount} vendor alias${attachedCount === 1 ? '' : 'es'}`);
+    pushUndoSnapshot(`Ledger Bill Scan: ${parts.join(' & ')}`);
+
     chosen.forEach((c, idx) => {
+        if (c.attachBillId) {
+            const target = db.bills.find(b => b.id === c.attachBillId);
+            if (target) {
+                if (!Array.isArray(target.merchantMatch)) target.merchantMatch = [];
+                const exists = target.merchantMatch.some(m => String(m || '').toLowerCase().trim() === c.name.toLowerCase().trim());
+                if (!exists) target.merchantMatch.push(c.name);
+                return;
+            }
+        }
         db.bills.push({
             id: `bill_scan_${Date.now().toString(36)}_${idx}`,
             name: c.name,
