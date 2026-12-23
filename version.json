@@ -1,19 +1,19 @@
 {
   "app": "KTBudget",
-  "version": "6.2.2",
-  "released": "2026-12-22",
+  "version": "6.2.3",
+  "released": "2026-12-23",
   "storage_key": "ktbudget_data_v2",
   "version_touchpoints": [
     "version.json",
     "index.html"
   ],
-  "notes": "v6.2.2: Recurring Bill Scan & Vendor-Switch Enhancements \u2014 (1) Scan Ledger candidates now start unchecked by default with Select All / Clear controls and a live selected count. (2) Added 'Attach to Existing Bill' support in both the Scan Ledger modal (per-row dropdown) and the Recurring Bill / Promote to Bill modal so mid-year vendor switches (e.g., Mortgage, Utilities, Phone, Internet) append cleanly to merchantMatch without creating duplicate bills. (3) Updated scanLedgerForRecurringBills() to deduplicate against both bill names and all merchantMatch aliases.",
+  "notes": "v6.2.3: Bill Merge, Multi-Payment Bills & Bill Pay Performance Overhaul \u2014 (1) Added 'Merge Into Another Bill' inside the Edit Recurring Bill modal to copy merchantMatch aliases, re-link stamped transactions & child bundles, and safely move the duplicate bill to Recently Deleted (Undo supported). (2) Added 'Allow multiple payments per month' (allowMultiplePayments) mode on Recurring Bills so matchBillsForMonth() sums all matching drafts in the month, displays an amber Partial ($actual / $expected) status pill until fully paid, computes accurate remaining Bank Cash, and prefills remaining balance on + Log. (3) Eliminated UI lag via memoized matchBillsForMonth() caching, pre-indexed O(1) lookup maps & month-windowed transaction bucketing, O(1) getUnsplitParentBillForTxn() short-circuiting in Ledger, lazy/dirty-flag rendering for Bill Pay, and tactile pill press feedback.",
   "files": {
     "version.json": {
       "role": "Release version metadata and codebase manifest (upload on Turn 1 of a new chat to plan edits without guessing files)."
     },
     "index.html": {
-      "role": "HTML shell, header/nav with Budget Database & dedicated Todos tabs, top-bar Undo (N) button, 7 tab layouts (incl. inline Rapid-Fire AI Receipt Matcher on Ledger, Suggested Actions & AI Companion Tips on Todos, Accounts in Budget Database, Tax Settings modal & Tax How-To Guide), window.APP_VERSION=6.2.2, ?v= cache-busting links, and 8-module partial-load verifier."
+      "role": "HTML shell, header/nav with Budget Database & dedicated Todos tabs, top-bar Undo (N) button, 7 tab layouts (incl. inline Rapid-Fire AI Receipt Matcher on Ledger, Suggested Actions & AI Companion Tips on Todos, Accounts in Budget Database, Tax Settings modal & Tax How-To Guide), window.APP_VERSION=6.2.3, ?v= cache-busting links, and 8-module partial-load verifier."
     },
     "styles.css": {
       "role": "Custom CSS typography, scrollbar hiding, drag-over highlight, sort-icon classes, and sticky table header / YTD frozen-column utilities."
@@ -40,7 +40,7 @@
       "role": "Dedicated AI Receipt & Order Matcher module: exports lean ktbudget_receipt_context_YYYY-MM-DD.json files (all visible unsplit transactions + schema, no row cap) while copying concise prompt instructions for Ask Gemini / Gemini mobile app (with inline \u2264100-txn fallback), parses resilient JSON responses, auto-applies improved product descriptors on unchanged categories with Undo, auto-prunes unchanged rows, and renders the full-width editable Rapid-Fire Review & penny-balanced Split Suggestion table."
     },
     "js/bills.js": {
-      "role": "Bill Pay View (Current Month Tier 1/2/3 + Forward Runway 30/90/12-Mo Radar), Account-Flexible Matching (\u00b14 day cross-month 1-to-1 claim lock), Smart Autopay Escalation, 1-click Split Blueprints, Recurring Bills CRUD & Budget Database card, Scan Ledger onboarding, Wallet/Cash non-blocking helper, and Bill Pay Guide modal. Includes v6.2.2 unchecked-by-default bill scan, attach-to-existing-bill workflows, and merchantMatch deduplication."
+      "role": "Bill Pay View (Current Month Tier 1/2/3 + Forward Runway 30/90/12-Mo Radar), Account-Flexible Matching (\u00b14 day cross-month 1-to-1 claim lock), Smart Autopay Escalation, 1-click Split Blueprints, Recurring Bills CRUD & Budget Database card, Scan Ledger onboarding, Wallet/Cash non-blocking helper, and Bill Pay Guide modal. Includes v6.2.2 unchecked-by-default bill scan, attach-to-existing-bill workflows, and merchantMatch deduplication. Includes v6.2.3 Edit-modal Merge into Another Bill, multi-payment aggregation with Partial status, memoized month-bucketed matching cache, and lazy Bill Pay rendering."
     }
   }
 }

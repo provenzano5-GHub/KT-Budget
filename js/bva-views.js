@@ -1265,8 +1265,8 @@ function setBvaViewMode(mode) {
   const statusTextEl = document.getElementById('bvaStatusText');
   if (statusTextEl) statusTextEl.classList.toggle('hidden', !isYtd);
 
-  const activeCls = 'px-3 py-1.5 rounded-md text-xs font-bold transition bg-white text-indigo-700 shadow-sm';
-  const idleCls = 'px-3 py-1.5 rounded-md text-xs font-bold transition text-slate-600 hover:text-slate-900';
+  const activeCls = 'px-3 py-1.5 rounded-md text-xs font-bold transition active:scale-[0.98] bg-white text-indigo-700 shadow-sm';
+  const idleCls = 'px-3 py-1.5 rounded-md text-xs font-bold transition active:scale-[0.98] text-slate-600 hover:text-slate-900';
   document.getElementById('bvaToggleCatBtn').className = isCat ? activeCls : idleCls;
   document.getElementById('bvaToggleYtdBtn').className = isYtd ? activeCls : idleCls;
   const billBtn = document.getElementById('bvaToggleBillBtn');

@@ -845,6 +845,7 @@ function checkBackupStatus() {
 }
 
 function saveDataToLocal(countChange = true) {
+    if (typeof invalidateBillMatchCache === 'function') invalidateBillMatchCache();
     if (isDemoSandbox) {
         db.lastModified = Date.now();
         return true;
@@ -1319,6 +1320,7 @@ function enterDemoSandbox() {
 
     appState.customMonths = [febMo, janMo];
     appState.selectedMonth = febMo;
+    if (typeof invalidateBillMatchCache === 'function') invalidateBillMatchCache();
     bulkSelectedIds.clear();
     clearUndoStack();
     syncDemoSandboxUI();
@@ -1716,6 +1718,7 @@ function reloadDataFromStorage() {
         db.transactions.forEach(t => { if (t.Month) mSet.add(t.Month); });
         appState.customMonths = Array.from(mSet).sort().reverse();
         appState.selectedMonth = currentYm;
+        if (typeof invalidateBillMatchCache === 'function') invalidateBillMatchCache();
         hasStaleMultiTabState = false;
         bulkSelectedIds.clear();
         clearUndoStack();
