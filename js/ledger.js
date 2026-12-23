@@ -84,6 +84,43 @@ function scrollToHighlightedMonthRow() {
     });
 }
 
+function syncLedgerFilterCategoryOptions() {
+    const grpEl = document.getElementById('filterGroup');
+    const catEl = document.getElementById('filterCategory');
+    if (!catEl) return;
+
+    const selectedGrpId = grpEl ? grpEl.value : '';
+    const prevCatId = catEl.value || '';
+
+    let catsToShow = [];
+    if (selectedGrpId) {
+        const linkedIds = new Set(
+            (db.group_category || [])
+                .filter(gc => gc.Group_ID === selectedGrpId)
+                .map(gc => gc.Category_ID)
+        );
+        catsToShow = (db.categories || []).filter(c => linkedIds.has(c.Category_ID));
+    } else {
+        catsToShow = [...(db.categories || [])];
+    }
+
+    catsToShow.sort((a, b) => (a.Name || '').toLowerCase().localeCompare((b.Name || '').toLowerCase()));
+    const defaultLabel = selectedGrpId ? 'All Categories in Group' : 'All Categories';
+    catEl.innerHTML = `<option value="">${defaultLabel}</option>` +
+        catsToShow.map(c => `<option value="${escapeHtmlAttr(c.Category_ID)}">${escapeHtmlAttr(c.Name)}</option>`).join('');
+
+    if (prevCatId && catsToShow.some(c => c.Category_ID === prevCatId)) {
+        catEl.value = prevCatId;
+    } else {
+        catEl.value = '';
+    }
+}
+
+function handleLedgerGroupFilterChange() {
+    syncLedgerFilterCategoryOptions();
+    updateLedgerFilters();
+}
+
 function updateLedgerFilters(preserveHighlight = false, preserveTaxCovered = false) {
     ledgerState.search = document.getElementById('filterMerchant').value.toLowerCase();
     ledgerState.month = document.getElementById('filterMonth').value;
@@ -105,6 +142,7 @@ function clearLedgerFilters(doRender = true) {
     document.getElementById('filterMonth').value = '';
     document.getElementById('filterAccount').value = '';
     document.getElementById('filterGroup').value = '';
+    syncLedgerFilterCategoryOptions();
     document.getElementById('filterCategory').value = '';
     ledgerState.search = '';
     ledgerState.month = '';

@@ -72,8 +72,13 @@ function populateDropdowns() {
         appState.customMonths.map(m => `<option value="${m}">${m}</option>`).join('');
     if (prevFilterMo) document.getElementById('filterMonth').value = prevFilterMo;
     document.getElementById('filterAccount').innerHTML = '<option value="">All Accounts</option>' + accs;
+    const prevFilterGrp = document.getElementById('filterGroup')?.value || '';
+    const prevFilterCat = document.getElementById('filterCategory')?.value || '';
     document.getElementById('filterGroup').innerHTML = '<option value="">All Groups &amp; Goals</option>' + sortedGroups.map(g => `<option value="${g.Group_ID}">${g.Goal === 'Yes' ? '🎯 ' : ''}${g.Name}</option>`).join('');
+    if (prevFilterGrp) document.getElementById('filterGroup').value = prevFilterGrp;
     document.getElementById('filterCategory').innerHTML = '<option value="">All Categories</option>' + sortedCatsAll.map(c => `<option value="${c.Category_ID}">${c.Name}</option>`).join('');
+    if (prevFilterCat) document.getElementById('filterCategory').value = prevFilterCat;
+    if (typeof syncLedgerFilterCategoryOptions === 'function') syncLedgerFilterCategoryOptions();
 }
 
 function updateCategoryDropdown(targetId, groupId, selectedVal = '') {

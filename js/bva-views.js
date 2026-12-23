@@ -2599,13 +2599,22 @@ function jumpToLedger(month, scope, refId, accountId = '') {
 
     const filterAcctId = (accountId && accountId !== 'UNASSIGNED_ACCT') ? accountId : '';
     if (scope === 'Account') {
+        if (typeof syncLedgerFilterCategoryOptions === 'function') syncLedgerFilterCategoryOptions();
         const targetAcct = (refId && refId !== 'UNASSIGNED_ACCT') ? refId : filterAcctId;
         if (targetAcct) document.getElementById('filterAccount').value = targetAcct;
     } else {
         if (scope === 'Group') {
             document.getElementById('filterGroup').value = refId;
+            if (typeof syncLedgerFilterCategoryOptions === 'function') syncLedgerFilterCategoryOptions();
         } else if (scope === 'Category') {
+            const parentGc = (db.group_category || []).find(gc => gc.Category_ID === refId);
+            if (parentGc && parentGc.Group_ID) {
+                document.getElementById('filterGroup').value = parentGc.Group_ID;
+            }
+            if (typeof syncLedgerFilterCategoryOptions === 'function') syncLedgerFilterCategoryOptions();
             document.getElementById('filterCategory').value = refId;
+        } else {
+            if (typeof syncLedgerFilterCategoryOptions === 'function') syncLedgerFilterCategoryOptions();
         }
         if (filterAcctId) {
             document.getElementById('filterAccount').value = filterAcctId;
