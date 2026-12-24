@@ -990,6 +990,7 @@ function getActiveNudges(scope = 'all', yearMonth = appState.selectedMonth, incl
   if (typeof matchBillsForMonth === 'function' && Array.isArray(db.bills) && db.bills.length > 0) {
     const billMatches = matchBillsForMonth(currMo);
     billMatches.forEach(r => {
+      if (r.isPaused || (r.bill && r.bill.isActive === false)) return;
       const bImpact = getBillImpact(r.bill);
       if (!matchesScope(bImpact)) return;
       if (r.status === 'action_needed' || r.status === 'due_soon') {

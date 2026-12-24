@@ -1,4 +1,4 @@
-// KTBudget — v6.2.6 Bill Pay Engine, Inline Off-Cycle Periodic Bills, Annual Paid-Up Status, 12-Mo Schedule & Forward Runway
+// KTBudget — v6.2.7 Bill Pay Engine, Multi-Payment Stamp Fix, Year-Long Paused Bill Visibility, Orphan Indicators & Alpha DB Sort
 
 const UI_PREFS_STORAGE_KEY = 'ktbudget_ui_prefs_v1';
 let billPayState = {
@@ -35,10 +35,14 @@ let _billEngineCache = {
     billIdxMap: new Map(),
     hasAnyModeABundle: false,
     earliestTxnMonthByYear: new Map(),
+    explicitCountByBillId: new Map(),
+    explicitMonthsByBillId: new Map(),
     monthResults: new Map(),
     unsplitTxnMapByMonth: new Map(),
     matchedTxnToBillMapByMonth: new Map(),
-    yearStatusByMonth: new Map()
+    yearStatusByMonth: new Map(),
+    yearActivityByYear: new Map(),
+    linkedCountsCache: new Map()
 };
 
 function invalidateBillMatchCache() {
@@ -48,6 +52,8 @@ function invalidateBillMatchCache() {
     _billEngineCache.unsplitTxnMapByMonth.clear();
     _billEngineCache.matchedTxnToBillMapByMonth.clear();
     _billEngineCache.yearStatusByMonth.clear();
+    _billEngineCache.yearActivityByYear.clear();
+    _billEngineCache.linkedCountsCache.clear();
     _billEngineCache.latestAccDateCache.clear();
     _billPayLastRenderKey = '';
 }
@@ -85,6 +91,8 @@ function ensureBillEngineIndex() {
     const txnsByBillPeriod = new Map();
     const maxDateByMonth = new Map();
     const earliestTxnMonthByYear = new Map();
+    const explicitCountByBillId = new Map();
+    const explicitMonthsByBillId = new Map();
     const txnsByAccount = new Map();
     const accountMap = new Map();
     const categoryMap = new Map();
@@ -124,6 +132,15 @@ function ensureBillEngineIndex() {
             if (dateMo && dateMo !== mo) pushToBucket(txnsByMonth, dateMo, t);
         }
         if (t.billPeriod) pushToBucket(txnsByBillPeriod, t.billPeriod, t);
+        if (t.billId) {
+            explicitCountByBillId.set(t.billId, (explicitCountByBillId.get(t.billId) || 0) + 1);
+            const effMo = t.billPeriod || mo;
+            if (effMo) {
+                let mSet = explicitMonthsByBillId.get(t.billId);
+                if (!mSet) { mSet = new Set(); explicitMonthsByBillId.set(t.billId, mSet); }
+                mSet.add(effMo);
+            }
+        }
         if (t.Account_ID && t.Date) pushToBucket(txnsByAccount, t.Account_ID, t);
     });
 
@@ -147,11 +164,15 @@ function ensureBillEngineIndex() {
         billMap,
         billIdxMap,
         earliestTxnMonthByYear,
+        explicitCountByBillId,
+        explicitMonthsByBillId,
         hasAnyModeABundle,
         monthResults: new Map(),
         unsplitTxnMapByMonth: new Map(),
         matchedTxnToBillMapByMonth: new Map(),
-        yearStatusByMonth: new Map()
+        yearStatusByMonth: new Map(),
+        yearActivityByYear: new Map(),
+        linkedCountsCache: new Map()
     };
     return _billEngineCache;
 }
@@ -368,6 +389,85 @@ function getBillYearStatus(bill, currMo) {
     return statusObj;
 }
 
+function getBillYearActivitySummary(bill, yearStr) {
+    const empty = { hasActivity: false, paidMonths: [], lastPaidYm: '', lastPaidLabel: '', lastPaidAmt: null };
+    if (!bill || !yearStr) return empty;
+    const idx = ensureBillEngineIndex();
+    let yrMap = idx.yearActivityByYear.get(yearStr);
+    if (!yrMap) {
+        yrMap = new Map();
+        idx.yearActivityByYear.set(yearStr, yrMap);
+    }
+    if (yrMap.has(bill.id)) return yrMap.get(bill.id);
+
+    const paidMonths = [];
+    let lastPaidYm = '';
+    let lastPaidAmt = null;
+
+    for (let m = 1; m <= 12; m++) {
+        const ym = `${yearStr}-${String(m).padStart(2, '0')}`;
+        // Skip months that have zero transactions and zero explicit billPeriod stamps
+        if (!idx.txnsByMonth.has(ym) && !idx.txnsByBillPeriod.has(ym)) continue;
+        const list = matchBillsForMonth(ym);
+        let hit = null;
+        for (let i = 0; i < list.length; i++) {
+            const r = list[i];
+            if (r.bill && r.bill.id === bill.id) { hit = r; break; }
+            if (r.children && r.children.length > 0) {
+                for (let j = 0; j < r.children.length; j++) {
+                    if (r.children[j].bill && r.children[j].bill.id === bill.id) { hit = r.children[j]; break; }
+                }
+                if (hit) break;
+            }
+        }
+        if (hit && hit.actualAmt !== null && hit.actualAmt !== undefined && (hit.matchedTxns && hit.matchedTxns.length > 0)) {
+            paidMonths.push(m);
+            lastPaidYm = ym;
+            lastPaidAmt = hit.actualAmt;
+        }
+    }
+
+    const lastPaidLabel = lastPaidYm
+        ? `${BILL_MONTH_SHORT[(parseInt(lastPaidYm.slice(5, 7), 10) || 1) - 1]} ${lastPaidYm.slice(0, 4)}`
+        : '';
+
+    const summary = {
+        hasActivity: paidMonths.length > 0,
+        paidMonths,
+        lastPaidYm,
+        lastPaidLabel,
+        lastPaidAmt
+    };
+    yrMap.set(bill.id, summary);
+    return summary;
+}
+
+function getBillLinkedTxnCounts(bill) {
+    if (!bill || !bill.id) return { explicit: 0, heuristic: 0, total: 0 };
+    const idx = ensureBillEngineIndex();
+    if (idx.linkedCountsCache.has(bill.id)) return idx.linkedCountsCache.get(bill.id);
+
+    const explicit = idx.explicitCountByBillId.get(bill.id) || 0;
+    const patterns = (bill.merchantMatch || []).map(s => String(s || '').trim().toLowerCase()).filter(Boolean);
+    let heuristic = 0;
+
+    if (patterns.length > 0) {
+        const txns = db.transactions || [];
+        for (let i = 0; i < txns.length; i++) {
+            const t = txns[i];
+            if (!t || t.Include !== '1') continue;
+            if (t.billId) continue; // already counted if bill.id, or claimed by another bill
+            if (bill.categoryId && t.Category_ID !== bill.categoryId) continue;
+            const merchLow = String(t.Merchant || '').toLowerCase();
+            if (patterns.some(p => merchLow.includes(p))) heuristic++;
+        }
+    }
+
+    const res = { explicit, heuristic, total: explicit + heuristic };
+    idx.linkedCountsCache.set(bill.id, res);
+    return res;
+}
+
 function getBillImpact(bill) {
     if (!bill) return 'personal';
     const idx = ensureBillEngineIndex();
@@ -429,21 +529,25 @@ function getBillReferenceDate(yyyy_mm) {
     return getClampedDueDate(yyyy_mm, 31);
 }
 
-// --- MEMOIZED ACCOUNT-FLEXIBLE MATCHING ENGINE (SINGLE & MULTI-PAYMENT + CROSS-MONTH ±4 DAYS) ---
+// --- MEMOIZED ACCOUNT-FLEXIBLE MATCHING ENGINE (EXPLICIT MULTI-SUM + PAUSED HISTORY + CROSS-MONTH ±4 DAYS) ---
 function matchBillsForMonth(yyyy_mm) {
     const idx = ensureBillEngineIndex();
     if (idx.monthResults.has(yyyy_mm)) return idx.monthResults.get(yyyy_mm);
 
     const activeBills = (db.bills || []).filter(b => isBillDueInMonth(b, yyyy_mm));
+    const pausedBills = (db.bills || []).filter(b => b && b.isActive === false);
     const refDate = getBillReferenceDate(yyyy_mm);
     const currentCalMo = getTodayYmdLocal().slice(0, 7);
     const isHistoricalMonth = yyyy_mm < currentCalMo;
+    const mNum = parseInt(String(yyyy_mm || '').split('-')[1], 10) || 1;
     const claimedTxnIds = new Set();
     const resultsMap = new Map();
 
     // Separate standalone/parent bills from bundled child bills
     const primaryBills = activeBills.filter(b => !(b.paymentRail && b.paymentRail.type === 'bundled'));
     const bundledBills = activeBills.filter(b => b.paymentRail && b.paymentRail.type === 'bundled');
+    const pausedPrimaryBills = pausedBills.filter(b => !(b.paymentRail && b.paymentRail.type === 'bundled'));
+    const pausedBundledBills = pausedBills.filter(b => b.paymentRail && b.paymentRail.type === 'bundled');
 
     // Gather only relevant candidate transactions: [prevMonth, yyyy_mm, nextMonth] + explicit billPeriod === yyyy_mm
     const prevMo = getAdjacentYearMonth(yyyy_mm, -1);
@@ -475,41 +579,13 @@ function matchBillsForMonth(yyyy_mm) {
         });
     };
 
-    const findBestMatch = (bill, dueYmd) => {
-        // Pass 1: Explicit billId + billPeriod stamp
-        const exactStamped = windowTxns.find(t =>
-            !claimedTxnIds.has(t.Txn_ID) &&
-            t.billId === bill.id &&
-            ((t.billPeriod && t.billPeriod === yyyy_mm) || (!t.billPeriod && t.Month === yyyy_mm))
-        );
-        if (exactStamped) return exactStamped;
-
-        // Pass 2: Heuristic merchantMatch + categoryId within ±4 days (cross-month safe)
-        const patterns = (bill.merchantMatch || []).map(s => String(s || '').trim().toLowerCase()).filter(Boolean);
-        if (patterns.length === 0) return null;
-
-        const candidates = windowTxns.filter(t => {
-            if (claimedTxnIds.has(t.Txn_ID)) return false;
-            if (t.billId && t.billId !== bill.id) return false;
-            if (bill.categoryId && t.Category_ID !== bill.categoryId) return false;
-            const merchLow = String(t.Merchant || '').toLowerCase();
-            if (!patterns.some(p => merchLow.includes(p))) return false;
-            if (t.Month === yyyy_mm) return true;
-            const diffDays = Math.abs(daysBetweenYmd(dueYmd, t.Date || `${t.Month}-01`));
-            return diffDays <= 4;
-        });
-
-        if (candidates.length === 0) return null;
-        const expAcc = bill.paymentRail ? bill.paymentRail.accountId : null;
-        sortCandidates(candidates, expAcc, dueYmd);
-        return candidates[0];
-    };
-
-    const findAllMatchesForMultiBill = (bill, dueYmd) => {
+    // Unified matcher: Pass 1 ALWAYS collects ALL explicitly stamped transactions for bill+period.
+    // Pass 2 heuristic runs if allowHeuristic is true AND (allowMultiHeuristic || Pass 1 found none).
+    const findMatchesForBill = (bill, dueYmd, allowMultiHeuristic = false, allowHeuristic = true) => {
         const matched = [];
         const localSeen = new Set();
 
-        // Pass 1: All unclaimed explicitly stamped transactions for this bill & period
+        // Pass 1: Collect ALL unclaimed explicitly stamped transactions for this bill & period
         windowTxns.forEach(t => {
             if (claimedTxnIds.has(t.Txn_ID) || localSeen.has(t.Txn_ID)) return;
             if (t.billId === bill.id && ((t.billPeriod && t.billPeriod === yyyy_mm) || (!t.billPeriod && t.Month === yyyy_mm))) {
@@ -518,32 +594,44 @@ function matchBillsForMonth(yyyy_mm) {
             }
         });
 
-        // Pass 2: All unclaimed heuristic matches in yyyy_mm (avoiding adjacent-month double-claims)
-        const patterns = (bill.merchantMatch || []).map(s => String(s || '').trim().toLowerCase()).filter(Boolean);
-        if (patterns.length > 0) {
-            const sameMonthHits = [];
-            const boundaryHits = [];
-            windowTxns.forEach(t => {
-                if (claimedTxnIds.has(t.Txn_ID) || localSeen.has(t.Txn_ID)) return;
-                if (t.billId && t.billId !== bill.id) return;
-                if (bill.categoryId && t.Category_ID !== bill.categoryId) return;
-                const merchLow = String(t.Merchant || '').toLowerCase();
-                if (!patterns.some(p => merchLow.includes(p))) return;
-                if (t.Month === yyyy_mm) {
-                    sameMonthHits.push(t);
-                } else {
-                    const diffDays = Math.abs(daysBetweenYmd(dueYmd, t.Date || `${t.Month}-01`));
-                    if (diffDays <= 4) boundaryHits.push(t);
-                }
-            });
+        // Pass 2: Heuristic merchantMatch + categoryId
+        if (allowHeuristic && (allowMultiHeuristic || matched.length === 0)) {
+            const patterns = (bill.merchantMatch || []).map(s => String(s || '').trim().toLowerCase()).filter(Boolean);
+            if (patterns.length > 0) {
+                const sameMonthHits = [];
+                const boundaryHits = [];
+                windowTxns.forEach(t => {
+                    if (claimedTxnIds.has(t.Txn_ID) || localSeen.has(t.Txn_ID)) return;
+                    if (t.billId && t.billId !== bill.id) return;
+                    if (bill.categoryId && t.Category_ID !== bill.categoryId) return;
+                    const merchLow = String(t.Merchant || '').toLowerCase();
+                    if (!patterns.some(p => merchLow.includes(p))) return;
+                    if (t.Month === yyyy_mm) {
+                        sameMonthHits.push(t);
+                    } else {
+                        const diffDays = Math.abs(daysBetweenYmd(dueYmd, t.Date || `${t.Month}-01`));
+                        if (diffDays <= 4) boundaryHits.push(t);
+                    }
+                });
 
-            const chosenHeuristic = sameMonthHits.length > 0 ? sameMonthHits : (matched.length === 0 ? boundaryHits : []);
-            chosenHeuristic.forEach(t => {
-                if (!localSeen.has(t.Txn_ID)) {
-                    localSeen.add(t.Txn_ID);
-                    matched.push(t);
+                const expAcc = bill.paymentRail ? bill.paymentRail.accountId : null;
+                if (allowMultiHeuristic) {
+                    const chosenHeuristic = sameMonthHits.length > 0 ? sameMonthHits : (matched.length === 0 ? boundaryHits : []);
+                    chosenHeuristic.forEach(t => {
+                        if (!localSeen.has(t.Txn_ID)) {
+                            localSeen.add(t.Txn_ID);
+                            matched.push(t);
+                        }
+                    });
+                } else {
+                    const pool = sameMonthHits.length > 0 ? sameMonthHits : boundaryHits;
+                    if (pool.length > 0) {
+                        sortCandidates(pool, expAcc, dueYmd);
+                        localSeen.add(pool[0].Txn_ID);
+                        matched.push(pool[0]);
+                    }
                 }
-            });
+            }
         }
 
         const expAcc = bill.paymentRail ? bill.paymentRail.accountId : null;
@@ -578,19 +666,13 @@ function matchBillsForMonth(yyyy_mm) {
         return { status: 'check_missing', label: 'Check Missing Autopay', tone: 'rose' };
     };
 
-    // Match Primary Bills first
+    // Match Active Primary Bills first
     primaryBills.forEach(bill => {
         const dueDay = Number(bill.schedule && bill.schedule.dueDay) || 1;
         const dueYmd = getClampedDueDate(yyyy_mm, dueDay);
         const isMulti = Boolean(bill.allowMultiplePayments);
 
-        let matchedTxns = [];
-        if (isMulti) {
-            matchedTxns = findAllMatchesForMultiBill(bill, dueYmd);
-        } else {
-            const single = findBestMatch(bill, dueYmd);
-            if (single) matchedTxns = [single];
-        }
+        const matchedTxns = findMatchesForBill(bill, dueYmd, isMulti, true);
         matchedTxns.forEach(t => claimedTxnIds.add(t.Txn_ID));
 
         const matchedTxn = matchedTxns[0] || null;
@@ -638,6 +720,7 @@ function matchBillsForMonth(yyyy_mm) {
 
         resultsMap.set(bill.id, {
             bill,
+            isPaused: false,
             dueDay,
             dueYmd,
             matchedTxn,
@@ -655,7 +738,46 @@ function matchBillsForMonth(yyyy_mm) {
         });
     });
 
-    // Match Bundled Child Bills and attach under their Parent
+    // Match Paused Primary Bills (historical / explicitly stamped payments only — never emit unpaid rows)
+    pausedPrimaryBills.forEach(bill => {
+        const dueDay = Number(bill.schedule && bill.schedule.dueDay) || 1;
+        const dueYmd = getClampedDueDate(yyyy_mm, dueDay);
+        const isMulti = Boolean(bill.allowMultiplePayments);
+        const withinPausedWindow = bill.pausedMonth
+            ? (yyyy_mm <= bill.pausedMonth)
+            : (yyyy_mm < currentCalMo);
+        const allowHeuristic = withinPausedWindow && getBillDueMonths(bill).includes(mNum);
+
+        const matchedTxns = findMatchesForBill(bill, dueYmd, isMulti, allowHeuristic);
+        if (matchedTxns.length === 0) return;
+
+        matchedTxns.forEach(t => claimedTxnIds.add(t.Txn_ID));
+        const matchedTxn = matchedTxns[0];
+        const actualAmt = Number(matchedTxns.reduce((s, t) => s + (Number(t.Amount) || 0), 0).toFixed(2));
+
+        resultsMap.set(bill.id, {
+            bill,
+            isPaused: true,
+            dueDay,
+            dueYmd,
+            matchedTxn,
+            matchedTxns,
+            expectedAmt: 0,
+            actualAmt,
+            amountVariance: 0,
+            settledViaDifferentAccount: false,
+            actualAccountName: '',
+            expectedAccountName: '',
+            status: 'paid',
+            label: matchedTxns.length > 1 ? `Paid ✓ (${matchedTxns.length} pmts · Paused)` : 'Paid ✓ (Paused)',
+            tone: 'emerald',
+            children: [],
+            needsSplitBlueprint: false,
+            modeAChildren: []
+        });
+    });
+
+    // Match Active Bundled Child Bills and attach under their Parent
     bundledBills.forEach(child => {
         const parentId = child.paymentRail ? child.paymentRail.parentBillId : null;
         const parentRes = parentId ? resultsMap.get(parentId) : null;
@@ -665,6 +787,7 @@ function matchBillsForMonth(yyyy_mm) {
         const allocAmt = Number(child.bundleConfig && child.bundleConfig.allocatedAmount !== undefined ? child.bundleConfig.allocatedAmount : (child.amount && child.amount.expected)) || 0;
         const standaloneVal = Number(child.bundleConfig && child.bundleConfig.standaloneValue !== undefined ? child.bundleConfig.standaloneValue : allocAmt) || 0;
 
+        let matchedTxns = [];
         let matchedTxn = null;
         let statusInfo = { status: 'upcoming', label: 'Upcoming', tone: 'slate' };
 
@@ -675,20 +798,21 @@ function matchBillsForMonth(yyyy_mm) {
                 statusInfo = { status: parentRes.status, label: parentRes.label, tone: parentRes.tone };
             }
         } else {
-            // Mode A: split_allocation
             if (parentRes && parentRes.matchedTxn && parentRes.matchedTxn.Split_Group_ID) {
                 const sgId = parentRes.matchedTxn.Split_Group_ID;
-                matchedTxn = windowTxns.find(t =>
+                const sgHit = windowTxns.find(t =>
                     !claimedTxnIds.has(t.Txn_ID) &&
                     t.Split_Group_ID === sgId &&
                     (t.billId === child.id || (child.categoryId && t.Category_ID === child.categoryId))
                 ) || null;
+                if (sgHit) matchedTxns = [sgHit];
             }
-            if (!matchedTxn) {
-                matchedTxn = findBestMatch(child, dueYmd);
+            if (matchedTxns.length === 0) {
+                matchedTxns = findMatchesForBill(child, dueYmd, Boolean(child.allowMultiplePayments), true);
             }
-            if (matchedTxn) {
-                claimedTxnIds.add(matchedTxn.Txn_ID);
+            matchedTxn = matchedTxns[0] || null;
+            if (matchedTxns.length > 0) {
+                matchedTxns.forEach(t => claimedTxnIds.add(t.Txn_ID));
                 statusInfo = { status: 'paid', label: 'Split Applied ✓', tone: 'emerald' };
             } else if (parentRes && parentRes.matchedTxn && !parentRes.matchedTxn.Split_Group_ID) {
                 statusInfo = { status: 'needs_split', label: 'Awaiting Split ✂', tone: 'amber' };
@@ -697,15 +821,20 @@ function matchBillsForMonth(yyyy_mm) {
             }
         }
 
+        const actualAmt = matchedTxns.length > 0
+            ? Number(matchedTxns.reduce((s, t) => s + (Number(t.Amount) || 0), 0).toFixed(2))
+            : null;
+
         const childRes = {
             bill: child,
+            isPaused: false,
             dueDay,
             dueYmd,
             matchedTxn,
-            matchedTxns: matchedTxn ? [matchedTxn] : [],
+            matchedTxns,
             mode,
             expectedAmt: mode === 'included_perk' ? 0 : allocAmt,
-            actualAmt: matchedTxn ? (Number(matchedTxn.Amount) || 0) : null,
+            actualAmt,
             standaloneVal,
             amountVariance: 0,
             settledViaDifferentAccount: false,
@@ -725,7 +854,40 @@ function matchBillsForMonth(yyyy_mm) {
         }
     });
 
-    const sortedResults = Array.from(resultsMap.values()).sort((a, b) => a.dueDay - b.dueDay || (a.bill.name || '').localeCompare(b.bill.name || ''));
+    // Match Paused Bundled Child Bills (historical / stamped only)
+    pausedBundledBills.forEach(child => {
+        const parentId = child.paymentRail ? child.paymentRail.parentBillId : null;
+        const parentRes = parentId ? resultsMap.get(parentId) : null;
+        const dueDay = Number(child.schedule && child.schedule.dueDay) || (parentRes ? parentRes.dueDay : 1);
+        const dueYmd = getClampedDueDate(yyyy_mm, dueDay);
+        const withinPausedWindow = child.pausedMonth ? (yyyy_mm <= child.pausedMonth) : (yyyy_mm < currentCalMo);
+        const matchedTxns = findMatchesForBill(child, dueYmd, Boolean(child.allowMultiplePayments), withinPausedWindow && getBillDueMonths(child).includes(mNum));
+        if (matchedTxns.length === 0) return;
+
+        matchedTxns.forEach(t => claimedTxnIds.add(t.Txn_ID));
+        const actualAmt = Number(matchedTxns.reduce((s, t) => s + (Number(t.Amount) || 0), 0).toFixed(2));
+        const childRes = {
+            bill: child,
+            isPaused: true,
+            dueDay,
+            dueYmd,
+            matchedTxn: matchedTxns[0],
+            matchedTxns,
+            mode: (child.bundleConfig && child.bundleConfig.mode) || 'split_allocation',
+            expectedAmt: 0,
+            actualAmt,
+            standaloneVal: 0,
+            amountVariance: 0,
+            settledViaDifferentAccount: false,
+            status: 'paid',
+            label: 'Paid ✓ (Paused)',
+            tone: 'emerald'
+        };
+        if (parentRes) parentRes.children.push(childRes);
+        else resultsMap.set(child.id, { ...childRes, children: [], needsSplitBlueprint: false, modeAChildren: [] });
+    });
+
+    const sortedResults = Array.from(resultsMap.values()).sort((a, b) => a.dueDay - b.dueDay || ciSortStr(a.bill.name, b.bill.name));
     idx.monthResults.set(yyyy_mm, sortedResults);
 
     // Pre-build O(1) lookup maps for unsplit parent bills & all matched txns in this month
@@ -968,7 +1130,7 @@ function openHeaderLogTransaction() {
     }
 }
 
-function jumpFromBillToLedger(billId, focusMonth = '') {
+function jumpFromBillToLedger(billId, focusMonth = '', filterMode = 'category') {
     const idx = ensureBillEngineIndex();
     const bill = idx.billMap.get(billId) || (db.bills || []).find(b => b && b.id === billId);
     if (!bill) return;
@@ -988,10 +1150,11 @@ function jumpFromBillToLedger(billId, focusMonth = '') {
     if (accEl) accEl.value = '';
     if (monthSelect) monthSelect.value = '';
 
-    // Pre-filter to this bill's Group :: Category (all months visible so bulk edit / Assign to Bill Pay is ready)
+    // 'category' (📋 Bulk): pre-filter to Group :: Category for bulk assignment; 'bill': isolate only this bill's transactions
+    const targetFilterVal = filterMode === 'bill' ? `BILL::${bill.id}` : (bill.categoryId || '');
     if (grpEl) grpEl.value = catMeta.groupId || (bill.goalGroupId || '');
-    if (typeof syncLedgerFilterCategoryOptions === 'function') syncLedgerFilterCategoryOptions();
-    if (catEl) catEl.value = bill.categoryId || '';
+    if (typeof syncLedgerFilterCategoryOptions === 'function') syncLedgerFilterCategoryOptions(targetFilterVal);
+    if (catEl) catEl.value = targetFilterVal;
 
     ledgerState.highlightMonth = targetMo;
     ledgerState.taxCoveredOnly = false;
@@ -1099,37 +1262,31 @@ function renderBillPayView(force = false) {
         return getBillImpact(r.bill) === billPayState.scope;
     });
 
-    // Collect active non-bundled periodic bills NOT due in currMo so they remain visible inline inside their expected tier
+    // Collect non-bundled active off-cycle periodic bills AND paused bills that have activity in currYearStr
     const dueBillIds = new Set();
     allMonthMatches.forEach(r => {
         if (r && r.bill) dueBillIds.add(r.bill.id);
         (r.children || []).forEach(c => { if (c && c.bill) dueBillIds.add(c.bill.id); });
     });
 
-    const offCycleRows = (db.bills || [])
-        .filter(b => {
-            if (!b || b.isActive === false) return false;
-            if (dueBillIds.has(b.id)) return false;
-            if (b.paymentRail && b.paymentRail.type === 'bundled') return false;
-            if (billPayState.scope !== 'all' && getBillImpact(b) !== billPayState.scope) return false;
-            return true;
-        })
-        .map(b => {
-            const ys = getBillYearStatus(b, currMo);
-            const dueDay = Number(b.schedule && b.schedule.dueDay) || 1;
-            const configExpectedAmt = Number(b.amount && b.amount.expected) || 0;
-            let statusInfo;
-            if (ys.futureMonths.length === 0 && ys.paidMonths.length > 0 && ys.unpaidPastMonths.length === 0) {
-                statusInfo = { status: 'off_cycle_paid', label: `Paid for ${currYearStr} ✓`, tone: 'emerald' };
-            } else if (ys.unpaidPastMonths.length > 0) {
-                statusInfo = { status: 'off_cycle_missed', label: `Missed ${ys.unpaidPastLabels.join('/')} ⚠`, tone: 'amber' };
-            } else if (ys.paidMonths.length > 0 && ys.futureMonths.length > 0) {
-                statusInfo = { status: 'off_cycle_on_track', label: `Nothing Due · Next ${ys.nextDueLabel}`, tone: 'sky' };
-            } else {
-                statusInfo = { status: 'off_cycle', label: ys.nextDueLabel ? `Nothing Due · Next ${ys.nextDueLabel}` : 'Nothing Due', tone: 'slate' };
-            }
-            return {
+    const offCycleRows = [];
+    let pausedCurrentCount = 0;
+    (db.bills || []).forEach(b => {
+        if (!b || dueBillIds.has(b.id)) return;
+        if (b.paymentRail && b.paymentRail.type === 'bundled') return;
+        if (billPayState.scope !== 'all' && getBillImpact(b) !== billPayState.scope) return;
+
+        const isPaused = b.isActive === false;
+        const dueDay = Number(b.schedule && b.schedule.dueDay) || 1;
+        const configExpectedAmt = Number(b.amount && b.amount.expected) || 0;
+
+        if (isPaused) {
+            const act = getBillYearActivitySummary(b, currYearStr);
+            if (!act.hasActivity) return; // Drops off automatically once calendar year has zero payments
+            pausedCurrentCount++;
+            offCycleRows.push({
                 isOffCycle: true,
+                isPaused: true,
                 bill: b,
                 dueDay,
                 dueYmd: '',
@@ -1142,21 +1299,65 @@ function renderBillPayView(force = false) {
                 settledViaDifferentAccount: false,
                 actualAccountName: '',
                 expectedAccountName: '',
-                yearStatus: ys,
-                ...statusInfo,
+                yearStatus: {
+                    dueMonths: getBillDueMonths(b),
+                    lastPaidLabel: act.lastPaidLabel,
+                    lastPaidAmt: act.lastPaidAmt,
+                    nextDueLabel: '',
+                    cadenceShort: ''
+                },
+                status: 'paused_inactive',
+                label: 'Paused · Ended',
+                tone: 'slate',
                 children: [],
                 needsSplitBlueprint: false,
                 modeAChildren: []
-            };
-        });
+            });
+            return;
+        }
 
-    // Compute 3 Summary Pills (strictly due-this-month bills so off-cycle rows never distort monthly cash totals)
+        const ys = getBillYearStatus(b, currMo);
+        let statusInfo;
+        if (ys.futureMonths.length === 0 && ys.paidMonths.length > 0 && ys.unpaidPastMonths.length === 0) {
+            statusInfo = { status: 'off_cycle_paid', label: `Paid for ${currYearStr} ✓`, tone: 'emerald' };
+        } else if (ys.unpaidPastMonths.length > 0) {
+            statusInfo = { status: 'off_cycle_missed', label: `Missed ${ys.unpaidPastLabels.join('/')} ⚠`, tone: 'amber' };
+        } else if (ys.paidMonths.length > 0 && ys.futureMonths.length > 0) {
+            statusInfo = { status: 'off_cycle_on_track', label: `Nothing Due · Next ${ys.nextDueLabel}`, tone: 'sky' };
+        } else {
+            statusInfo = { status: 'off_cycle', label: ys.nextDueLabel ? `Nothing Due · Next ${ys.nextDueLabel}` : 'Nothing Due', tone: 'slate' };
+        }
+        offCycleRows.push({
+            isOffCycle: true,
+            isPaused: false,
+            bill: b,
+            dueDay,
+            dueYmd: '',
+            matchedTxn: null,
+            matchedTxns: [],
+            expectedAmt: 0,
+            configExpectedAmt,
+            actualAmt: null,
+            amountVariance: 0,
+            settledViaDifferentAccount: false,
+            actualAccountName: '',
+            expectedAccountName: '',
+            yearStatus: ys,
+            ...statusInfo,
+            children: [],
+            needsSplitBlueprint: false,
+            modeAChildren: []
+        });
+    });
+
+    // Compute 3 Summary Pills (strictly active due-this-month bills so off-cycle & paused rows never distort monthly totals)
     let bankCashRemaining = 0;
     let cardRecurringFloor = 0;
     let settledCount = 0;
     let totalCount = 0;
 
     filteredMatches.forEach(r => {
+        if (r.isPaused || (r.bill && r.bill.isActive === false)) return;
         const acc = r.bill.paymentRail && r.bill.paymentRail.accountId
             ? idx.accountMap.get(r.bill.paymentRail.accountId)
             : null;
@@ -1171,7 +1372,11 @@ function renderBillPayView(force = false) {
             bankCashRemaining += r.expectedAmt;
         }
     });
-    const offCycleSuffix = offCycleRows.length > 0 ? ` · ${offCycleRows.length} off-cycle` : '';
+    const activeOffCycleCount = offCycleRows.length - pausedCurrentCount;
+    const metaParts = [];
+    if (activeOffCycleCount > 0) metaParts.push(`${activeOffCycleCount} off-cycle`);
+    if (pausedCurrentCount > 0) metaParts.push(`${pausedCurrentCount} paused`);
+    const offCycleSuffix = metaParts.length > 0 ? ` · ${metaParts.join(' · ')}` : '';
 
     const scopePillHtml = showScopeFilter ? `
       <div class="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-100 shadow-sm">
@@ -1286,7 +1491,7 @@ function renderBillPayCurrentLens(matches, offCycleRows = [], currMo = appState.
             const safeBillId = escapeHtmlAttr(r.bill.id);
             extras.push(`<button type="button" onclick="applyBillSplitBlueprint('${safeTxnId}', '${safeBillId}')" class="px-2 py-0.5 rounded bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-bold shadow-sm transition">✂ Apply Split Blueprint</button>`);
         }
-        if (r.matchedTxns && r.matchedTxns.length > 0 && r.bill.allowMultiplePayments) {
+        if (r.matchedTxns && r.matchedTxns.length > 0 && (r.bill.allowMultiplePayments || r.matchedTxns.length > 1)) {
             const pmtSummaryTitle = r.matchedTxns.map(t => `${t.Date || t.Month}: ${t.Merchant || ''} (${fmtCurrency(t.Amount)})`).join(' | ');
             if (r.status === 'partial') {
                 const remAmt = Math.max(0, r.expectedAmt - (r.actualAmt || 0));
@@ -1307,29 +1512,37 @@ function renderBillPayCurrentLens(matches, offCycleRows = [], currMo = appState.
             const ys = r.yearStatus || {};
             const cadRaw = ((r.bill.schedule && r.bill.schedule.cadence) || 'annual').replace('_', '-');
             const dueMonthsTxt = (ys.dueMonths || []).map(m => BILL_MONTH_SHORT[m - 1]).join('/');
-            const dueColLabel = (ys.dueMonths && ys.dueMonths.length <= 2)
-                ? `${dueMonthsTxt} · D${r.dueDay}`
-                : `Day ${r.dueDay}`;
+            const dueColLabel = r.isPaused
+                ? `Day ${r.dueDay}`
+                : ((ys.dueMonths && ys.dueMonths.length <= 2) ? `${dueMonthsTxt} · D${r.dueDay}` : `Day ${r.dueDay}`);
             const paidInfoNote = ys.lastPaidLabel
                 ? `<span class="inline-block px-1.5 py-0.5 rounded bg-emerald-50/70 text-emerald-800 border border-emerald-200/80 text-[10px] font-semibold">Last paid ${escapeHtmlAttr(ys.lastPaidLabel)}${ys.lastPaidAmt !== null && ys.lastPaidAmt !== undefined ? ` (${fmtCurrency(ys.lastPaidAmt)})` : ''}</span>`
                 : '';
-            const statusTip = ys.nextDueLabel ? `Off-cycle this month · Next scheduled: ${ys.nextDueLabel}` : 'Off-cycle this month';
+            const statusTip = r.isPaused
+                ? 'Paused bill retained for this calendar year because it has prior-month activity; $0 future obligation.'
+                : (ys.nextDueLabel ? `Off-cycle this month · Next scheduled: ${ys.nextDueLabel}` : 'Off-cycle this month');
+            const tagBadge = r.isPaused
+                ? `<span class="px-1.5 py-0.2 rounded bg-slate-200 text-slate-600 text-[9px] font-bold uppercase">Paused</span>`
+                : `<span class="px-1.5 py-0.2 rounded bg-slate-200/70 text-slate-600 text-[9px] font-bold capitalize">${escapeHtmlAttr(cadRaw)}</span>`;
+            const expSub = (!r.isPaused && r.configExpectedAmt > 0)
+                ? `<div class="text-[9px] text-slate-400">(${fmtCurrency(r.configExpectedAmt)}${escapeHtmlAttr(ys.cadenceShort || '')})</div>`
+                : '';
             return `
-              <tr class="bg-slate-50/45 hover:bg-slate-100/70">
-                <td class="py-2.5 pl-4 pr-2 font-mono-num text-[11px] font-semibold text-slate-400 whitespace-nowrap" title="Scheduled months: ${escapeHtmlAttr(dueMonthsTxt)}">${escapeHtmlAttr(dueColLabel)}</td>
+              <tr class="bg-slate-50/45 hover:bg-slate-100/70 ${r.isPaused ? 'opacity-75' : ''}">
+                <td class="py-2.5 pl-4 pr-2 font-mono-num text-[11px] font-semibold text-slate-400 whitespace-nowrap" title="${r.isPaused ? 'Paused bill' : 'Scheduled months: ' + escapeHtmlAttr(dueMonthsTxt)}">${escapeHtmlAttr(dueColLabel)}</td>
                 <td class="py-2.5 px-2">
                   <div class="flex items-center gap-1.5 flex-wrap">
                     <span class="font-semibold text-slate-600">${escapeHtmlAttr(r.bill.name)}</span>
-                    <span class="px-1.5 py-0.2 rounded bg-slate-200/70 text-slate-600 text-[9px] font-bold capitalize">${escapeHtmlAttr(cadRaw)}</span>
+                    ${tagBadge}
                     ${impTag}
                   </div>
                   ${paidInfoNote ? `<div class="mt-1">${paidInfoNote}</div>` : ''}
                 </td>
                 <td class="py-2.5 px-2"><span class="px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-500 text-[10px] font-medium">${escapeHtmlAttr(catMeta.catName)}</span></td>
                 <td class="py-2.5 px-2 opacity-75">${methodBadge}</td>
-                <td class="py-2.5 px-2 text-right font-mono-num text-slate-400 whitespace-nowrap" title="Nothing due this month; configured amount is ${fmtCurrency(r.configExpectedAmt)}${escapeHtmlAttr(ys.cadenceShort || '')}">
+                <td class="py-2.5 px-2 text-right font-mono-num text-slate-400 whitespace-nowrap" title="${r.isPaused ? 'Paused — $0.00 expected forward' : `Nothing due this month; configured amount is ${fmtCurrency(r.configExpectedAmt)}${escapeHtmlAttr(ys.cadenceShort || '')}`}">
                   <div>$0.00</div>
-                  ${r.configExpectedAmt > 0 ? `<div class="text-[9px] text-slate-400">(${fmtCurrency(r.configExpectedAmt)}${escapeHtmlAttr(ys.cadenceShort || '')})</div>` : ''}
+                  ${expSub}
                 </td>
                 <td class="py-2.5 px-2 text-right font-mono-num text-slate-300">—</td>
                 <td class="py-2.5 px-2 text-center" title="${escapeHtmlAttr(statusTip)}">${getStatusPillHtml(r.tone, r.label)}</td>
@@ -1346,7 +1559,7 @@ function renderBillPayCurrentLens(matches, offCycleRows = [], currMo = appState.
           <tr class="hover:bg-slate-50/80">
             <td class="py-2.5 pl-4 pr-2 font-mono-num font-bold text-slate-500 whitespace-nowrap">Day ${r.dueDay}</td>
             <td class="py-2.5 px-2">
-              <div class="font-bold text-slate-900">${escapeHtmlAttr(r.bill.name)}${impTag}</div>
+              <div class="font-bold ${r.isPaused ? 'text-slate-600' : 'text-slate-900'}">${escapeHtmlAttr(r.bill.name)}${r.isPaused ? ' <span class="ml-1 px-1.5 py-0.2 rounded bg-slate-200 text-slate-600 text-[9px] font-bold uppercase">Paused</span>' : ''}${impTag}</div>
               ${extras.length ? `<div class="flex flex-wrap items-center gap-1.5 mt-1">${extras.join('')}</div>` : ''}
             </td>
             <td class="py-2.5 px-2"><span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-semibold">${escapeHtmlAttr(catMeta.catName)}</span></td>
@@ -1402,15 +1615,15 @@ function renderBillPayCurrentLens(matches, offCycleRows = [], currMo = appState.
             .sort((a, b) => (a.acc.Name || '').localeCompare(b.acc.Name || ''))
             .map(({ acc, rows }) => {
                 const sortedAccRows = [...rows].sort((a, b) => {
-                    const aOff = a.isOffCycle ? 1 : 0;
-                    const bOff = b.isOffCycle ? 1 : 0;
-                    if (aOff !== bOff) return aOff - bOff;
+                    const aRank = a.isPaused ? 2 : (a.isOffCycle ? 1 : 0);
+                    const bRank = b.isPaused ? 2 : (b.isOffCycle ? 1 : 0);
+                    if (aRank !== bRank) return aRank - bRank;
                     return (a.dueDay - b.dueDay) || ciSortStr(a.bill.name, b.bill.name);
                 });
                 const subTotal = isCardTier
-                    ? sortedAccRows.reduce((s, r) => s + (r.isOffCycle ? 0 : r.expectedAmt), 0)
+                    ? sortedAccRows.reduce((s, r) => s + ((r.isOffCycle || r.isPaused) ? 0 : r.expectedAmt), 0)
                     : sortedAccRows.reduce((s, r) => {
-                        if (r.isOffCycle || r.status === 'paid') return s;
+                        if (r.isOffCycle || r.isPaused || r.status === 'paid') return s;
                         if (r.status === 'partial') return s + Math.max(0, r.expectedAmt - (r.actualAmt || 0));
                         return s + r.expectedAmt;
                     }, 0);
@@ -1472,13 +1685,16 @@ function renderBillPayScheduleLens(currMo) {
     const showAll12 = Boolean(billPayState.showAll12Months);
 
     const activeBills = (db.bills || []).filter(b => {
-        if (!b || b.isActive === false) return false;
+        if (!b) return false;
         if (billPayState.scope !== 'all' && getBillImpact(b) !== billPayState.scope) return false;
+        if (b.isActive === false) {
+            return getBillYearActivitySummary(b, yearStr).hasActivity;
+        }
         return true;
     });
 
     if (activeBills.length === 0) {
-        return `<div class="bg-white rounded-xl border border-slate-200 p-6 text-center text-xs text-slate-400 italic">No active recurring bills in this scope.</div>`;
+        return `<div class="bg-white rounded-xl border border-slate-200 p-6 text-center text-xs text-slate-400 italic">No recurring bills with activity in ${yearStr} for this scope.</div>`;
     }
 
     const monthShort = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -1525,8 +1741,9 @@ function renderBillPayScheduleLens(currMo) {
     const tiers = { bank: [], ccard: [], wallet: [] };
 
     activeBills.forEach(b => {
+        const isPaused = b.isActive === false;
         const isPerk = Boolean(b.paymentRail && b.paymentRail.type === 'bundled' && b.bundleConfig && b.bundleConfig.mode === 'included_perk');
-        const expectedAmt = isPerk ? 0 : (Number(b.amount && b.amount.expected) || 0);
+        const expectedAmt = (isPerk || isPaused) ? 0 : (Number(b.amount && b.amount.expected) || 0);
         const { tierKey, accName } = getEffectiveTierForBill(b);
         const catMeta = getBillCategoryMeta(b);
         const billIdx = idx.billIdxMap.has(b.id) ? idx.billIdxMap.get(b.id) : -1;
@@ -1538,7 +1755,7 @@ function renderBillPayScheduleLens(currMo) {
 
         // Option A: Thru Year-End = unpaid remainder of This Month + scheduled Future Months (M+1 .. Dec)
         let thruYearEnd = 0;
-        if (!isPerk) {
+        if (!isPerk && !isPaused) {
             if (isBillDueInMonth(b, currMo)) {
                 if (!currRes || (currRes.status !== 'paid' && currRes.status !== 'covered_bundle')) {
                     if (currRes && currRes.status === 'partial') {
@@ -1561,6 +1778,20 @@ function renderBillPayScheduleLens(currMo) {
         const cells12 = [];
         if (showAll12) {
             monthsOfYear.forEach(ym => {
+                if (isPaused) {
+                    if (ym <= currMo) {
+                        const mMap = yearMonthMaps.get(ym);
+                        const res = mMap ? mMap.get(b.id) : null;
+                        if (res && res.actualAmt !== null && res.actualAmt !== undefined) {
+                            cells12.push({ ym, kind: 'actual', val: res.actualAmt });
+                        } else {
+                            cells12.push({ ym, kind: 'not_due', val: 0 });
+                        }
+                    } else {
+                        cells12.push({ ym, kind: 'not_due', val: 0 });
+                    }
+                    return;
+                }
                 const due = isBillDueInMonth(b, ym);
                 if (!due) {
                     cells12.push({ ym, kind: 'not_due', val: 0 });
@@ -1581,7 +1812,7 @@ function renderBillPayScheduleLens(currMo) {
         }
 
         const isPeriodic = ((b.schedule && b.schedule.cadence) || 'monthly') !== 'monthly';
-        const yearStatus = (isPeriodic || thruYearEnd === 0) ? getBillYearStatus(b, currMo) : null;
+        const yearStatus = isPaused ? getBillYearActivitySummary(b, yearStr) : ((isPeriodic || thruYearEnd === 0) ? getBillYearStatus(b, currMo) : null);
 
         tiers[tierKey].push({
             bill: b,
@@ -1589,11 +1820,12 @@ function renderBillPayScheduleLens(currMo) {
             accName,
             catMeta,
             isPerk,
+            isPaused,
             isPeriodic,
             yearStatus,
             expectedAmt,
-            prevDue: isBillDueInMonth(b, prevMo),
-            currDue: isBillDueInMonth(b, currMo),
+            prevDue: !isPaused && isBillDueInMonth(b, prevMo),
+            currDue: !isPaused && isBillDueInMonth(b, currMo),
             lastMoActual,
             thisMoActual,
             currStatus: currRes ? currRes.status : 'not_due',
@@ -1602,10 +1834,13 @@ function renderBillPayScheduleLens(currMo) {
         });
     });
 
-    const sortRows = (arr) => arr.sort((a, b) =>
-        ((a.bill.schedule && a.bill.schedule.dueDay) || 1) - ((b.bill.schedule && b.bill.schedule.dueDay) || 1) ||
-        ciSortStr(a.bill.name, b.bill.name)
-    );
+    const sortRows = (arr) => arr.sort((a, b) => {
+        const aP = a.isPaused ? 1 : 0;
+        const bP = b.isPaused ? 1 : 0;
+        if (aP !== bP) return aP - bP;
+        return ((a.bill.schedule && a.bill.schedule.dueDay) || 1) - ((b.bill.schedule && b.bill.schedule.dueDay) || 1) ||
+            ciSortStr(a.bill.name, b.bill.name);
+    });
     sortRows(tiers.bank);
     sortRows(tiers.ccard);
     sortRows(tiers.wallet);
@@ -1644,19 +1879,23 @@ function renderBillPayScheduleLens(currMo) {
             const dueDay = (r.bill.schedule && r.bill.schedule.dueDay) || 1;
             const catPath = r.catMeta.grpName ? `${r.catMeta.grpName} :: ${r.catMeta.catName}` : r.catMeta.catName;
             const badges = [];
+            if (r.isPaused) badges.push(`<span class="px-1.5 py-0.2 rounded bg-slate-200 text-slate-600 text-[9px] font-bold uppercase">Paused</span>`);
             if (r.bill.allowMultiplePayments) badges.push(`<span class="px-1 py-0.2 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[9px] font-bold">Multi</span>`);
             if (r.bill.paymentRail && r.bill.paymentRail.type === 'bundled') badges.push(`<span class="px-1 py-0.2 rounded bg-slate-100 text-slate-600 border border-slate-200 text-[9px] font-bold">${r.isPerk ? 'Perk' : 'Split'}</span>`);
 
+            const rowStickyBg = r.isPaused ? 'bg-slate-50' : 'bg-white';
             const nameCell = `
-              <td class="py-2.5 pl-4 pr-2 ${showAll12 ? 'bg-white whitespace-nowrap' : ''}">
-                <div class="font-bold text-slate-900 flex items-center gap-1.5 flex-wrap">
+              <td class="py-2.5 pl-4 pr-2 ${showAll12 ? rowStickyBg + ' whitespace-nowrap' : ''}">
+                <div class="font-bold ${r.isPaused ? 'text-slate-500' : 'text-slate-900'} flex items-center gap-1.5 flex-wrap">
                   <span>${escapeHtmlAttr(r.bill.name)}</span>
                   ${badges.join('')}
                 </div>
                 <div class="text-[10px] text-slate-400">Day ${dueDay} · <span class="capitalize">${cad}</span> · ${escapeHtmlAttr(r.accName)}</div>
               </td>`;
 
-            const expCell = `<td class="py-2.5 px-2 text-right font-mono-num text-slate-600 whitespace-nowrap">${r.isPerk ? '$0.00' : fmtCurrency(r.expectedAmt)}</td>`;
+            const expCell = r.isPaused
+                ? `<td class="py-2.5 px-2 text-right font-mono-num text-slate-400 whitespace-nowrap" title="Paused bill — $0.00 future expected">$0.00</td>`
+                : `<td class="py-2.5 px-2 text-right font-mono-num text-slate-600 whitespace-nowrap">${r.isPerk ? '$0.00' : fmtCurrency(r.expectedAmt)}</td>`;
 
             let midCells = '';
             if (showAll12) {
@@ -1672,7 +1911,7 @@ function renderBillPayScheduleLens(currMo) {
                     if (c.kind === 'actual' || c.kind === 'partial') {
                         monthColTotals[mIdx] += c.val;
                         const txtCls = c.kind === 'partial' ? 'text-amber-800 font-bold' : 'text-emerald-700 font-bold';
-                        return `<td class="py-2.5 px-1.5 text-right font-mono-num whitespace-nowrap ${colBg}"><button type="button" onclick="jumpFromBillToLedger('${safeBid}', '${c.ym}')" class="hover:underline ${txtCls}" title="Actual paid in ${c.ym} — click to open in Ledger">${fmtCurrency(c.val)}</button></td>`;
+                        return `<td class="py-2.5 px-1.5 text-right font-mono-num whitespace-nowrap ${colBg}"><button type="button" onclick="jumpFromBillToLedger('${safeBid}', '${c.ym}', 'bill')" class="hover:underline ${txtCls}" title="Actual paid in ${c.ym} — click to inspect this bill in Ledger">${fmtCurrency(c.val)}</button></td>`;
                     }
                     if (c.kind === 'projected') {
                         monthColTotals[mIdx] += c.val;
@@ -1684,16 +1923,18 @@ function renderBillPayScheduleLens(currMo) {
                 }).join('');
             } else {
                 const lastMoCell = r.lastMoActual !== null
-                    ? `<td class="py-2.5 px-2 text-right font-mono-num whitespace-nowrap"><button type="button" onclick="jumpFromBillToLedger('${safeBid}', '${prevMo}')" class="font-semibold text-slate-700 hover:text-indigo-700 hover:underline" title="Actual in ${prevMo} — click to view in Ledger">${fmtCurrency(r.lastMoActual)}</button></td>`
-                    : `<td class="py-2.5 px-2 text-right font-mono-num ${r.prevDue ? 'text-slate-500' : 'text-slate-400'}" title="${r.prevDue ? `No payment matched in ${prevMo}` : `Nothing scheduled in ${prevMo}`}">$0.00</td>`;
+                    ? `<td class="py-2.5 px-2 text-right font-mono-num whitespace-nowrap"><button type="button" onclick="jumpFromBillToLedger('${safeBid}', '${prevMo}', 'bill')" class="font-semibold text-slate-700 hover:text-indigo-700 hover:underline" title="Actual in ${prevMo} — click to inspect this bill in Ledger">${fmtCurrency(r.lastMoActual)}</button></td>`
+                    : `<td class="py-2.5 px-2 text-right font-mono-num ${r.prevDue ? 'text-slate-500' : 'text-slate-400'}" title="${r.isPaused ? 'Paused' : (r.prevDue ? `No payment matched in ${prevMo}` : `Nothing scheduled in ${prevMo}`)}">$0.00</td>`;
 
                 let thisMoCell;
-                if (!r.currDue && r.thisMoActual === null) {
-                    thisMoCell = `<td class="py-2.5 px-2 text-right text-[11px] font-medium text-slate-400 bg-indigo-50/40 whitespace-nowrap" title="Off-cycle — nothing scheduled in ${currMo}">Nothing Due</td>`;
-                } else if (r.thisMoActual !== null) {
+                if (r.thisMoActual !== null) {
                     const cls = r.currStatus === 'partial' ? 'text-amber-800' : 'text-emerald-700';
                     const mark = r.currStatus === 'partial' ? ' ◐' : ' ✓';
-                    thisMoCell = `<td class="py-2.5 px-2 text-right font-mono-num whitespace-nowrap bg-indigo-50/40"><button type="button" onclick="jumpFromBillToLedger('${safeBid}', '${currMo}')" class="font-bold ${cls} hover:underline" title="Actual in ${currMo} — click to view in Ledger">${fmtCurrency(r.thisMoActual)}${mark}</button></td>`;
+                    thisMoCell = `<td class="py-2.5 px-2 text-right font-mono-num whitespace-nowrap bg-indigo-50/40"><button type="button" onclick="jumpFromBillToLedger('${safeBid}', '${currMo}', 'bill')" class="font-bold ${cls} hover:underline" title="Actual in ${currMo} — click to inspect this bill in Ledger">${fmtCurrency(r.thisMoActual)}${mark}</button></td>`;
+                } else if (r.isPaused) {
+                    thisMoCell = `<td class="py-2.5 px-2 text-right text-[11px] font-medium text-slate-400 bg-indigo-50/40 whitespace-nowrap" title="Paused bill — $0 due">Paused</td>`;
+                } else if (!r.currDue) {
+                    thisMoCell = `<td class="py-2.5 px-2 text-right text-[11px] font-medium text-slate-400 bg-indigo-50/40 whitespace-nowrap" title="Off-cycle — nothing scheduled in ${currMo}">Nothing Due</td>`;
                 } else {
                     thisMoCell = `<td class="py-2.5 px-2 text-right font-mono-num text-amber-700/80 bg-indigo-50/40" title="Not paid yet in ${currMo}">Unpaid</td>`;
                 }
@@ -1701,9 +1942,14 @@ function renderBillPayScheduleLens(currMo) {
             }
 
             const ys = r.yearStatus;
-            const missedPast = Boolean(r.isPeriodic && ys && ys.unpaidPastMonths && ys.unpaidPastMonths.length > 0);
+            const missedPast = Boolean(!r.isPaused && r.isPeriodic && ys && ys.unpaidPastMonths && ys.unpaidPastMonths.length > 0);
             let yeCell;
-            if (r.thruYearEnd > 0) {
+            if (r.isPaused) {
+                const pausedTip = (ys && ys.lastPaidLabel)
+                    ? `Paused — retained for ${yearStr} history (last paid ${ys.lastPaidLabel}); $0.00 remaining`
+                    : `Paused — $0.00 remaining in ${yearStr}`;
+                yeCell = `<td class="py-2.5 px-2 text-right whitespace-nowrap"><span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-bold" title="${escapeHtmlAttr(pausedTip)}">Ended (Paused)</span></td>`;
+            } else if (r.thruYearEnd > 0) {
                 const missedSub = missedPast
                     ? `<div class="text-[9px] font-sans font-bold text-amber-700">⚠ Missed ${escapeHtmlAttr(ys.unpaidPastLabels.join('/'))}</div>`
                     : '';
@@ -1721,12 +1967,12 @@ function renderBillPayScheduleLens(currMo) {
             const actCell = `
               <td class="py-2.5 pl-2 pr-4 text-right whitespace-nowrap">
                 <div class="inline-flex items-center gap-1.5">
-                  <button type="button" onclick="jumpFromBillToLedger('${safeBid}', '${currMo}')" class="px-2 py-0.5 rounded bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-[10px] font-bold transition" title="Open Ledger filtered to ${escapeHtmlAttr(catPath)}">📋 Bulk</button>
+                  <button type="button" onclick="jumpFromBillToLedger('${safeBid}', '${currMo}', 'category')" class="px-2 py-0.5 rounded bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-[10px] font-bold transition" title="Open Ledger filtered to ${escapeHtmlAttr(catPath)}">📋 Bulk</button>
                   <button type="button" onclick="openBillModal(${r.billIdx})" class="text-indigo-600 hover:text-indigo-800 font-bold text-xs px-1" title="Edit Bill">✎</button>
                 </div>
               </td>`;
 
-            return `<tr class="hover:bg-slate-50/80">${nameCell}${expCell}${midCells}${yeCell}${actCell}</tr>`;
+            return `<tr class="${r.isPaused ? 'bg-slate-50/50 opacity-75 hover:bg-slate-100/70' : 'hover:bg-slate-50/80'}">${nameCell}${expCell}${midCells}${yeCell}${actCell}</tr>`;
         }).join('');
 
         const headMidCols = showAll12
@@ -1929,10 +2175,14 @@ function renderBillsDatabase() {
     }
 
     const sorted = bills.map((b, origIdx) => ({ b, origIdx }))
-        .sort((x, y) => ((x.b.schedule && x.b.schedule.dueDay) || 1) - ((y.b.schedule && y.b.schedule.dueDay) || 1) || (x.b.name || '').localeCompare(y.b.name || ''));
+        .sort((x, y) => ciSortStr(x.b.name || x.b.id, y.b.name || y.b.id));
 
     tbody.innerHTML = sorted.map(({ b, origIdx }) => {
         const catMeta = getBillCategoryMeta(b);
+        const linked = getBillLinkedTxnCounts(b);
+        const orphanPill = linked.total === 0
+            ? ' <span class="ml-1 px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[9px] font-bold no-underline" title="No ledger transactions currently link or match this bill">0 txns</span>'
+            : '';
         let railLabel = 'Unassigned';
         if (b.paymentRail && b.paymentRail.type === 'bundled') {
             const pBill = bills.find(x => x.id === b.paymentRail.parentBillId);
@@ -1944,11 +2194,11 @@ function renderBillsDatabase() {
         }
         const cad = (b.schedule && b.schedule.cadence) || 'monthly';
         const cadLabel = cad.replace('_', '-');
-        const activeCls = b.isActive === false ? 'opacity-50 line-through' : '';
+        const activeCls = b.isActive === false ? 'opacity-60' : '';
 
         return `
           <tr class="hover:bg-slate-50 ${activeCls}">
-            <td class="py-2.5 pl-3 font-semibold text-slate-800">${escapeHtmlAttr(b.name)}${b.allowMultiplePayments ? ' <span class="ml-1 px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[9px] font-bold no-underline">Multi-Pmt</span>' : ''}${b.isActive === false ? ' <span class="ml-1 text-[9px] font-bold text-slate-500 no-underline">(Paused)</span>' : ''}</td>
+            <td class="py-2.5 pl-3 font-semibold text-slate-800">${escapeHtmlAttr(b.name)}${b.allowMultiplePayments ? ' <span class="ml-1 px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[9px] font-bold no-underline">Multi-Pmt</span>' : ''}${orphanPill}${b.isActive === false ? ' <span class="ml-1 text-[9px] font-bold text-slate-500 no-underline">(Paused)</span>' : ''}</td>
             <td class="py-2.5 text-slate-600">${escapeHtmlAttr(railLabel)}</td>
             <td class="py-2.5 text-slate-600">${escapeHtmlAttr(catMeta.catName)}</td>
             <td class="py-2.5 font-mono-num text-slate-600">Day ${(b.schedule && b.schedule.dueDay) || 1} · <span class="capitalize">${cadLabel}</span></td>
@@ -2253,6 +2503,28 @@ function openBillModal(idx = -1, prefill = null) {
     populateBillMergeTargetDropdown();
     const b = existing || prefill || {};
     applyBillFormValues(b);
+
+    const linkedMetaEl = document.getElementById('billLinkedTxnMeta');
+    if (linkedMetaEl) {
+        if (existing) {
+            const counts = getBillLinkedTxnCounts(existing);
+            const safeBid = escapeHtmlAttr(existing.id);
+            if (counts.total === 0) {
+                linkedMetaEl.className = 'px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-[11px] flex items-center justify-between gap-2 flex-wrap';
+                linkedMetaEl.innerHTML = `<span>⚠ <strong>0 linked ledger transactions</strong> currently match this bill. You can delete it below or assign rows from the Ledger.</span>`;
+            } else {
+                const detailParts = [];
+                if (counts.explicit > 0) detailParts.push(`${counts.explicit} stamped`);
+                if (counts.heuristic > 0) detailParts.push(`${counts.heuristic} auto-matched`);
+                linkedMetaEl.className = 'px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-slate-600 text-[11px] flex items-center justify-between gap-2 flex-wrap';
+                linkedMetaEl.innerHTML = `<span>Linked ledger activity: <strong class="text-slate-800">${counts.total} transaction${counts.total === 1 ? '' : 's'}</strong> (${detailParts.join(', ')})</span><button type="button" onclick="closeBillModal(); jumpFromBillToLedger('${safeBid}', '', 'bill')" class="text-sky-700 hover:text-sky-900 font-bold underline">View in Ledger &rarr;</button>`;
+            }
+            linkedMetaEl.classList.remove('hidden');
+        } else {
+            linkedMetaEl.classList.add('hidden');
+            linkedMetaEl.innerHTML = '';
+        }
+    }
 }
 
 function closeBillModal() {
@@ -2309,10 +2581,17 @@ function saveBill() {
     }
 
     if (!Array.isArray(db.bills)) db.bills = [];
+    const existingBillObj = (editingBillIdx >= 0 && db.bills[editingBillIdx]) ? db.bills[editingBillIdx] : null;
+    const pausedMonth = isActive
+        ? null
+        : ((existingBillObj && existingBillObj.isActive === false && existingBillObj.pausedMonth)
+            ? existingBillObj.pausedMonth
+            : (appState.selectedMonth || getCurrentYearMonth()));
     const payload = {
-        id: (editingBillIdx >= 0 && db.bills[editingBillIdx]) ? db.bills[editingBillIdx].id : ('bill_' + Date.now().toString(36)),
+        id: existingBillObj ? existingBillObj.id : ('bill_' + Date.now().toString(36)),
         name,
         isActive,
+        pausedMonth,
         categoryId,
         merchantMatch,
         paymentRail: {
@@ -2708,7 +2987,9 @@ function analyzeSelectedTxnsForBulkBill(selectedTxns) {
 
     const latestSum = Number(latestTxns.reduce((s, t) => s + Math.abs(Number(t.Amount) || 0), 0).toFixed(2));
     const latestCount = latestTxns.length;
-    const allowMultiple = latestCount >= 2;
+    let maxMonthDrafts = latestCount;
+    byMonth.forEach(arr => { if (arr.length > maxMonthDrafts) maxMonthDrafts = arr.length; });
+    const allowMultiple = latestCount >= 2 || maxMonthDrafts >= 2;
 
     const monthTotals = sortedMonths.map(mo => {
         const arr = byMonth.get(mo) || [];
@@ -3025,6 +3306,11 @@ function applyBulkAssignBill() {
                 t.billPeriod = t.Month || (t.Date ? String(t.Date).slice(0, 7) : appState.selectedMonth);
             }
         });
+
+        // If 2+ transactions in any single month were attached, auto-enable multi-payment for future auto-matching
+        if (ctx.allowMultiple) {
+            targetBill.allowMultiplePayments = true;
+        }
 
         if (addKw && kwText) {
             if (!Array.isArray(targetBill.merchantMatch)) targetBill.merchantMatch = [];
