@@ -15,7 +15,20 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=6.2.7" />
+  <link rel="stylesheet" href="styles.css?v=6.2.8" />
+  <style id="kt-sticky-actions-css">
+    @media (min-width: 768px) {
+      .sticky-actions-cell {
+        position: sticky;
+        right: 0;
+        z-index: 6;
+        box-shadow: -4px 0 6px -4px rgba(15, 23, 42, 0.14);
+      }
+      thead th.sticky-actions-cell {
+        z-index: 16;
+      }
+    }
+  </style>
 </head>
 <body class="min-h-screen flex flex-col">
 
@@ -27,7 +40,7 @@
           <div class="flex items-center gap-2.5 flex-wrap">
             <h1 class="text-xl font-extrabold tracking-tight text-white">KTBudget 5.0</h1>
             <span id="appVersionBadge" class="px-2.5 py-0.5 text-[11px] font-semibold rounded-full bg-indigo-950/90 text-indigo-300 border border-indigo-700/60">
-              Unified Relational Engine • v6.2.7
+              Unified Relational Engine • v6.2.8
             </span>
             <span id="localSandboxBadge" class="hidden px-2.5 py-0.5 text-[11px] font-extrabold rounded-full bg-amber-400 text-slate-950 border border-amber-300 shadow-sm" title="Running locally — browser storage here is separate from GitHub Pages">
               🧪 LOCAL SANDBOX
@@ -625,7 +638,7 @@
                 <th class="py-3 hover:text-slate-700 transition cursor-pointer" onclick="sortLedger('GroupName')">Group <span id="sort-GroupName" class="sort-icon">⇕</span></th>
                 <th class="py-3 hover:text-slate-700 transition cursor-pointer" onclick="sortLedger('TargetName')">Category / Goal <span id="sort-TargetName" class="sort-icon">⇕</span></th>
                 <th class="py-3 text-right hover:text-slate-700 transition cursor-pointer" onclick="sortLedger('Amount')">Amount <span id="sort-Amount" class="sort-icon">⇕</span></th>
-                <th class="py-3 pl-2 pr-4 text-right cursor-default">Actions</th>
+                <th class="py-3 pl-2 pr-4 text-right cursor-default sticky-actions-cell bg-slate-50">Actions</th>
               </tr>
             </thead>
             <tbody id="ledgerTableBody" class="divide-y divide-slate-100 text-xs"></tbody>
@@ -683,7 +696,7 @@
                   <th class="py-3 text-right">Target Amount</th>
                   <th class="py-3 text-center">Start &rarr; End (Effective Dates)</th>
                   <th class="py-3">Funding Account / Notes</th>
-                  <th class="py-3 pl-2 pr-4 text-right">Actions</th>
+                  <th class="py-3 pl-2 pr-4 text-right sticky-actions-cell bg-slate-50">Actions</th>
                 </tr>
               </thead>
               <tbody id="budgetSetupTableBody" class="divide-y divide-slate-100 text-xs"></tbody>
@@ -718,7 +731,7 @@
                   <th class="py-3 text-right">Target Amount</th>
                   <th class="py-3 text-center">Start &rarr; End (Effective Dates)</th>
                   <th class="py-3">Funding Account / Notes</th>
-                  <th class="py-3 pl-2 pr-4 text-right">Actions</th>
+                  <th class="py-3 pl-2 pr-4 text-right sticky-actions-cell bg-emerald-50">Actions</th>
                 </tr>
               </thead>
               <tbody id="goalsSetupTableBody" class="divide-y divide-slate-100 text-xs"></tbody>
@@ -1108,7 +1121,7 @@
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
                 <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">App Version</div>
-                <div id="diagAppVersion" class="text-sm font-extrabold font-mono-num text-slate-900 mt-1">v6.2.7</div>
+                <div id="diagAppVersion" class="text-sm font-extrabold font-mono-num text-slate-900 mt-1">v6.2.8</div>
             </div>
             <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
                 <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Environment</div>
@@ -2160,10 +2173,18 @@
   <!-- Recurring Bill CRUD Modal (v6.2.0) -->
   <div id="billModal" class="fixed inset-0 bg-slate-900/60 hidden items-center justify-center p-4 z-50">
     <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-3.5 text-xs max-h-[92vh] overflow-y-auto overflow-x-hidden">
-      <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
-        <h3 id="billModalTitle" class="text-base font-bold text-slate-900">Add Recurring Bill</h3>
-        <button type="button" onclick="closeBillModal()" class="text-slate-400 hover:text-rose-600 font-bold text-2xl leading-none">&times;</button>
+      <div class="border-b border-slate-100 pb-2.5 space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <h3 id="billModalTitle" class="text-base font-bold text-slate-900">Add Recurring Bill</h3>
+          <button type="button" onclick="closeBillModal()" class="text-slate-400 hover:text-rose-600 font-bold text-2xl leading-none">&times;</button>
+        </div>
+        <div id="billHeaderAvgBar" class="hidden flex items-center justify-between gap-2 flex-wrap bg-teal-50/70 border border-teal-200 rounded-lg px-2.5 py-1.5 text-[11px]">
+          <span id="billHeaderAvgText" class="text-slate-700"></span>
+          <button type="button" onclick="openBillBudgetAssistant()" class="px-2.5 py-1 rounded-full bg-teal-700 hover:bg-teal-800 text-white font-bold text-[10px] transition active:scale-[0.98] shrink-0" title="Create or split out a Budget target using this bill's average monthly spend">+ Budget Entry</button>
+        </div>
       </div>
+
+      <div id="billBudgetAssistPanel" class="hidden bg-indigo-50/70 border border-indigo-200 rounded-xl p-3 space-y-2.5"></div>
 
       <div id="billAttachExistingRow" class="hidden bg-indigo-50/70 border border-indigo-200 rounded-lg p-2.5 space-y-1">
         <label class="text-[10px] text-indigo-900 font-bold uppercase">Action (New Bill vs. Attach Vendor to Existing Bill)</label>
@@ -2321,10 +2342,14 @@
         </div>
         <button type="button" onclick="closeScanBillsModal()" class="text-slate-400 hover:text-rose-600 font-bold text-2xl leading-none">&times;</button>
       </div>
-      <div class="flex items-center justify-between gap-2 text-[11px]">
-        <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+        <div class="flex items-center gap-2 flex-wrap">
           <button type="button" onclick="setAllScannedBillsSelected(true)" class="px-2.5 py-1 border border-slate-300 rounded hover:bg-slate-50 font-semibold text-slate-700">Select All</button>
           <button type="button" onclick="setAllScannedBillsSelected(false)" class="px-2.5 py-1 border border-slate-300 rounded hover:bg-slate-50 font-semibold text-slate-700">Clear</button>
+          <label class="inline-flex items-center gap-1.5 text-slate-600 font-semibold cursor-pointer select-none pl-1" title="Transfers are included so recurring Credit Card AutoPay transfers can be detected">
+            <input id="scanBillsIncludeTransfers" type="checkbox" checked onchange="toggleScanIncludeTransfers(this.checked)" class="accent-indigo-600 cursor-pointer" />
+            <span>Include Transfers (CC Payoffs)</span>
+          </label>
         </div>
         <span id="scanBillsSelectedCount" class="font-mono-num font-bold text-indigo-700">0 selected</span>
       </div>
@@ -2461,7 +2486,7 @@
       <!-- Mode 3: Unlink / Clear -->
       <div id="bulkBillUnlinkPanel" class="hidden space-y-2.5">
         <div id="bulkUnlinkSummary" class="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-900 text-xs leading-relaxed"></div>
-        <p class="text-[11px] text-slate-500">Note: Unlinking removes explicit Bill Pay stamps from the selected rows (15-step Undo supported). Auto-matched rows without an explicit stamp are controlled by each bill's Merchant Match keywords.</p>
+        <p class="text-[11px] text-slate-500">Note: Unlinking removes explicit Bill Pay stamps AND excludes these rows from auto-matching back to the unlinked bill (15-step Undo supported). If a bill ends up with 0 linked transactions, you'll be prompted to remove it.</p>
       </div>
 
       <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
@@ -2620,15 +2645,15 @@
   </div>
 
   <!-- MODULAR SCRIPT ENGINE v6.2.0 (Classic scripts: GitHub Pages + local file:// compatible) -->
-  <script>window.APP_VERSION = '6.2.7'; window.__ktLoadErrors = []; window.__ktModuleStatus = { ok: false, missing: [], expected: 8, loaded: 0 };</script>
-  <script src="js/state-storage.js?v=6.2.7" onerror="window.__ktLoadErrors.push('js/state-storage.js')"></script>
-  <script src="js/ui-core.js?v=6.2.7" onerror="window.__ktLoadErrors.push('js/ui-core.js')"></script>
-  <script src="js/bva-views.js?v=6.2.7" onerror="window.__ktLoadErrors.push('js/bva-views.js')"></script>
-  <script src="js/ledger.js?v=6.2.7" onerror="window.__ktLoadErrors.push('js/ledger.js')"></script>
-  <script src="js/receipt-matcher.js?v=6.2.7" onerror="window.__ktLoadErrors.push('js/receipt-matcher.js')"></script>
-  <script src="js/canvas-structure.js?v=6.2.7" onerror="window.__ktLoadErrors.push('js/canvas-structure.js')"></script>
-  <script src="js/importer.js?v=6.2.7" onerror="window.__ktLoadErrors.push('js/importer.js')"></script>
-  <script src="js/bills.js?v=6.2.7" onerror="window.__ktLoadErrors.push('js/bills.js')"></script>
+  <script>window.APP_VERSION = '6.2.8'; window.__ktLoadErrors = []; window.__ktModuleStatus = { ok: false, missing: [], expected: 8, loaded: 0 };</script>
+  <script src="js/state-storage.js?v=6.2.8" onerror="window.__ktLoadErrors.push('js/state-storage.js')"></script>
+  <script src="js/ui-core.js?v=6.2.8" onerror="window.__ktLoadErrors.push('js/ui-core.js')"></script>
+  <script src="js/bva-views.js?v=6.2.8" onerror="window.__ktLoadErrors.push('js/bva-views.js')"></script>
+  <script src="js/ledger.js?v=6.2.8" onerror="window.__ktLoadErrors.push('js/ledger.js')"></script>
+  <script src="js/receipt-matcher.js?v=6.2.8" onerror="window.__ktLoadErrors.push('js/receipt-matcher.js')"></script>
+  <script src="js/canvas-structure.js?v=6.2.8" onerror="window.__ktLoadErrors.push('js/canvas-structure.js')"></script>
+  <script src="js/importer.js?v=6.2.8" onerror="window.__ktLoadErrors.push('js/importer.js')"></script>
+  <script src="js/bills.js?v=6.2.8" onerror="window.__ktLoadErrors.push('js/bills.js')"></script>
   <script>
     (function verifyKtModules() {
       var checks = [

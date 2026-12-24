@@ -577,7 +577,7 @@ function renderLedger() {
           <td class="py-3">${groupBadge}</td>
           <td class="py-3 text-slate-600 font-medium">${t.TargetName}</td>
           <td class="py-3 text-right font-mono-num font-bold ${amountColor}" title="${Number(t.Tax_Withheld) > 0 ? `Net Deposit: ${fmtCurrency(t.Amount)} | Tax Withheld: ${fmtCurrency(t.Tax_Withheld)} | Gross: ${fmtCurrency((Number(t.Amount) || 0) + Number(t.Tax_Withheld))}` : `Amount: ${fmtCurrency(t.Amount)}`}">${fmtCurrency(t.Amount)}${Number(t.Tax_Withheld) > 0 ? `<span class="block text-[9px] font-semibold text-sky-700 mt-0.5">Withheld: ${fmtCurrency(t.Tax_Withheld)}</span>` : ''}</td>
-          <td class="py-3 pl-2 pr-4 text-right whitespace-nowrap">
+          <td class="py-3 pl-2 pr-4 text-right whitespace-nowrap sticky-actions-cell ${isSelected ? 'bg-indigo-100' : (isHighlightedMo ? 'bg-indigo-50' : 'bg-white')}">
              <button onclick="openTransactionModal(${t.originalIndex})" class="text-indigo-600 hover:text-indigo-800 font-bold text-sm mr-2" title="Edit">✎</button>
              <button onclick="openSplitModal(${t.originalIndex})" class="text-slate-500 hover:text-indigo-700 font-bold text-sm mr-2" title="${t.Split_Group_ID ? 'Edit Full Split Group' : 'Split Transaction'}">✂</button>
              ${!t.Split_Group_ID ? `<button onclick="promoteTxnToBill(${t.originalIndex})" class="text-slate-400 hover:text-indigo-700 text-xs" title="Promote to Recurring Bill">📅</button>` : ''}

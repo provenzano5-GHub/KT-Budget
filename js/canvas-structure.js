@@ -349,7 +349,7 @@ function renderUnifiedCanvasRows(isGoalSection) {
               <td class="py-2.5 text-right font-mono-num font-semibold ${cAmt > 0 ? 'text-slate-900' : 'text-slate-400'}">${cAmtDisplayHtml}</td>
               <td class="py-2.5 text-center text-xs text-slate-500 font-mono-num">${cStartEnd}</td>
               <td class="py-2.5 text-slate-500 text-[11px]">${accBadge}${cNotes}</td>
-              <td class="py-2.5 pl-2 pr-4 text-right whitespace-nowrap">${editBtnHtml}</td>
+              <td class="py-2.5 pl-2 pr-4 text-right whitespace-nowrap sticky-actions-cell ${isGoalSection ? 'bg-emerald-50/90' : 'bg-white'}">${editBtnHtml}</td>
             </tr>
           `;
     }).join('');
@@ -416,7 +416,7 @@ function renderUnifiedCanvasRows(isGoalSection) {
             <td class="py-3 text-right font-mono-num font-bold">${fmtCurrency(effectiveDisplayAmt)}${amtSubLabel}</td>
             <td class="py-3 text-center text-xs text-slate-600 font-mono-num font-normal">${gStartEnd}</td>
             <td class="py-3 text-slate-600 text-[11px] font-normal">${gAccBadge}${gNotes}</td>
-            <td class="py-3 pl-2 pr-4 text-right whitespace-nowrap">${parentActionsHtml}</td>
+            <td class="py-3 pl-2 pr-4 text-right whitespace-nowrap sticky-actions-cell ${isGoalSection ? 'bg-emerald-100/95' : 'bg-slate-100'}">${parentActionsHtml}</td>
           </tr>
         `;
 
