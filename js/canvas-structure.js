@@ -405,7 +405,7 @@ function renderUnifiedCanvasRows(isGoalSection) {
     const parentHeaderHtml = `
           <tr class="${headerBgClass}">
             <td class="py-3 pl-4 pr-3 text-xs">
-              <span>${parentIcon} ${g.Name}</span>${gInflowBadge}
+              <span>${parentIcon} ${g.Name}</span>${gInflowBadge}${getCustodialBadgeHtml(g)}
               <span class="text-[10px] font-mono-num text-slate-400 font-normal ml-1">(${g.Group_ID})</span>
             </td>
             <td class="py-3">
@@ -480,7 +480,7 @@ function renderStructure() {
             const grpClass = getGroupClass(g);
             return `
                 <tr class="hover:bg-slate-50">
-                    <td class="py-2.5 pl-3 font-semibold text-slate-800">${g.Name}</td>
+                    <td class="py-2.5 pl-3 font-semibold text-slate-800">${g.Name}${getCustodialBadgeHtml(g)}</td>
                     <td class="py-2.5">${getClassBadgeHtml(grpClass)}</td>
                     <td class="py-2.5 text-slate-500">${g.Type || '-'}</td>
                     <td class="py-2.5"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${impBadge}">${imp}</span></td>
@@ -517,7 +517,7 @@ function renderStructure() {
                 : (gMode === 'repayment' ? 'bg-indigo-100 text-indigo-800 border border-indigo-200' : 'bg-slate-100 text-slate-600');
             return `
                 <tr class="hover:bg-emerald-50/50 bg-emerald-50/20">
-                    <td class="py-2.5 pl-3 font-semibold text-emerald-950">🎯 ${g.Name}</td>
+                    <td class="py-2.5 pl-3 font-semibold text-emerald-950">🎯 ${g.Name}${getCustodialBadgeHtml(g)}</td>
                     <td class="py-2.5"><span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${gModeBadgeClass}">${formatGoalModeLabel(gMode)}</span></td>
                     <td class="py-2.5 text-slate-500">${g.Type || '-'}</td>
                     <td class="py-2.5"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${impBadge}">${imp}</span></td>
@@ -666,6 +666,8 @@ function openGroupModal(idx, defaultGoalFlag = 'No') {
         document.getElementById('newGrpBudget').value = g.Budget || 'Yes';
         document.getElementById('newGrpGoal').value = g.Goal === 'Yes' ? 'Yes' : 'No';
         document.getElementById('newGrpGoalMode').value = getGroupGoalMode(g) || 'cap';
+        const custEl = document.getElementById('newGrpCustodial');
+        if (custEl) custEl.checked = Boolean(g.isCustodial);
     } else {
         document.getElementById('newGrpName').value = '';
         document.getElementById('newGrpClass').value = 'Expense';
@@ -674,6 +676,8 @@ function openGroupModal(idx, defaultGoalFlag = 'No') {
         document.getElementById('newGrpBudget').value = 'Yes';
         document.getElementById('newGrpGoal').value = defaultGoalFlag === 'Yes' ? 'Yes' : 'No';
         document.getElementById('newGrpGoalMode').value = 'cap';
+        const custEl = document.getElementById('newGrpCustodial');
+        if (custEl) custEl.checked = false;
     }
     const delBtn = document.getElementById('deleteGroupModalBtn');
     if (delBtn) delBtn.classList.toggle('hidden', idx < 0);
@@ -690,6 +694,7 @@ function saveGroup() {
     const isGoal = grpClass === 'Expense' ? document.getElementById('newGrpGoal').value : 'No';
     const goalMode = isGoal === 'Yes' ? (document.getElementById('newGrpGoalMode').value || 'cap') : '';
     const isInflow = goalMode === 'repayment';
+    const isCustodial = Boolean(document.getElementById('newGrpCustodial')?.checked);
     if(!name) return alert('Enter a group name');
     pushUndoSnapshot(editingGroupIdx >= 0 ? `Updated group "${name}"` : `Added group "${name}"`);
     
@@ -702,6 +707,7 @@ function saveGroup() {
         db.groups[editingGroupIdx].Goal = isGoal;
         db.groups[editingGroupIdx].Goal_Mode = goalMode;
         db.groups[editingGroupIdx].isInflow = isInflow;
+        db.groups[editingGroupIdx].isCustodial = isCustodial;
         const gId = db.groups[editingGroupIdx].Group_ID;
         db.group_category.forEach(gc => {
             if(gc.Group_ID === gId) {
@@ -710,7 +716,7 @@ function saveGroup() {
             }
         });
     } else {
-        db.groups.push({ Group_ID: 'G_' + Math.random().toString(36).substr(2,6).toUpperCase(), Name: name, Class: grpClass, Type: type, Impact: impact, Budget: budget, Goal: isGoal, Goal_Mode: goalMode, isInflow: isInflow });
+        db.groups.push({ Group_ID: 'G_' + Math.random().toString(36).substr(2,6).toUpperCase(), Name: name, Class: grpClass, Type: type, Impact: impact, Budget: budget, Goal: isGoal, Goal_Mode: goalMode, isInflow: isInflow, isCustodial: isCustodial });
     }
     saveDataToLocal(); populateDropdowns(); renderAll(); closeGroupModal();
 }

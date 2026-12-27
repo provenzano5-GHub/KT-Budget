@@ -531,9 +531,11 @@ function renderLedger() {
         amountColor = 'text-emerald-600';
     }
 
+    const isCustRow = typeof isCustodialGroup === 'function' && isCustodialGroup(t.GroupID);
+    const custTag = isCustRow ? `<span class="ml-1 text-[10px]" title="Custodial / Pass-Through (excluded from KPIs &amp; Grand Totals)">🏦</span>` : '';
     const groupBadge = t.IsGoalGroup
-        ? `<span class="inline-flex items-center px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 font-bold text-[11px] border border-emerald-300">🎯 ${t.GroupName}</span>`
-        : `<span class="text-slate-600 font-medium">${t.GroupName}</span>`;
+        ? `<span class="inline-flex items-center px-2 py-0.5 rounded ${isCustRow ? 'bg-slate-100 text-slate-800 border-slate-300' : 'bg-emerald-100 text-emerald-900 border-emerald-300'} font-bold text-[11px] border">🎯 ${t.GroupName}${custTag}</span>`
+        : `<span class="text-slate-600 font-medium">${t.GroupName}${custTag}</span>`;
 
     const isSelected = isFiltered && bulkSelectedIds.has(t.Txn_ID);
     const isHighlightedMo = Boolean(activeHighlightMo && t.Month === activeHighlightMo);
@@ -677,6 +679,11 @@ function maybeApplyTxnDefaultWithholding(fromAmountEdit = false) {
 
 function handleTxnCategoryChange() {
     maybeApplyTxnDefaultWithholding(false);
+    const custNotice = document.getElementById('txnCustodialNotice');
+    if (custNotice) {
+        const isCust = typeof isCustodialGroup === 'function' && isCustodialGroup(grpId);
+        custNotice.classList.toggle('hidden', !isCust);
+    }
     updateTxnGrossPreview();
 }
 

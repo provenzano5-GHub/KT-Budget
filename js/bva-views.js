@@ -57,7 +57,7 @@ function renderKpis() {
   const incomeByImpact = { personal: 0, business: 0 };
 
   db.groups.forEach(g => {
-      if (isNonExpenseGroup(g.Group_ID)) return;
+      if (isNonExpenseGroup(g.Group_ID) || g.isCustodial) return;
       const bKey = getGroupBucketKey(g);
       const bucket = buckets[bKey];
       bucket.groupCount += 1;
@@ -90,6 +90,7 @@ function renderKpis() {
         if (gc) resolvedGrpId = gc.Group_ID;
     }
     if (!resolvedGrpId) return;
+    if (isCustodialGroup(resolvedGrpId)) return;
 
     if (isIncomeGroup(resolvedGrpId)) {
       if (t.Month === appState.selectedMonth) {
@@ -254,7 +255,7 @@ function renderKpis() {
     if (!opIsEmpty && ytdTargetPace > 0.004 && ytdOverAmt > 0.5) {
       let topDriver = null;
       db.groups.forEach(g => {
-        if (isNonExpenseGroup(g.Group_ID) || g.Goal === 'Yes') return;
+        if (isNonExpenseGroup(g.Group_ID) || g.Goal === 'Yes' || g.isCustodial) return;
         const gImp = (g.Impact || 'personal').toLowerCase();
         if (activeScope !== 'all' && gImp !== activeScope) return;
         const gGc = db.group_category.filter(gc => gc.Group_ID === g.Group_ID);
@@ -275,7 +276,7 @@ function renderKpis() {
       for (let m = 1; m <= 12; m++) {
         const mStr = `${currYear}-${String(m).padStart(2, '0')}`;
         db.groups.forEach(g => {
-          if (isNonExpenseGroup(g.Group_ID) || g.Goal === 'Yes') return;
+          if (isNonExpenseGroup(g.Group_ID) || g.Goal === 'Yes' || g.isCustodial) return;
           const gImp = (g.Impact || 'personal').toLowerCase();
           if (activeScope !== 'all' && gImp !== activeScope) return;
           const gGc = db.group_category.filter(gc => gc.Group_ID === g.Group_ID);
@@ -431,7 +432,7 @@ function renderTaxSummary() {
       const gc = db.group_category.find(x => x.Category_ID === t.Category_ID);
       if (gc) grpId = gc.Group_ID;
     }
-    if (!isIncomeGroupId(grpId)) return;
+    if (!isIncomeGroupId(grpId) || isCustodialGroup(grpId)) return;
 
     const grpObj = db.groups.find(g => g.Group_ID === grpId);
     const catObj = t.Category_ID ? db.categories.find(c => c.Category_ID === t.Category_ID) : null;
@@ -483,7 +484,7 @@ function renderTaxSummary() {
     if (isGroupScope) {
       const g = db.groups.find(x => x.Group_ID === primaryRule.Target_Ref_ID);
       if (g) {
-        if (isIncomeGroupId(g.Group_ID)) return;
+        if (isIncomeGroupId(g.Group_ID) || g.isCustodial) return;
         targetName = g.Name;
         impact = g.Impact || 'personal';
       }
@@ -491,7 +492,7 @@ function renderTaxSummary() {
       const c = db.categories.find(x => x.Category_ID === primaryRule.Target_Ref_ID);
       const gc = db.group_category.find(x => x.Category_ID === primaryRule.Target_Ref_ID);
       const pg = gc ? db.groups.find(x => x.Group_ID === gc.Group_ID) : null;
-      if (pg && isIncomeGroupId(pg.Group_ID)) return;
+      if (pg && (isIncomeGroupId(pg.Group_ID) || pg.isCustodial)) return;
       if (c) {
         targetName = c.Name;
         impact = c.Impact || (pg && pg.Impact) || 'personal';
@@ -546,7 +547,7 @@ function renderTaxSummary() {
     if ((!isBound && !isFallbackFlag) || seenRuleTargets.has(c.Category_ID)) return;
     const gc = db.group_category.find(x => x.Category_ID === c.Category_ID);
     const pg = gc ? db.groups.find(x => x.Group_ID === gc.Group_ID) : null;
-    if (pg && getGroupClass(pg) !== 'Expense') return;
+    if (pg && (getGroupClass(pg) !== 'Expense' || pg.isCustodial)) return;
     const impact = c.Impact || (pg && pg.Impact) || 'personal';
     if (!isBound && !matchesScope(impact)) return;
 
@@ -781,7 +782,7 @@ function getActiveNudges(scope = 'all', yearMonth = appState.selectedMonth, incl
       const gc = db.group_category.find(x => x.Category_ID === t.Category_ID);
       if (gc) grpId = gc.Group_ID;
     }
-    if (!isIncomeGroupId(grpId)) return;
+    if (!isIncomeGroupId(grpId) || isCustodialGroup(grpId)) return;
 
     const grpObj = db.groups.find(g => g.Group_ID === grpId);
     const catObj = db.categories.find(c => c.Category_ID === t.Category_ID);
@@ -929,6 +930,7 @@ function getActiveNudges(scope = 'all', yearMonth = appState.selectedMonth, incl
 
   // --- 4. UNBUDGETED OPERATING SPEND & 5. INVESTIGATE BALANCE ---
   db.groups.forEach(g => {
+    if (g.isCustodial) return;
     const gImpact = (g.Impact || 'personal').toLowerCase() === 'business' ? 'business' : 'personal';
     if (!matchesScope(gImpact)) return;
     const grpName = g.Name || '';
@@ -1456,7 +1458,7 @@ function renderBudgetTable(autoExpandOnFilter = false) {
   const filteredGroupEntries = [];
   sortedGroupsForBva.forEach(g => {
     if (grpFilter && g.Group_ID !== grpFilter) return;
-    if (impactFilter && (g.Impact || 'personal').toLowerCase() !== impactFilter) return;
+    if (impactFilter && !g.isCustodial && (g.Impact || 'personal').toLowerCase() !== impactFilter) return;
 
     const grpClass = getGroupClass(g);
     const isIncomeGrp = grpClass === 'Income';
@@ -1776,14 +1778,20 @@ function renderBudgetTable(autoExpandOnFilter = false) {
             `;
     }
 
+    const isCustodialGrp = Boolean(g.isCustodial);
     const escapedGrpName = g.Name.replace(/'/g, "\\'");
     const grpImpactClass = g.Impact === 'business' ? 'bg-amber-100 text-amber-800 border border-amber-300' : 'bg-slate-200 text-slate-600';
     const goalHeaderClass = isGoalGrp
-        ? 'bg-emerald-100/80 font-bold text-emerald-950 border-t-2 border-emerald-400 border-l-4 border-l-emerald-600'
+        ? (isCustodialGrp
+            ? 'bg-slate-100/90 font-bold text-slate-900 border-t-2 border-slate-400 border-l-4 border-l-slate-600'
+            : 'bg-emerald-100/80 font-bold text-emerald-950 border-t-2 border-emerald-400 border-l-4 border-l-emerald-600')
         : 'bg-slate-100 font-bold text-slate-900 border-t-2 border-slate-300';
     const goalBadge = isGoalGrp
-        ? `<span class="inline-flex items-center mr-1.5 px-2 py-0.5 rounded bg-emerald-600 text-white text-[9px] font-extrabold uppercase tracking-wider shadow-sm">🎯 Goal</span>`
+        ? `<span class="inline-flex items-center mr-1.5 px-2 py-0.5 rounded ${isCustodialGrp ? 'bg-slate-700' : 'bg-emerald-600'} text-white text-[9px] font-extrabold uppercase tracking-wider shadow-sm">🎯 Goal</span>`
         : '';
+    const scopeOrCustodialBadge = isCustodialGrp
+        ? getCustodialBadgeHtml(g)
+        : `<span class="ml-2 text-[9px] font-semibold px-1.5 py-0.5 rounded ${grpImpactClass}">${g.Impact || 'personal'}</span>`;
     const classBadge = (!isGoalGrp && grpClass !== 'Expense') ? ` <span class="ml-1.5">${getClassBadgeHtml(grpClass)}</span>` : '';
     const goalModeBadge = isGoalGrp ? getGoalModeBadgeHtml(g) : '';
     const grpNoteText = ((grpBg && grpBg.Notes) || g.Description || '').trim();
@@ -1792,7 +1800,7 @@ function renderBudgetTable(autoExpandOnFilter = false) {
     const groupHeader = `
           <tr class="${goalHeaderClass}">
             <td class="py-3 pl-4 uppercase tracking-wide text-xs">
-                ${goalBadge}${g.Name} <span class="ml-2 text-[9px] font-semibold px-1.5 py-0.5 rounded ${grpImpactClass}">${g.Impact || 'personal'}</span>${classBadge}${goalModeBadge}${grpNoteBadge}
+                ${goalBadge}${g.Name} ${scopeOrCustodialBadge}${classBadge}${goalModeBadge}${grpNoteBadge}
             </td>
             <td class="py-3 px-3">${grpRuleHtml}</td>
             <td class="py-3 px-3 text-right font-mono-num" title="Group Monthly Target: ${fmtCurrency(effectiveGroupTarget)}">${fmtCurrency(effectiveGroupTarget)}</td>
@@ -1810,6 +1818,7 @@ function renderBudgetTable(autoExpandOnFilter = false) {
     filteredGroupEntries.push({
       group: g,
       isGoal: isGoalGrp,
+      isCustodial: isCustodialGrp,
       grpClass,
       currentActual: sumChildActuals,
       monthlyTarget: effectiveGroupTarget,
@@ -1841,22 +1850,32 @@ function renderBudgetTable(autoExpandOnFilter = false) {
   if (qOpEl) qOpEl.textContent = `(${operatingRows.length})`;
   if (qGlEl) qGlEl.textContent = `(${goalRows.length})`;
 
-  // For Operating summary, sum Expense groups (avoiding Transfer/Income distortion); if only non-Expense groups are filtered, sum those
-  const opExpRows = operatingRows.filter(r => r.grpClass === 'Expense');
-  const opSumSource = opExpRows.length > 0 ? opExpRows : operatingRows;
+  // For Operating summary, sum non-custodial Expense groups (avoiding Transfer/Income/Custodial distortion)
+  const opNonCust = operatingRows.filter(r => !r.isCustodial);
+  const opCustCount = operatingRows.length - opNonCust.length;
+  const opExpRows = opNonCust.filter(r => r.grpClass === 'Expense');
+  const opSumSource = opExpRows.length > 0 ? opExpRows : opNonCust;
   const opActual = opSumSource.reduce((s, r) => s + r.currentActual, 0);
   const opTarget = opSumSource.reduce((s, r) => s + r.monthlyTarget, 0);
   const opVar = opExpRows.length > 0 ? (opTarget - opActual) : opSumSource.reduce((s, r) => s + r.variance, 0);
 
   if (opSumEl) {
     const varColor = opSumSource.length === 0 ? 'text-slate-400' : (opVar < -0.004 ? 'text-rose-600' : 'text-emerald-700');
-    opSumEl.innerHTML = `Actual: <span class="text-slate-900">${fmtCurrency(opActual)}</span> · Target: <span class="text-slate-700">${fmtCurrency(opTarget)}</span> · Var: <span class="${varColor}">${fmtCurrency(opVar, true)}</span>`;
+    const opCustNote = opCustCount > 0 ? ` · <span class="text-slate-500">🏦 ${opCustCount} custodial</span>` : '';
+    opSumEl.innerHTML = `Actual: <span class="text-slate-900">${fmtCurrency(opActual)}</span> · Target: <span class="text-slate-700">${fmtCurrency(opTarget)}</span> · Var: <span class="${varColor}">${fmtCurrency(opVar, true)}</span>${opCustNote}`;
   }
 
-  const glActual = goalRows.reduce((s, r) => s + r.currentActual, 0);
-  const glYtd = goalRows.reduce((s, r) => s + r.ytdActual, 0);
+  const glNonCust = goalRows.filter(r => !r.isCustodial);
+  const glCustCount = goalRows.length - glNonCust.length;
+  const glActual = glNonCust.reduce((s, r) => s + r.currentActual, 0);
+  const glYtd = glNonCust.reduce((s, r) => s + r.ytdActual, 0);
   if (glSumEl) {
-    glSumEl.innerHTML = `Current: <span class="text-emerald-950">${fmtCurrency(glActual)}</span> · YTD: <span class="text-indigo-800">${fmtCurrency(glYtd)}</span>`;
+    if (glNonCust.length === 0 && glCustCount > 0) {
+      glSumEl.innerHTML = `<span class="text-slate-600">🏦 ${glCustCount} custodial goal${glCustCount === 1 ? '' : 's'} (excluded from roll-ups)</span>`;
+    } else {
+      const glCustNote = glCustCount > 0 ? ` · <span class="text-slate-600">🏦 ${glCustCount} custodial excl.</span>` : '';
+      glSumEl.innerHTML = `Current: <span class="text-emerald-950">${fmtCurrency(glActual)}</span> · YTD: <span class="text-indigo-800">${fmtCurrency(glYtd)}</span>${glCustNote}`;
+    }
   }
 
   const statusEl = document.getElementById('bvaStatusText');
@@ -1949,6 +1968,7 @@ function renderBvaYtdTable() {
         Group_ID: resolvedGrpId,
         GroupName: grpName,
         IsGoalGroup: isGoalGrp,
+        IsCustodial: Boolean(grpObj && grpObj.isCustodial),
         Category_ID: catId,
         CategoryName: catName,
         PriorityType: priorityType,
@@ -1988,6 +2008,7 @@ function renderBvaYtdTable() {
       Group_ID: grpObj.Group_ID,
       GroupName: grpObj.Name,
       IsGoalGroup: isGoalGrp,
+      IsCustodial: Boolean(grpObj.isCustodial),
       Category_ID: catObj.Category_ID,
       CategoryName: catObj.Name,
       PriorityType: bg && bg.Priority_Type ? bg.Priority_Type : '',
@@ -2013,6 +2034,7 @@ function renderBvaYtdTable() {
       Group_ID: g.Group_ID,
       GroupName: g.Name,
       IsGoalGroup: true,
+      IsCustodial: Boolean(g.isCustodial),
       Category_ID: '',
       CategoryName: `${g.Name} (Direct)`,
       PriorityType: bg && bg.Priority_Type ? bg.Priority_Type : '',
@@ -2034,7 +2056,7 @@ function renderBvaYtdTable() {
     rows = rows.filter(r => r.Group_ID === bvaState.group);
   }
   if (bvaState.impact) {
-    rows = rows.filter(r => (r.Impact || 'personal').toLowerCase() === bvaState.impact);
+    rows = rows.filter(r => r.IsCustodial || (r.Impact || 'personal').toLowerCase() === bvaState.impact);
   }
   if (bvaState.category) {
     rows = rows.filter(r => r.Category_ID === bvaState.category);
@@ -2080,6 +2102,7 @@ function renderBvaYtdTable() {
 
   let totTarget = 0;
   let totYtd = 0;
+  let custodialRowsInYtd = 0;
   const totMonths = Array(13).fill(0);
   const seenGlobalTargetKeys = new Set();
 
@@ -2102,18 +2125,24 @@ function renderBvaYtdTable() {
 
     const childRowsHtml = grp.items.map(r => {
       const targetKey = r.Category_ID || `GRP_${r.Group_ID}`;
-      if (!seenGlobalTargetKeys.has(targetKey)) {
-        seenGlobalTargetKeys.add(targetKey);
-        totTarget += r.MonthlyTarget;
+      if (r.IsCustodial) {
+        custodialRowsInYtd++;
+      } else {
+        if (!seenGlobalTargetKeys.has(targetKey)) {
+          seenGlobalTargetKeys.add(targetKey);
+          totTarget += r.MonthlyTarget;
+        }
+        totYtd += r.YtdActual;
       }
       acctTargetSum += r.MonthlyTarget;
       acctYtdSum += r.YtdActual;
-      totYtd += r.YtdActual;
 
       const escapedHover = r.HoverLabel.replace(/"/g, '&quot;');
       const priorityBadge = r.PriorityType ? `<span class="mr-1.5 px-1.5 py-0.5 rounded bg-slate-100 text-[9px] uppercase tracking-wider text-slate-500 font-bold">${r.PriorityType.substring(0, 1)}</span>` : '';
-      const impactBadge = r.Impact === 'business' ? `<span class="ml-1.5 text-[9px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-1 py-0.2 rounded">biz</span>` : '';
-      const goalBadge = r.IsGoalGroup ? `<span class="inline-block mr-1 px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[9px] font-extrabold uppercase tracking-wider">🎯 Goal</span>` : '';
+      const impactBadge = r.IsCustodial
+        ? `<span class="ml-1.5 inline-flex items-center px-1.5 py-0.2 rounded bg-slate-700 text-white text-[9px] font-bold" title="Custodial / Pass-Through — excluded from Grand Totals">🏦 Custodial</span>`
+        : (r.Impact === 'business' ? `<span class="ml-1.5 text-[9px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-1 py-0.2 rounded">biz</span>` : '');
+      const goalBadge = r.IsGoalGroup ? `<span class="inline-block mr-1 px-1.5 py-0.5 rounded ${r.IsCustodial ? 'bg-slate-700' : 'bg-emerald-600'} text-white text-[9px] font-extrabold uppercase tracking-wider">🎯 Goal</span>` : '';
 
       const realAcctId = r.Account_ID === 'UNASSIGNED_ACCT' ? '' : (r.Account_ID || '');
       const rowScope = r.Category_ID ? 'Category' : 'Group';
@@ -2126,7 +2155,7 @@ function renderBvaYtdTable() {
       for (let m = 1; m <= 12; m++) {
         const mVal = r[`M_${m}`];
         acctMonthSums[m] += mVal;
-        totMonths[m] += mVal;
+        if (!r.IsCustodial) totMonths[m] += mVal;
         const monthStr = `${currYear}-${String(m).padStart(2, '0')}`;
         const isSel = monthStr === appState.selectedMonth;
         const isClickable = Math.abs(mVal) > 0.004 && Boolean(rowRefId);
@@ -2202,7 +2231,7 @@ function renderBvaYtdTable() {
 
   tfoot.innerHTML = `
         <tr>
-          <td class="py-3 pl-4 pr-3 uppercase text-[10px] tracking-wider text-slate-500 bg-slate-100">Grand Totals (Unique Category Targets)</td>
+          <td class="py-3 pl-4 pr-3 uppercase text-[10px] tracking-wider text-slate-500 bg-slate-100">Grand Totals (Unique Category Targets${custodialRowsInYtd > 0 ? ' · Excl. Custodial' : ''})</td>
           <td class="py-3 px-3 text-right font-mono-num text-slate-900">${fmtCurrency(totTarget)}</td>
           <td class="py-3 px-3 text-right font-mono-num text-indigo-900 bg-slate-200/60">${fmtCurrency(totYtd)}</td>
           ${footMonthCells}
@@ -2707,7 +2736,7 @@ function openKpiAuditModal(metricKey) {
 
   const matchingGroups = db.groups
     .filter(g => {
-      if (isNonExpenseGroupId(g.Group_ID)) return false;
+      if (isNonExpenseGroupId(g.Group_ID) || g.isCustodial) return false;
       if (isGoals ? g.Goal !== 'Yes' : g.Goal === 'Yes') return false;
       const imp = (g.Impact || 'personal').toLowerCase();
       return activeScope === 'all' || imp === activeScope;
@@ -2942,7 +2971,7 @@ function openKpiTrendModal(metricKey) {
     if (metricKey === 'operating' || metricKey === 'goals') {
       const wantGoals = (metricKey === 'goals');
       db.groups.forEach(g => {
-        if (isNonExpenseGroupId(g.Group_ID)) return;
+        if (isNonExpenseGroupId(g.Group_ID) || g.isCustodial) return;
         if (wantGoals ? g.Goal !== 'Yes' : g.Goal === 'Yes') return;
         if (!matchesScope(g.Impact)) return;
         const gGc = db.group_category.filter(gc => gc.Group_ID === g.Group_ID);
@@ -2961,13 +2990,13 @@ function openKpiTrendModal(metricKey) {
         }
         if (!grpId || isNonExpenseGroupId(grpId)) return;
         const gObj = db.groups.find(g => g.Group_ID === grpId);
-        if (!gObj) return;
+        if (!gObj || gObj.isCustodial) return;
         if (wantGoals ? gObj.Goal !== 'Yes' : gObj.Goal === 'Yes') return;
         if (!matchesScope(gObj.Impact)) return;
         actual += (Number(t.Amount) || 0);
       });
     } else if (metricKey === 'income') {
-      db.groups.filter(g => isIncomeGroupId(g.Group_ID) && matchesScope(g.Impact)).forEach(g => {
+      db.groups.filter(g => isIncomeGroupId(g.Group_ID) && !g.isCustodial && matchesScope(g.Impact)).forEach(g => {
         const gGc = db.group_category.filter(gc => gc.Group_ID === g.Group_ID);
         let cT = 0;
         gGc.forEach(gc => { cT += getEffectiveMonthlyTarget(gc.Category_ID, mStr); });
@@ -2980,7 +3009,7 @@ function openKpiTrendModal(metricKey) {
           const gc = db.group_category.find(x => x.Category_ID === t.Category_ID);
           if (gc) grpId = gc.Group_ID;
         }
-        if (!isIncomeGroupId(grpId)) return;
+        if (!isIncomeGroupId(grpId) || isCustodialGroup(grpId)) return;
         const gObj = db.groups.find(g => g.Group_ID === grpId);
         const catObj = t.Category_ID ? db.categories.find(c => c.Category_ID === t.Category_ID) : null;
         if (!matchesScope((catObj && catObj.Impact) || (gObj && gObj.Impact))) return;

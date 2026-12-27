@@ -1,19 +1,19 @@
 {
   "app": "KTBudget",
-  "version": "6.2.8",
-  "released": "2026-12-24",
+  "version": "6.2.9",
+  "released": "2026-12-26",
   "storage_key": "ktbudget_data_v2",
   "version_touchpoints": [
     "version.json",
     "index.html"
   ],
-  "notes": "v6.2.8: Edit Bill Avg/Budget Split Assistant, Bill Sort (Day | A-Z), Sticky/Inline Actions, Scan Inline Preview & True Unlink Exclusion \u2014 (1) Added YTD Average Monthly Spend (divided by current calendar month for the active year) and a '+ Budget Entry' assistant in the Edit Recurring Bill header supporting both direct category budgeting and a guided 'Split Out into Dedicated Category & Budget' workflow (with optional old-category target reduction + prompt to open the existing category's budget modal). (2) Added 'Sort: Day | A-Z' toggle on Bill Pay tier lists (A-Z interleaves paused bills alphabetically with active bills across 12-Mo Schedule and Current Month). (3) Made Actions sticky-right on md:+ screens in Transactions Ledger, Budget Canvas (Operating & Goals), and Current Month Bill Pay, and moved 12-Mo Schedule \ud83d\udccb/\u270e actions inline inside the frozen left Bill cell (removing the rightmost Actions column). (4) Upgraded Scan Ledger for Recurring Bills to skip t.billId-tagged rows, use substring deduplication matching matchBillsForMonth(), add an 'Include Transfers (CC Payoffs)' toggle with Transfer badges, and provide inline '\u25b8 Preview (N)' transaction lists without losing selections. (5) Fixed Bulk Unlink to detect both explicit and auto-matched rows, record t.excludedBillIds so unlinked rows never auto-re-match, and offer 1-click removal of bills left with 0 transactions.",
+  "notes": "v6.2.9: Custodial / Pass-Through Groups & Goals Support \u2014 (1) Added Group/Goal-level '\ud83c\udfe6 Custodial / Pass-Through (Off-Budget)' checkbox (isCustodial) in Edit Group/Goal modal, normalized in state-storage.js. (2) Custodial goals stay visible inside the existing '\ud83c\udfaf Goals vs Actual' card with a crisp '\ud83c\udfe6 Custodial' badge across Personal/Business/All scopes while being cleanly excluded from KPI Dashboard roll-ups (Operating & Goals), Click-to-Audit & 12-Mo Trend modals, YTD Tax Summary, Nudges, Bill Pay Scan Ledger, and YTD View Grand Totals (preserving Account header balances such as Cash Payments). (3) Added an automatic inline '\ud83c\udfe6 Custodial / Pass-Through' notice below 'Include in Budget calculations' in the Transaction modal whenever a custodial group is selected, plus subtle custodial badges across Budget Canvas, Budget Database, YTD View, and Transactions Ledger.",
   "files": {
     "version.json": {
       "role": "Release version metadata and codebase manifest (upload on Turn 1 of a new chat to plan edits without guessing files)."
     },
     "index.html": {
-      "role": "HTML shell, header/nav with Budget Database & dedicated Todos tabs, top-bar Undo (N) button, 7 tab layouts (incl. inline Rapid-Fire AI Receipt Matcher on Ledger, Suggested Actions & AI Companion Tips on Todos, Accounts in Budget Database, Tax Settings modal & Tax How-To Guide), window.APP_VERSION=6.2.8, ?v= cache-busting links, and 8-module partial-load verifier."
+      "role": "HTML shell, header/nav with Budget Database & dedicated Todos tabs, top-bar Undo (N) button, 7 tab layouts (incl. inline Rapid-Fire AI Receipt Matcher on Ledger, Suggested Actions & AI Companion Tips on Todos, Accounts in Budget Database, Tax Settings modal & Tax How-To Guide), window.APP_VERSION=6.2.9, ?v= cache-busting links, and 8-module partial-load verifier."
     },
     "styles.css": {
       "role": "Custom CSS typography, scrollbar hiding, drag-over highlight, sort-icon classes, and sticky table header / YTD frozen-column utilities."
@@ -25,7 +25,7 @@
       "role": "Shared dropdown builders, collapsible section state, centralized Group Class & Goal Mode helpers (getGroupClass, isIncomeGroupId, isTransferGroupId, isNonExpenseGroupId, getGroupGoalMode, getClassBadgeHtml, getGoalModeBadgeHtml), fmtCurrency, switchTab, month helpers, Total Target & % of Income math, and renderAll."
     },
     "js/bva-views.js": {
-      "role": "Budget vs Actual tab: collapsible KPI Dashboard, collapsible YTD Tax Summary (per-scope Tax Settings modal, Direct Tax category binding, Unwithheld Income detection, collapsible 4-step How-To guide), unified getActiveNudges() engine with localStorage dismissals, Direct Tax smoothing in BvA & 12-Mo drill-down, Click-to-Audit modal with YTD unbudgeted-spend nudge banner, and 12-Month Trend SVG pop-up."
+      "role": "Budget vs Actual tab: collapsible KPI Dashboard, collapsible YTD Tax Summary (per-scope Tax Settings modal, Direct Tax category binding, Unwithheld Income detection, collapsible 4-step How-To guide), unified getActiveNudges() engine with localStorage dismissals, Direct Tax smoothing in BvA & 12-Mo drill-down, Click-to-Audit modal with YTD unbudgeted-spend nudge banner, and 12-Month Trend SVG pop-up. Includes v6.2.9 Custodial/Pass-Through KPI, Tax, Nudge & YTD Grand Total exclusions with inline Goals card badges."
     },
     "js/ledger.js": {
       "role": "Transactions Ledger tab: filtering (incl. Thru Budget Mo. & transient Taxes Covered Only), sorting, class-aware coloring, clickable \u2702 split badges & Tax Withheld sub-lines, Include toggle, bulk recategorize & \u00b1 Flip Sign pill (backed by Universal Undo) with partial-split guard, Transaction CRUD modal, N-row Split Editor, and 3-path Split Remediation modal. Includes v6.2.4 Bulk Assign to Bill Pay button wiring and compact clickable/hoverable \ud83d\udcc5 Bill Pay row badges. Includes v6.2.5 cascading Group \u2192 Category filter synchronization. Includes v6.2.6 'All Categories & Bills' <optgroup> dropdown with \ud83d\udcc5 Recurring Bills filtering."

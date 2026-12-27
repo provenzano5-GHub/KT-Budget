@@ -1379,6 +1379,7 @@ function normalizeAndMigrateDatabase() {
         if (!g.Impact) g.Impact = 'personal';
         if (!g.Type) g.Type = 'Flexible';
         if (!g.Budget) g.Budget = 'Yes';
+        g.isCustodial = Boolean(g.isCustodial === true || g.isCustodial === 'true' || g.isCustodial === 'Yes' || g.isCustodial === '1');
 
         const legacyInflow = Boolean(g.isInflow === true || g.isInflow === 'true' || g.isInflow === 'Yes' || g.isInflow === '1');
         if (g.Goal === 'Yes') {

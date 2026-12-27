@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=6.2.8" />
+  <link rel="stylesheet" href="styles.css?v=6.2.9" />
   <style id="kt-sticky-actions-css">
     @media (min-width: 768px) {
       .sticky-actions-cell {
@@ -40,7 +40,7 @@
           <div class="flex items-center gap-2.5 flex-wrap">
             <h1 class="text-xl font-extrabold tracking-tight text-white">KTBudget 5.0</h1>
             <span id="appVersionBadge" class="px-2.5 py-0.5 text-[11px] font-semibold rounded-full bg-indigo-950/90 text-indigo-300 border border-indigo-700/60">
-              Unified Relational Engine • v6.2.8
+              Unified Relational Engine • v6.2.9
             </span>
             <span id="localSandboxBadge" class="hidden px-2.5 py-0.5 text-[11px] font-extrabold rounded-full bg-amber-400 text-slate-950 border border-amber-300 shadow-sm" title="Running locally — browser storage here is separate from GitHub Pages">
               🧪 LOCAL SANDBOX
@@ -1121,7 +1121,7 @@
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
                 <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">App Version</div>
-                <div id="diagAppVersion" class="text-sm font-extrabold font-mono-num text-slate-900 mt-1">v6.2.8</div>
+                <div id="diagAppVersion" class="text-sm font-extrabold font-mono-num text-slate-900 mt-1">v6.2.9</div>
             </div>
             <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
                 <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Environment</div>
@@ -1519,6 +1519,13 @@
         </select>
         <p id="grpGoalModeHelp" class="text-[10px] text-emerald-800/80 leading-snug">Tracks outlays against a project cap; staying under budget shows green.</p>
       </div>
+      <label class="flex items-start gap-2 bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-xs text-slate-700 cursor-pointer select-none">
+        <input id="newGrpCustodial" type="checkbox" class="mt-0.5 rounded border-slate-300 text-slate-700 cursor-pointer" />
+        <span>
+          <span class="font-bold text-slate-800">🏦 Custodial / Pass-Through (Off-Budget)</span>
+          <span class="block text-[10px] text-slate-500 leading-snug mt-0.5">Keeps this group's targets &amp; transactions out of KPI Dashboard roll-ups, YTD Tax Summary, and YTD Grand Totals—while still tracking targets, inflows, and 12-month history inside Goals &amp; YTD View.</span>
+        </span>
+      </label>
       <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
         <button id="deleteGroupModalBtn" type="button" onclick="deleteGroup(editingGroupIdx, true)" class="hidden px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded font-semibold transition">🗑 Delete Group</button>
         <div class="flex justify-end gap-2 ml-auto">
@@ -1653,6 +1660,9 @@
               <input id="newTxnInclude" type="checkbox" checked onchange="updateTxnDeleteGateUI()" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer" />
               <span>Include in Budget calculations</span>
           </label>
+          <div id="txnCustodialNotice" class="hidden rounded-lg bg-slate-100 border border-slate-300 px-2.5 py-1.5 text-[11px] text-slate-700 leading-snug">
+              🏦 <strong>Custodial / Pass-Through group:</strong> tracked inside Goals &amp; 12-Mo views, automatically excluded from KPIs, Taxes, and YTD Grand Totals.
+          </div>
           <p id="txnDeleteGateHint" class="hidden text-[10px] text-slate-400 italic leading-snug">Uncheck Include to enable permanent delete — keep real bank items Ignored</p>
       </div>
       
@@ -2645,15 +2655,15 @@
   </div>
 
   <!-- MODULAR SCRIPT ENGINE v6.2.0 (Classic scripts: GitHub Pages + local file:// compatible) -->
-  <script>window.APP_VERSION = '6.2.8'; window.__ktLoadErrors = []; window.__ktModuleStatus = { ok: false, missing: [], expected: 8, loaded: 0 };</script>
-  <script src="js/state-storage.js?v=6.2.8" onerror="window.__ktLoadErrors.push('js/state-storage.js')"></script>
-  <script src="js/ui-core.js?v=6.2.8" onerror="window.__ktLoadErrors.push('js/ui-core.js')"></script>
-  <script src="js/bva-views.js?v=6.2.8" onerror="window.__ktLoadErrors.push('js/bva-views.js')"></script>
-  <script src="js/ledger.js?v=6.2.8" onerror="window.__ktLoadErrors.push('js/ledger.js')"></script>
-  <script src="js/receipt-matcher.js?v=6.2.8" onerror="window.__ktLoadErrors.push('js/receipt-matcher.js')"></script>
-  <script src="js/canvas-structure.js?v=6.2.8" onerror="window.__ktLoadErrors.push('js/canvas-structure.js')"></script>
-  <script src="js/importer.js?v=6.2.8" onerror="window.__ktLoadErrors.push('js/importer.js')"></script>
-  <script src="js/bills.js?v=6.2.8" onerror="window.__ktLoadErrors.push('js/bills.js')"></script>
+  <script>window.APP_VERSION = '6.2.9'; window.__ktLoadErrors = []; window.__ktModuleStatus = { ok: false, missing: [], expected: 8, loaded: 0 };</script>
+  <script src="js/state-storage.js?v=6.2.9" onerror="window.__ktLoadErrors.push('js/state-storage.js')"></script>
+  <script src="js/ui-core.js?v=6.2.9" onerror="window.__ktLoadErrors.push('js/ui-core.js')"></script>
+  <script src="js/bva-views.js?v=6.2.9" onerror="window.__ktLoadErrors.push('js/bva-views.js')"></script>
+  <script src="js/ledger.js?v=6.2.9" onerror="window.__ktLoadErrors.push('js/ledger.js')"></script>
+  <script src="js/receipt-matcher.js?v=6.2.9" onerror="window.__ktLoadErrors.push('js/receipt-matcher.js')"></script>
+  <script src="js/canvas-structure.js?v=6.2.9" onerror="window.__ktLoadErrors.push('js/canvas-structure.js')"></script>
+  <script src="js/importer.js?v=6.2.9" onerror="window.__ktLoadErrors.push('js/importer.js')"></script>
+  <script src="js/bills.js?v=6.2.9" onerror="window.__ktLoadErrors.push('js/bills.js')"></script>
   <script>
     (function verifyKtModules() {
       var checks = [

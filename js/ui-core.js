@@ -480,6 +480,18 @@ function isNonExpenseGroupId(grpId) {
     return getGroupClass(grpId) !== 'Expense';
 }
 
+function isCustodialGroup(grpOrId) {
+    const g = (grpOrId && typeof grpOrId === 'object')
+        ? grpOrId
+        : (grpOrId ? (db.groups || []).find(x => x.Group_ID === grpOrId) : null);
+    return Boolean(g && g.isCustodial);
+}
+
+function getCustodialBadgeHtml(grpOrId) {
+    if (!isCustodialGroup(grpOrId)) return '';
+    return `<span class="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded bg-slate-700 text-white text-[9px] font-bold tracking-wide align-middle" title="Custodial / Pass-Through: tracked in Goals &amp; 12-Mo views, excluded from KPIs, Taxes &amp; YTD Grand Totals">🏦 Custodial</span>`;
+}
+
 function getGroupGoalMode(grpOrId) {
     const g = (grpOrId && typeof grpOrId === 'object')
         ? grpOrId

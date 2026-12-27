@@ -3038,6 +3038,7 @@ function scanLedgerForRecurringBills() {
         const amt = Number(t.Amount) || 0;
         if (amt <= 0) return;
         if (isIncomeGroupId(t.Group_ID)) return;
+        if (typeof isCustodialGroup === 'function' && isCustodialGroup(t.Group_ID)) return;
         const grpClass = typeof getGroupClass === 'function' ? getGroupClass(t.Group_ID) : 'Expense';
         const isTransfer = grpClass === 'Transfer';
         const key = `${t.Merchant.toLowerCase().trim()}||${t.Category_ID}`;
