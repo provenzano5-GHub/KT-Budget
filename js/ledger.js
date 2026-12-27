@@ -677,13 +677,24 @@ function maybeApplyTxnDefaultWithholding(fromAmountEdit = false) {
     }
 }
 
+function updateTxnCustodialNotice() {
+    const custNotice = document.getElementById('txnCustodialNotice');
+    if (!custNotice) return;
+    let grpId = document.getElementById('newTxnGroup')?.value || '';
+    if (!grpId) {
+        const catId = document.getElementById('newTxnCategory')?.value || '';
+        if (catId && Array.isArray(db.group_category)) {
+            const gc = db.group_category.find(x => x.Category_ID === catId);
+            if (gc) grpId = gc.Group_ID;
+        }
+    }
+    const isCust = Boolean(grpId) && typeof isCustodialGroup === 'function' && isCustodialGroup(grpId);
+    custNotice.classList.toggle('hidden', !isCust);
+}
+
 function handleTxnCategoryChange() {
     maybeApplyTxnDefaultWithholding(false);
-    const custNotice = document.getElementById('txnCustodialNotice');
-    if (custNotice) {
-        const isCust = typeof isCustodialGroup === 'function' && isCustodialGroup(grpId);
-        custNotice.classList.toggle('hidden', !isCust);
-    }
+    updateTxnCustodialNotice();
     updateTxnGrossPreview();
 }
 
@@ -712,6 +723,7 @@ function toggleTxnTaxWithheldField() {
     } else {
         maybeApplyTxnDefaultWithholding(false);
     }
+    updateTxnCustodialNotice();
     updateTxnGrossPreview();
 }
 
