@@ -9,6 +9,8 @@ let billPayState = {
     showAll12Months: false
 };
 let scanIncludeTransfers = true;
+let scanRecencyMonths = 3; // 3 | 6 | 0 (All History)
+let scanFixedOnly = false;
 let billBudgetAssistCtx = null;
 
 function isTxnExcludedFromBill(t, billId) {
@@ -3090,6 +3092,7 @@ function scanLedgerForRecurringBills() {
         const isFixed = rec.amounts.every(a => Math.abs(a - avgAmt) < 0.05);
         const avgDay = Math.round(rec.days.reduce((s, d) => s + d, 0) / Math.max(1, rec.days.length));
         const sortedTxns = [...rec.txns].sort((a, b) => String(b.Date || b.Month || '').localeCompare(String(a.Date || a.Month || '')));
+        const latestMonth = Array.from(rec.months).sort().pop() || '';
         scannedBillCandidates.push({
             selected: false,
             expanded: false,
@@ -3102,6 +3105,7 @@ function scanLedgerForRecurringBills() {
             amtType: isFixed ? 'fixed' : 'variable',
             dueDay: Math.max(1, Math.min(28, avgDay)),
             monthCount: rec.months.size,
+            latestMonth,
             txns: sortedTxns
         });
     });
@@ -3117,18 +3121,50 @@ function scanLedgerForRecurringBills() {
 
     const trfChk = document.getElementById('scanBillsIncludeTransfers');
     if (trfChk) trfChk.checked = scanIncludeTransfers;
+    const recSel = document.getElementById('scanBillsRecencySelect');
+    if (recSel) recSel.value = String(scanRecencyMonths);
+    const fixChk = document.getElementById('scanBillsFixedOnly');
+    if (fixChk) fixChk.checked = scanFixedOnly;
 
     renderScanBillsCandidateList();
     modal.classList.remove('hidden');
     modal.classList.add('flex');
 }
 
+function isScanCandidateVisible(c) {
+    if (!c) return false;
+    if (!scanIncludeTransfers && c.isTransfer) return false;
+    if (scanFixedOnly && c.amtType !== 'fixed') return false;
+    if (scanRecencyMonths > 0) {
+        const anchorMo = appState.selectedMonth || getCurrentYearMonth();
+        const cutoffMo = getAdjacentYearMonth(anchorMo, -(scanRecencyMonths - 1));
+        if (!c.latestMonth || c.latestMonth < cutoffMo) return false;
+    }
+    return true;
+}
+
+function clearHiddenScanSelections() {
+    scannedBillCandidates.forEach(c => {
+        if (!isScanCandidateVisible(c)) c.selected = false;
+    });
+}
+
 function toggleScanIncludeTransfers(checked) {
     scanIncludeTransfers = Boolean(checked);
-    // Clear selection on hidden transfer rows so hidden items are never unexpectedly imported
-    if (!scanIncludeTransfers) {
-        scannedBillCandidates.forEach(c => { if (c.isTransfer) c.selected = false; });
-    }
+    clearHiddenScanSelections();
+    renderScanBillsCandidateList();
+}
+
+function toggleScanRecencyMonths(val) {
+    const num = parseInt(val, 10);
+    scanRecencyMonths = isNaN(num) ? 3 : num;
+    clearHiddenScanSelections();
+    renderScanBillsCandidateList();
+}
+
+function toggleScanFixedOnly(checked) {
+    scanFixedOnly = Boolean(checked);
+    clearHiddenScanSelections();
     renderScanBillsCandidateList();
 }
 
@@ -3159,10 +3195,11 @@ function renderScanBillsCandidateList() {
 
     const visibleEntries = scannedBillCandidates
         .map((c, i) => ({ c, i }))
-        .filter(({ c }) => scanIncludeTransfers || !c.isTransfer);
+        .filter(({ c }) => isScanCandidateVisible(c));
 
     if (visibleEntries.length === 0) {
-        bodyEl.innerHTML = `<div class="py-6 px-4 text-center text-slate-400 italic text-xs">No candidates match the current filter. Check "Include Transfers" above to view recurring transfer candidates.</div>`;
+        const hiddenCount = scannedBillCandidates.length;
+        bodyEl.innerHTML = `<div class="py-6 px-4 text-center text-slate-400 italic text-xs">No candidates match the current filters (${hiddenCount} older or filtered item${hiddenCount === 1 ? '' : 's'} hidden). Try switching the Recency dropdown to <strong>All History</strong> or unchecking <strong>Fixed Only</strong>.</div>`;
         updateScanBillsCountUI();
         return;
     }
@@ -3237,7 +3274,7 @@ function setScannedBillAttachTarget(idx, billId) {
 
 function setAllScannedBillsSelected(flag) {
     scannedBillCandidates.forEach((c, i) => {
-        if (!scanIncludeTransfers && c.isTransfer) {
+        if (!isScanCandidateVisible(c)) {
             c.selected = false;
             return;
         }
@@ -3250,10 +3287,12 @@ function setAllScannedBillsSelected(flag) {
 
 function updateScanBillsCountUI() {
     const countEl = document.getElementById('scanBillsSelectedCount');
-    const visible = scannedBillCandidates.filter(c => scanIncludeTransfers || !c.isTransfer);
+    const visible = scannedBillCandidates.filter(isScanCandidateVisible);
     const selectedCount = visible.filter(c => c.selected).length;
+    const totalCount = scannedBillCandidates.length;
     if (countEl) {
-        countEl.textContent = `${selectedCount} of ${visible.length} selected`;
+        const suffix = totalCount > visible.length ? ` (${totalCount} total)` : '';
+        countEl.textContent = `${selectedCount} of ${visible.length} shown${suffix}`;
     }
 }
 

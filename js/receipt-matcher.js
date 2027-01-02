@@ -40,15 +40,33 @@ function toggleReceiptMatchPanel() {
     }
 }
 
+function clearReceiptMatchAutoStatus() {
+    const statusBox = document.getElementById('receiptMatchAutoStatus');
+    if (statusBox) {
+        statusBox.classList.add('hidden');
+        statusBox.innerHTML = '';
+    }
+}
+
+function openReceiptMatchGuideModal() {
+    const m = document.getElementById('receiptMatchGuideModal');
+    if (m) { m.classList.remove('hidden'); m.classList.add('flex'); }
+}
+
+function closeReceiptMatchGuideModal() {
+    const m = document.getElementById('receiptMatchGuideModal');
+    if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
+}
+
 function closeReceiptMatchPanel() {
     const panel = document.getElementById('receiptMatchPanel');
     if (panel) panel.classList.add('hidden');
+    clearReceiptMatchAutoStatus();
 }
 
 function clearReceiptMatchStaging() {
     receiptMatchProposals = [];
-    const statusBox = document.getElementById('receiptMatchAutoStatus');
-    if (statusBox) { statusBox.classList.add('hidden'); statusBox.innerHTML = ''; }
+    clearReceiptMatchAutoStatus();
     renderReceiptMatchPreview();
 }
 
@@ -84,6 +102,7 @@ function buildReceiptDestOptionsHtml(selectedVal = '') {
 }
 
 function exportReceiptContextAndCopyPrompt() {
+    clearReceiptMatchAutoStatus();
     const eligible = getVisibleUnsplitLedgerTxns();
     if (eligible.length === 0) {
         return alert('No visible unsplit transactions to export. Clear or adjust your Ledger filters so the target transactions (e.g., Amazon, Walmart, Kwik Trip) are visible.');
@@ -428,11 +447,10 @@ function previewReceiptMatchJson() {
             parts.push(`No category changes or splits remaining to review.`);
         }
         if (parts.length > 0) {
-            statusBox.innerHTML = parts.join(' &nbsp;•&nbsp; ');
+            statusBox.innerHTML = `<div class="flex items-start justify-between gap-2"><div>${parts.join(' &nbsp;•&nbsp; ')}</div><button type="button" onclick="clearReceiptMatchAutoStatus()" class="text-emerald-800 hover:text-emerald-950 font-bold text-base leading-none shrink-0" title="Dismiss">&times;</button></div>`;
             statusBox.classList.remove('hidden');
         } else {
-            statusBox.classList.add('hidden');
-            statusBox.innerHTML = '';
+            clearReceiptMatchAutoStatus();
         }
     }
 
@@ -715,6 +733,7 @@ function applyReceiptMatches() {
     });
 
     receiptMatchProposals = [];
+    clearReceiptMatchAutoStatus();
     bulkSelectedIds.clear();
     saveDataToLocal();
     renderReceiptMatchPreview();

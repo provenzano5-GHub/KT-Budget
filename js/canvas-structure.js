@@ -126,9 +126,11 @@ function renderTodosSuggestedActions() {
     } else if (n.category === 'bill_due' || n.category === 'bill_autopay') {
       const safeBillId = escapeHtmlAttr(n.meta.billId || '');
       const safeMo = escapeHtmlAttr(n.meta.month || appState.selectedMonth);
+      const isAutopay = n.category === 'bill_autopay';
       actionsHtml = `
-        <button type="button" onclick="openLogBillTransaction('${safeBillId}', '${safeMo}')" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] transition">+ Log Payment</button>
-        <button type="button" onclick="switchTab('bva'); setBvaViewMode('billpay');" class="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[11px] transition">Bill Pay &rarr;</button>
+        <button type="button" onclick="jumpFromBillToLedger('${safeBillId}', '${safeMo}', 'category')" class="px-2.5 py-1 rounded bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-bold text-[11px] transition" title="Open Ledger filtered to this bill's category with ${safeMo} highlighted">🔍 Inspect Ledger</button>
+        <button type="button" onclick="openBillModalById('${safeBillId}')" class="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[11px] transition" title="Edit bill keywords, due day, or pause">✎ Edit Bill</button>
+        <button type="button" onclick="openLogBillTransaction('${safeBillId}', '${safeMo}')" class="px-2 py-1 rounded ${isAutopay ? 'bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-300' : 'bg-emerald-600 hover:bg-emerald-700 text-white'} font-bold text-[11px] transition">+ Log Payment</button>
       `;
     } else if (n.category === 'bill_split') {
       const safeBillId = escapeHtmlAttr(n.meta.billId || '');

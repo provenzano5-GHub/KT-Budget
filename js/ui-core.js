@@ -341,6 +341,9 @@ function expandCollapsibleSection(sectionId) {
 
 function switchTab(tabId) {
   if (tabId === 'todos') tabId = 'accounts';
+  if (tabId !== 'ledger' && typeof clearReceiptMatchAutoStatus === 'function') {
+    clearReceiptMatchAutoStatus();
+  }
   ['bva', 'ledger', 'canvas', 'accounts', 'importer', 'structure', 'admin'].forEach(id => {
     document.getElementById('tab-' + id).classList.toggle('hidden', id !== tabId);
     document.getElementById('tabBtn-' + id).className = id === tabId

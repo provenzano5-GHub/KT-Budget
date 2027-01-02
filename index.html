@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=6.2.10" />
+  <link rel="stylesheet" href="styles.css?v=6.2.11" />
   <style id="kt-sticky-actions-css">
     @media (min-width: 768px) {
       .sticky-actions-cell {
@@ -40,7 +40,7 @@
           <div class="flex items-center gap-2.5 flex-wrap">
             <h1 class="text-xl font-extrabold tracking-tight text-white">KTBudget 5.0</h1>
             <span id="appVersionBadge" class="px-2.5 py-0.5 text-[11px] font-semibold rounded-full bg-indigo-950/90 text-indigo-300 border border-indigo-700/60">
-              Unified Relational Engine • v6.2.10
+              Unified Relational Engine • v6.2.11
             </span>
             <span id="localSandboxBadge" class="hidden px-2.5 py-0.5 text-[11px] font-extrabold rounded-full bg-amber-400 text-slate-950 border border-amber-300 shadow-sm" title="Running locally — browser storage here is separate from GitHub Pages">
               🧪 LOCAL SANDBOX
@@ -513,8 +513,11 @@
         <div id="receiptMatchPanel" class="hidden bg-emerald-50/35 border border-emerald-200 rounded-xl p-5 space-y-4 shadow-sm">
           <div class="flex items-start justify-between gap-3 border-b border-emerald-200/80 pb-3">
             <div>
-              <h3 class="text-sm font-extrabold text-slate-900">🧾 AI Receipt &amp; Order Matcher (Rapid-Fire Review)</h3>
-              <p class="text-xs text-slate-600 mt-0.5">Filter the Ledger below first (e.g., search <em>Amazon</em>, <em>Walmart</em>, <em>Kwik Trip</em>, or pick <strong>Thru Budget Mo.</strong>), then copy the packet for paper receipt photos or online Order History.</p>
+              <div class="flex items-center gap-2 flex-wrap">
+                <h3 class="text-sm font-extrabold text-slate-900">🧾 AI Receipt &amp; Order Matcher (Rapid-Fire Review)</h3>
+                <button type="button" onclick="openReceiptMatchGuideModal()" class="px-2.5 py-0.5 rounded-full bg-emerald-100 hover:bg-emerald-200 text-emerald-900 border border-emerald-300 text-[10px] font-bold transition">? Step-by-Step Guide</button>
+              </div>
+              <p class="text-xs text-slate-600 mt-0.5">Filter the Ledger below first (e.g., search <em>Amazon</em>, <em>Walmart</em>, <em>Kwik Trip</em>, or pick <strong>Thru Budget Mo.</strong>), then export &amp; copy the prompt for paper receipt photos or online Order History.</p>
             </div>
             <button type="button" onclick="closeReceiptMatchPanel()" class="text-slate-400 hover:text-rose-600 font-bold text-2xl leading-none">&times;</button>
           </div>
@@ -1121,7 +1124,7 @@
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
                 <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">App Version</div>
-                <div id="diagAppVersion" class="text-sm font-extrabold font-mono-num text-slate-900 mt-1">v6.2.10</div>
+                <div id="diagAppVersion" class="text-sm font-extrabold font-mono-num text-slate-900 mt-1">v6.2.11</div>
             </div>
             <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
                 <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Environment</div>
@@ -2356,9 +2359,18 @@
         <div class="flex items-center gap-2 flex-wrap">
           <button type="button" onclick="setAllScannedBillsSelected(true)" class="px-2.5 py-1 border border-slate-300 rounded hover:bg-slate-50 font-semibold text-slate-700">Select All</button>
           <button type="button" onclick="setAllScannedBillsSelected(false)" class="px-2.5 py-1 border border-slate-300 rounded hover:bg-slate-50 font-semibold text-slate-700">Clear</button>
+          <select id="scanBillsRecencySelect" onchange="toggleScanRecencyMonths(this.value)" class="border border-slate-300 bg-white rounded px-2 py-1 text-[11px] font-semibold text-slate-700" title="Filter candidates by when they last appeared">
+            <option value="3" selected>Active: Last 3 Mos</option>
+            <option value="6">Active: Last 6 Mos</option>
+            <option value="0">All History</option>
+          </select>
+          <label class="inline-flex items-center gap-1.5 text-slate-600 font-semibold cursor-pointer select-none pl-1" title="Hide variable-amount retail/dining merchants and show only consistent fixed-amount bills">
+            <input id="scanBillsFixedOnly" type="checkbox" onchange="toggleScanFixedOnly(this.checked)" class="accent-indigo-600 cursor-pointer" />
+            <span>Fixed Only</span>
+          </label>
           <label class="inline-flex items-center gap-1.5 text-slate-600 font-semibold cursor-pointer select-none pl-1" title="Transfers are included so recurring Credit Card AutoPay transfers can be detected">
             <input id="scanBillsIncludeTransfers" type="checkbox" checked onchange="toggleScanIncludeTransfers(this.checked)" class="accent-indigo-600 cursor-pointer" />
-            <span>Include Transfers (CC Payoffs)</span>
+            <span>Include Transfers</span>
           </label>
         </div>
         <span id="scanBillsSelectedCount" class="font-mono-num font-bold text-indigo-700">0 selected</span>
@@ -2542,6 +2554,35 @@
     </div>
   </div>
 
+  <!-- AI Receipt & Order Matcher Step-by-Step Guide Modal (v6.2.11) -->
+  <div id="receiptMatchGuideModal" class="fixed inset-0 bg-slate-900/70 hidden items-center justify-center p-4 z-[76]">
+    <div class="bg-white rounded-2xl max-w-xl w-full p-6 shadow-2xl space-y-4 text-xs max-h-[90vh] overflow-y-auto relative">
+      <div class="flex items-start justify-between border-b border-slate-100 pb-3">
+        <div>
+          <h3 class="text-base font-extrabold text-slate-900">🧾 AI Receipt &amp; Order Matcher — Step-by-Step Guide</h3>
+          <p class="text-[11px] text-slate-500 mt-0.5">Greatly improve categorization for big-box merchants (Amazon, Walmart, Target, Kwik Trip, etc.).</p>
+        </div>
+        <button type="button" onclick="closeReceiptMatchGuideModal()" class="text-slate-400 hover:text-rose-600 font-bold text-2xl leading-none">&times;</button>
+      </div>
+
+      <div class="bg-emerald-50/60 border border-emerald-200 rounded-xl p-3.5 text-[11px] text-emerald-950 leading-relaxed">
+        <strong>Why use this?</strong> Bank statements only show generic lines like <em>Amazon</em> or <em>Walmart</em>. Both Walmart and Amazon have browser extensions that export item-level files of your online orders, and you can also save paper receipts or screen captures with item details for any store you use frequently.
+      </div>
+
+      <ol class="list-decimal pl-5 space-y-2.5 text-[11px] text-slate-700 leading-relaxed">
+        <li><strong>Save your item-level files to a folder:</strong> Export your Amazon/Walmart order history (or save receipt photos/screenshots) into a folder on your device.</li>
+        <li><strong>Filter the Transactions Ledger:</strong> Use the Ledger filters below to isolate a subset of transactions to match—for example, last month's transactions, <strong>Thru Budget Mo.</strong>, or a merchant search like <em>Amazon</em> or <em>Walmart</em>.</li>
+        <li><strong>Run Step 1 (Export &amp; Copy):</strong> Click <strong>📥 Export Txns JSON &amp; Copy Prompt</strong>. This downloads a focused JSON file of your visible transactions to <strong>Downloads</strong> and copies the matching instructions to your clipboard.</li>
+        <li><strong>Process in your AI screen:</strong> Open Gemini (or Ask Gemini), attach the item-level files from <strong>Step 1</strong> plus the exported transactions JSON from <strong>Step 3</strong>, paste the instructions from your clipboard, and submit. The AI will return a JSON array of matches and splits.</li>
+        <li><strong>Paste &amp; Review in Step 2:</strong> Paste that JSON into the <strong>Step 2</strong> box and click <strong>🔍 Stage &amp; Review Matches Below</strong>. Review and tweak any categories or penny-balanced splits, then click <strong>✓ Apply Approved Matches</strong>.</li>
+      </ol>
+
+      <div class="flex justify-end pt-2 border-t border-slate-100">
+        <button type="button" onclick="closeReceiptMatchGuideModal()" class="px-5 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-lg font-bold transition">Got It</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Floating Universal Undo Toast (z-[80]) -->
   <div id="undoToast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-[80] bg-[#141936] text-white border border-indigo-500/50 rounded-xl shadow-2xl px-4 py-2.5 text-xs items-center gap-3 max-w-[92vw]">
     <span id="undoToastMessage" class="font-medium text-slate-100 truncate">Action saved</span>
@@ -2655,15 +2696,15 @@
   </div>
 
   <!-- MODULAR SCRIPT ENGINE v6.2.0 (Classic scripts: GitHub Pages + local file:// compatible) -->
-  <script>window.APP_VERSION = '6.2.10'; window.__ktLoadErrors = []; window.__ktModuleStatus = { ok: false, missing: [], expected: 8, loaded: 0 };</script>
-  <script src="js/state-storage.js?v=6.2.10" onerror="window.__ktLoadErrors.push('js/state-storage.js')"></script>
-  <script src="js/ui-core.js?v=6.2.10" onerror="window.__ktLoadErrors.push('js/ui-core.js')"></script>
-  <script src="js/bva-views.js?v=6.2.10" onerror="window.__ktLoadErrors.push('js/bva-views.js')"></script>
-  <script src="js/ledger.js?v=6.2.10" onerror="window.__ktLoadErrors.push('js/ledger.js')"></script>
-  <script src="js/receipt-matcher.js?v=6.2.10" onerror="window.__ktLoadErrors.push('js/receipt-matcher.js')"></script>
-  <script src="js/canvas-structure.js?v=6.2.10" onerror="window.__ktLoadErrors.push('js/canvas-structure.js')"></script>
-  <script src="js/importer.js?v=6.2.10" onerror="window.__ktLoadErrors.push('js/importer.js')"></script>
-  <script src="js/bills.js?v=6.2.10" onerror="window.__ktLoadErrors.push('js/bills.js')"></script>
+  <script>window.APP_VERSION = '6.2.11'; window.__ktLoadErrors = []; window.__ktModuleStatus = { ok: false, missing: [], expected: 8, loaded: 0 };</script>
+  <script src="js/state-storage.js?v=6.2.11" onerror="window.__ktLoadErrors.push('js/state-storage.js')"></script>
+  <script src="js/ui-core.js?v=6.2.11" onerror="window.__ktLoadErrors.push('js/ui-core.js')"></script>
+  <script src="js/bva-views.js?v=6.2.11" onerror="window.__ktLoadErrors.push('js/bva-views.js')"></script>
+  <script src="js/ledger.js?v=6.2.11" onerror="window.__ktLoadErrors.push('js/ledger.js')"></script>
+  <script src="js/receipt-matcher.js?v=6.2.11" onerror="window.__ktLoadErrors.push('js/receipt-matcher.js')"></script>
+  <script src="js/canvas-structure.js?v=6.2.11" onerror="window.__ktLoadErrors.push('js/canvas-structure.js')"></script>
+  <script src="js/importer.js?v=6.2.11" onerror="window.__ktLoadErrors.push('js/importer.js')"></script>
+  <script src="js/bills.js?v=6.2.11" onerror="window.__ktLoadErrors.push('js/bills.js')"></script>
   <script>
     (function verifyKtModules() {
       var checks = [
